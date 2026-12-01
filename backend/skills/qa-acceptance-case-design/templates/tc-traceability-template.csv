@@ -1,6 +1,6 @@
 acceptance_id,story_id,ac_id,priority,execution,suite,status,git_ref,external_tc_link,legacy_tc_id,blackbox_rationale,last_verified
 # 字段说明（BR-13）：
-#   acceptance_id      验收用例 ID，格式 AC-{迭代}-{序号}-{AC序号}，如 AC-GOLDEN-001-05
+#   acceptance_id      验收用例 ID，格式 AC-{Epic编号}-{序号}-{AC序号}，如 AC-GOLDEN-001-05
 #   story_id           Story 编号，如 STORY-GOLDEN-001
 #   ac_id              对应的 AC 编号，如 AC-05；跨卡 BR 用 N/A-跨卡BR
 #   priority           P0 / P1 / P2；默认继承 Story/项目约定，不擅自降级 P0（BR-08）

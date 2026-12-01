@@ -3,7 +3,7 @@
 | 字段 | 值 |
 |------|-----|
 | Story | STORY-GOLDEN-001-booking-order-create（范本，非真实 Story） |
-| 迭代 | GOLDEN（范本） |
+| Epic | GOLDEN（范本） |
 | 服务标识 | `booking-order` |
 | 状态 | 已确认（范本） |
 | 复杂度 | 中等 |

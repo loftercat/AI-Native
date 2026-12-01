@@ -47,7 +47,7 @@ description: >-
 ### 触发示例
 
 ```text
-/api-handoff 把 love-app 的契约发一版给前端，tag 用 2026-S01-rc1
+/api-handoff 把 love-app 的契约发一版给前端，tag 用 v0.1.0-rc1
 前端说建议接口对不上，重新发个 handoff
 /api-handoff booking-bff-app --target ../frontend/docs/handoff
 ```
@@ -106,7 +106,7 @@ bash scripts/gen-stories-index.sh {target}/stories-index.md {target}/openapi/*.y
 
 ## love-app
 
-### STORY-2026-S01-011
+### STORY-E01-011
 | operationId | Method | Path | 说明 |
 |---|---|---|---|
 | listObservations | GET | /api/v1/love/app/profiles/{id}/observations | 查看观察集 |

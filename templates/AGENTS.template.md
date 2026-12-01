@@ -2,6 +2,7 @@
 
 > 完整服务边界、服务清单、调用矩阵、技术选型（含两档 13 项占位）见 **`AI-Native/backend/architecture/system-landscape.md`**（项目事实唯一来源）。
 > 领域术语见 **`AI-Native/backend/glossary/domain-glossary.md`**；工程方法论见 **`AI-Native/backend/docs/methodology/readme.md`**。
+> **不确定当前进度或下一步操作（新人 / 续做 / Epic 收尾 / 开新 Epic）**：先运行 `python AI-Native/backend/scripts/epic_registry.py --status`。
 > 本文件是目标项目的 AI 入口，不是模板仓自身的 `AGENTS.md`。
 
 ---
@@ -80,6 +81,8 @@
 7. **数据访问（ORM）**：按画像 §5.4 P-3 选型执行（选 MyBatis 时遵守 `rules/mybatis-conventions.md`；选其他 ORM 按接入时替换的规则执行）。
 8. **公共库边界**：严格遵守画像 §5.4 P-6，禁止向 `{common}` 塞入业务 DTO/DO 或业务代码。
 9. **文档中文，代码标识符英文**；保持 diff 小。
+10. **工件编号 = Epic 编号 `E{nn}`**（`rules/card-naming-conventions.md`）：Epic 卡表头「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是唯一事实源，是否已发布以 `git tag v{目标版本}` 为准（不设全局迭代指针）。
+11. **执行节奏**（`AI-Native/backend/USAGE.md`「执行节奏」）：不空等审查与构建、卡内 `-pl` 不带 `-am`、全量验证每张 Story 收尾 1 次、复审按例外、DD/TS 并行送审、每张 Story 用新上下文子代理。
 
 ---
 
@@ -117,7 +120,7 @@
 - **代码审查**：`AI-Native/backend/rules/code-review.md`（L0–L3；P0–P3 按档位闭环；审查通过前禁止 commit/push）。
 - **Story 审查**：`AI-Native/backend/rules/story-review.md`（拆卡后、进详设前；「已确认」须有通过报告）。
 - **阶段工件审查**：`AI-Native/backend/rules/artifact-review.md`（JSD / HLD / DD / TS 进入下一环前）。
-- **自动门禁**：`mvn test`（或等价）、`bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick`、相对链接 0 断链。
+- **自动门禁**：`mvn verify`（或等价）、`bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick`（含 §4 Epic 编号门禁、§6 Lombok 白名单扫描）、相对链接 0 断链。
 
 ---
 

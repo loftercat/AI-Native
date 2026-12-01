@@ -10,7 +10,7 @@
 | 类别 | Skill | 状态 |
 |------|-------|------|
 | **研发线（已落地）** | `high-level-design` / `story-splitting` / `detail-design` / `feature-coding` | ✅ |
-| **测试线（已落地）** | `test-spec-alignment` | ✅ → 产出 `docs/test-spec/{迭代}/TS-STORY-*.md` |
+| **测试线（已落地）** | `test-spec-alignment` | ✅ → 产出 `docs/test-spec/{Epic编号}/TS-STORY-*.md` |
 | **测试线（已落地）** | `integration-test-design` | ✅ → 各微服务独立单服务 `*IT` / `*ScenarioIT`（下游微服务模拟隔离） |
 | **测试线（已落地）** | `bugfix` | ✅（旁路）→ 复现测试 + 修复报告 |
 | **测试线（未落地）** | `test-quality-audit` / `regression-guard` / `contract-test` | 规划中 |
@@ -205,10 +205,10 @@ coding    test-design                │
 
 | 前端 Skill 的输入 | 后端仓哪里产（项目根 `docs/`） | 怎么拿 |
 |-------------------|--------------|--------|
-| Story / AC | `docs/requirements/{迭代}/STORY-*.md` | 拉后端仓 tag/commit（或 monorepo/子模块） |
+| Story / AC | `docs/requirements/{Epic编号}/STORY-*.md` | 拉后端仓 tag/commit（或 monorepo/子模块） |
 | OpenAPI 契约 | `docs/api/**/openapi.yaml` | 同上；前端据此生成 API client / 手写请求；契约测试据此校验响应形状 |
-| QA 验收清单（GWT） | `docs/qa/{迭代}/AC-STORY-*.md` | 只消费 `execution=frontend_only` 行；`ci_covered`/`blackbox` 不归前端 |
-| TS（去重参考） | `docs/test-spec/{迭代}/TS-STORY-*.md` | 只读，避免 E2E 重复白盒已覆盖分支 |
+| QA 验收清单（GWT） | `docs/qa/{Epic编号}/AC-STORY-*.md` | 只消费 `execution=frontend_only` 行；`ci_covered`/`blackbox` 不归前端 |
+| TS（去重参考） | `docs/test-spec/{Epic编号}/TS-STORY-*.md` | 只读，避免 E2E 重复白盒已覆盖分支 |
 
 **前端仓不消费**：`*Test.java`、`*IT`、`tests/blackbox/*.py`——这些是后端仓的执行资产，前端只认 **Story/AC + OpenAPI + 验收清单**。
 
@@ -279,7 +279,7 @@ Story/AC 变更（后端仓 §7 变更记录）
 
 1. **同源非上下游**：前端不以后端测试代码为输入，硬依赖是 Story/AC + OpenAPI + `AC-STORY`（frontend_only）。
 2. **脚本提前生成、部署后只执行**：E2E 脚本在设计阶段提交，部署后 trigger 的是执行，不是生成。
-3. **跨仓靠 ID 串联**：`STORY-{迭代}-{序号}` + `AC-xx` 在分支名、PR、`@Tag`、CSV、禅道里复用；不靠拷贝正文。
+3. **跨仓靠 ID 串联**：`STORY-{Epic编号}-{序号}` + `AC-xx` 在分支名、PR、`@Tag`、CSV、禅道里复用；不靠拷贝正文。
 
 ---
 

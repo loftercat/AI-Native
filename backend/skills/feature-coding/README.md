@@ -31,7 +31,7 @@
 | 2 | Rule | `rules/java-project.md`、`rules/tdd-project-conventions.md`、`rules/exception-and-result.md`、`rules/mybatis-conventions.md` |
 | 3 | 测试质量 | [test-quality.md](references/test-quality.md) |
 | 4 | Golden 测试参考 | `docs/design/_golden/DD-STORY-GOLDEN-001-*.md` §9 |
-| 5 | Story + 详设 | `docs/requirements/{迭代}/STORY-*.md`、`docs/design/{迭代}/DD-*.md` |
+| 5 | Story + 详设 | `docs/requirements/{Epic编号}/STORY-*.md`、`docs/design/{Epic编号}/DD-*.md` |
 | 6 | OpenAPI | `docs/api/{服务标识}/` |
 | 7 | schema | `docs/schema/{服务}/schema.md` |
 | 8 | 系统画像 | `architecture/system-landscape.md` |

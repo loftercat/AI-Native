@@ -71,6 +71,33 @@
 - 响应格式与业务成败判据以画像 §3.7（P-4）与 [exception-and-result.md](exception-and-result.md) 为准。
 - HTTP Controller / VO（含对外 BFF 与内部 HTTP 入口）：**中文 JavaDoc** + `@Tag` / `@Operation` / `@Schema`（`swagger-annotations-jakarta`），文案对齐 OpenAPI（细则见 [layer-guides.md](../skills/feature-coding/references/layer-guides.md) §5.1）。
 
+## Lombok 使用约定（白名单）
+
+> **JDK 23+ 重要提示**：自 JDK 23 起 `javac` 默认不再自动发现 classpath 上的注解处理器（JDK-8321314）。若父 POM 未在 `maven-compiler-plugin` 中显式配置 `annotationProcessorPaths`（按 `lombok` → `mapstruct-processor` → `lombok-mapstruct-binding` 顺序），编译时会静默跳过 Lombok 导致所有 getter/setter 报错。新项目启用 Lombok 时务必在父 POM 配齐处理器路径。
+
+| 类别 | 注解 |
+| --- | --- |
+| **允许** | `@Getter`、`@Setter`、`@Builder`（含 `@Builder.Default`）、`@RequiredArgsConstructor`、`@NoArgsConstructor`、`@AllArgsConstructor`、`@ToString`（须 `exclude` 敏感字段）、`@Slf4j` |
+| **禁止** | `@Data`、`@Value`、`@EqualsAndHashCode`（ORM 实体 DO 的 equals/hashCode 语义易错，如需须手写并说明）、`@SneakyThrows`、`@Cleanup`、`@Synchronized`、`val` / `var`、`lombok.experimental.*` |
+
+- **数据库实体 DO**：使用类级 `@Getter` + `@Setter`，禁止 `@Data`。
+- **不可变 DTO / VO / 值对象**：优先 Java `record`；需要可变或 Builder 时再用 Lombok。
+- **跨端 / 协议契约模块**：若项目存在无框架协议模块，按需禁止引入 Lombok。
+- **机器校验**：`validate-skills.sh` §6 扫描全仓 Java 源码，命中禁止的 Lombok 注解即 FAIL（Lombok 为 SOURCE 级注解，ArchUnit 无法检查）。
+
+## 构建命令约定（多模块提速）
+
+| 场景 | 命令 | 说明 |
+| --- | --- | --- |
+| 上游模块有改动，下游要用 | `mvn -o -q install -DskipTests -pl <上游模块> -am` | 只编译打包，不跑测试 |
+| 卡内迭代（编码 / 修复后自测） | `mvn -o verify -pl <目标模块>`（或 `mvn -o test -pl <目标模块>`） | **不带 `-am`**；定点可加 `-Dtest=... -Dit.test=... -Dsurefire.failIfNoSpecifiedTests=false` |
+| 送审前（代码审查自动门禁） | 同上：受影响模块全绿即可 | 见 [code-review.md](code-review.md) §一 |
+| Story 收尾 | `mvn clean verify`（全量） | **每张 Story 1 次**：审查修复后、落报告前 |
+| Epic 收尾 / 发布前 | `mvn clean verify`（全量） | 1 次 |
+
+- **避免** `-am` 搭配 `test` / `verify` 且不加过滤：会把全部上游模块的单测与容器 IT 重跑一遍。
+- 后台运行构建或等待独立审查时，并行推进不依赖其结论的工作（写报告、下一张卡的 DD / TS），不要空等。
+
 ## 严禁事项
 
 - 严禁跨服务依赖对方 `*-impl` 或绕过远程契约直接读取他服务数据库表。

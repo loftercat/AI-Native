@@ -1,6 +1,6 @@
-# REVIEW-{JSD|HLD|DD|TS}-{slug}
+# REVIEW-{JSD|HLD}-{Epic编号}-{slug} / REVIEW-{DD|TS}-STORY-{Epic编号}-{序号}-{slug}
 
-> 复制本模板到 `docs/reviews/{迭代}/REVIEW-{JSD|HLD|DD|TS}-{slug}.md` 后填写。规则见 [artifact-review.md](../rules/artifact-review.md) §二 / §三。  
+> 复制本模板到 `docs/reviews/{Epic编号}/REVIEW-{JSD|HLD}-{Epic编号}-{slug} / REVIEW-{DD|TS}-STORY-{Epic编号}-{序号}-{slug}.md` 后填写。规则见 [artifact-review.md](../rules/artifact-review.md) §二 / §三。  
 > **单对象原则**：本报告只审一个工件；依据材料只用于核对，不单独出 findings。
 
 | 字段 | 值 |

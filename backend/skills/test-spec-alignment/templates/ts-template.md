@@ -1,14 +1,14 @@
-# TS-STORY-{迭代}-{序号}-{slug}
+# TS-STORY-{Epic编号}-{序号}-{slug}
 
 | 字段 | 值 |
 |------|-----|
-| 迭代 | {迭代} |
+| Epic | {Epic编号} |
 | 状态 | 草稿 / 评审中 / 已确认 |
-| 来源 | `STORY-{迭代}-{序号}-{slug}.md` · `DD-STORY-{迭代}-{序号}-{slug}.md` §9 · OpenAPI |
+| 来源 | `STORY-{Epic编号}-{序号}-{slug}.md` · `DD-STORY-{Epic编号}-{序号}-{slug}.md` §9 · OpenAPI |
 | 服务/模块 | {如 {project}-bff-app / {project}-{domain-a} / {project}-{domain-b}} |
 | 复杂度 | 简单 / 中等 / 高复杂 |
 
-> **模板说明**：由 `test-spec-alignment` Skill 在编码前根据 Story + 详设 §9 生成。删除本说明块。命名与落盘：`docs/test-spec/{迭代}/TS-STORY-{迭代}-{序号}-{slug}.md`（见 [card-naming-conventions.md](../../../docs/agile/card-naming-conventions.md)）。
+> **模板说明**：由 `test-spec-alignment` Skill 在编码前根据 Story + 详设 §9 生成。删除本说明块。命名与落盘：`docs/test-spec/{Epic编号}/TS-STORY-{Epic编号}-{序号}-{slug}.md`（见 [card-naming-conventions.md](../../../docs/agile/card-naming-conventions.md)）。
 
 ## 1. 定位
 

@@ -1,4 +1,4 @@
-# 旅程与场景：JSD-EPIC-{slug}
+# 旅程与场景：JSD-EPIC-{Epic编号}-{slug}
 
 > 由 `journey-scenario-design` Skill 生成。输入为业务原始需求；本文件是 Epic / HLD / Story 的**需求侧上游工件**，替代 `epic-input-template.md` §4 的轻量旅程描述。
 
@@ -7,8 +7,8 @@
 | slug | `{slug}` |
 | 状态 | 草稿 / 评审中 / 已确认 |
 | 需求来源 | PRD 链接 / 口头需求记录 / 原型路径 |
-| 关联 Epic | [EPIC-{slug}](./EPIC-{slug}.md)（若已建卡） |
-| 关联 HLD | [HLD-EPIC-{slug}](../../design/epics/HLD-EPIC-{slug}.md)（若已概设） |
+| 关联 Epic | [EPIC-{Epic编号}-{slug}](./EPIC-{Epic编号}-{slug}.md)（若已建卡） |
+| 关联 HLD | [HLD-EPIC-{Epic编号}-{slug}](../../design/epics/HLD-EPIC-{Epic编号}-{slug}.md)（若已概设） |
 
 ---
 

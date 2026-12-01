@@ -16,7 +16,7 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 ## 2. 何时触发
 
 - 新 Epic / 迭代规划 / 从 PRD 或 HLD 拆卡
-- 用户要求写 `docs/requirements/{迭代}/STORY-*.md`
+- 用户要求写 `docs/requirements/{Epic编号}/STORY-*.md`
 
 **不触发**：详设、Java 实现、OpenAPI 设计。
 
@@ -26,13 +26,13 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 
 | # | 资产 | 路径 | 缺失时 |
 |---|------|------|--------|
-| 1 | 迭代 | `config/current-sprint` | 询问用户 |
+| 1 | Epic 编号 | 输入 HLD / Epic 卡表头「编号」（`E{nn}`） | 询问用户 |
 | 2 | 系统画像 | `architecture/system-landscape.md` | **阻断**边界冲突 |
 | 3 | AGENTS.md | 做什么 / 不做什么 | 必须读 |
 | 4 | 输出模板 | `templates/story-template.md` | **阻断** |
 | 5 | 粒度指引 | `references/granularity-guide.md` | **阻断** |
 | 5b | AC 完备性清单 | `references/ac-completeness-checklist.md` | **阻断** |
-| 5c | 迭代索引模板 | `templates/sprint-index-template.md` | Epic 级拆卡 **阻断** |
+| 5c | 交付计划模板 | `templates/epic-plan-template.md` | Epic 级拆卡 **阻断** |
 | 6 | JSD（建议） | `docs/requirements/epics/JSD-EPIC-*.md`（旅程+场景） | 降级；有则 **场景清单为 AC 完备性源头**（§5.5） |
 | 6b | HLD（可选） | `docs/design/epics/HLD-EPIC-*.md` | 降级 |
 | 7 | 词表 | `glossary/domain-glossary.md` | 降级 |
@@ -163,13 +163,13 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 2. **禁止**单独按以下维度编号：原型 HTML 页码/文件名、PRD 章节号、HLD `S-xx` 序号、模块字母序。
 3. **批量原型**：先产出 **旅程地图 + 全局 DAG**（步骤 3.5），再赋序号；**禁止**「一页一卡顺编号」。
 4. 拓扑校验失败（成环、Foundation 晚于消费方）→ **阻断落盘**，合并 Story 或 AskQuestion。
-5. Epic 级拆卡须产出 [`sprint-index-template.md`](templates/sprint-index-template.md) 落盘为 `docs/requirements/{迭代}/README-{迭代}-迭代交付计划.md`。
+5. Epic 级拆卡须产出 [`epic-plan-template.md`](templates/epic-plan-template.md) 落盘为 `docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md`。
 
-**范本**：`docs/requirements/{迭代}/README-{迭代}-迭代交付计划.md`（人力排期可后补；**拓扑与序号映射**须在拆卡时就有）。
+**范本**：`docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md`（人力排期可后补；**拓扑与序号映射**须在拆卡时就有）。
 
 #### 5.6.4 批量原型：旅程索引（步骤 2 延伸）
 
-在逐页拆卡前，先列 **原型页 → 旅程阶段 → 预计 Story** 表（写入迭代交付计划 §二）：
+在逐页拆卡前，先列 **原型页 → 旅程阶段 → 预计 Story** 表（写入交付计划 §二）：
 
 1. 收集全部原型页标题与流程标注（不按页码顺序拆卡）。
 2. 标 **横切 Foundation**（主数据、规则配置、鉴权）——通常不在 C 端首页原型里，但须先于 C 端业务卡。
@@ -180,7 +180,7 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 
 ## 6. 标准流程
 
-1. 加载模板、粒度指引、AC 完备性清单、**迭代索引模板**、Golden、词表、current-sprint、**JSD（若有，场景清单作 AC 源头）**  
+1. 加载模板、粒度指引、AC 完备性清单、**交付计划模板**、Golden、词表、**Epic 卡（取编号与目标版本）**、**JSD（若有，场景清单作 AC 源头）**  
 2. 理解输入；识别管道型 Epic；**批量原型时列旅程地图**（§5.6.4）  
 3. 缺口评估  
 3.5. **依赖拓扑**：Foundation 识别 → 阻塞 DAG → 波次划分 → **拓扑序赋序号草案**（§5.6）  
@@ -189,8 +189,8 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 5. **原型对齐检查**（§5.4）：有 HTML 则逐条标注四类落点  
 6. **AC 完备性检查**（§5.5）：按 ac-completeness-checklist 补异常/边界 AC  
 7. 生成完整需求卡（元数据含 **实现波次**；§5 含阻塞依赖与消费方）  
-8. 落盘 `docs/requirements/{迭代}/STORY-*.md`（不静默覆盖）  
-8.5. 落盘 `docs/requirements/{迭代}/README-{迭代}-迭代交付计划.md`（Epic 级拆卡 **阻断**；单卡增量可跳过）  
+8. 落盘 `docs/requirements/{Epic编号}/STORY-*.md`（不静默覆盖）  
+8.5. 落盘 `docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md`（Epic 级拆卡 **阻断**；单卡增量可跳过）  
 9. 产出汇总（含 **拓扑校验结果**、AC 完备性缺口、推断项、原型未映射项）→ 提示对每张 Story 运行 `detail-design`
 
 ---
@@ -208,4 +208,4 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 - [docs/methodology/story-splitting.md](../../docs/methodology/story-splitting.md)
 - [granularity-guide.md](references/granularity-guide.md)
 - [ac-completeness-checklist.md](references/ac-completeness-checklist.md)
-- [sprint-index-template.md](templates/sprint-index-template.md)
+- [epic-plan-template.md](templates/epic-plan-template.md)

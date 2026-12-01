@@ -1,6 +1,6 @@
 # frontend：前端 AI 原生工作流模板
 
-三段流水线：需求拆解 → 前端详设 → TDD 编码；消费后端 handoff 契约，编码后、联调/提测前做独立代码审查。所有项目专属值统一从 `architecture/system-landscape.md`、`config/current-sprint` 与 `docs/handoff/` 读取，接入时无需全局替换 Skill 正文。
+三段流水线：需求拆解 → 前端详设 → TDD 编码；消费后端 handoff 契约，编码后、联调/提测前做独立代码审查。所有项目专属值统一从 `architecture/system-landscape.md` 与 `docs/handoff/` 读取（工件编号取自后端 `docs/handoff/stories-index.md` 中的 Epic 编号 `E{nn}`，无全局迭代指针），接入时无需全局替换 Skill 正文。
 
 ## 快速导航
 
@@ -39,7 +39,6 @@ Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/）
 | `templates/` | 代码审查报告模板（`code-review-report.md`） |
 | `docs/reviews/` | 前端代码审查报告落点（`REVIEW-CODE-FE-*`）；接入后在前端工程根 `docs/reviews/` |
 | `docs/{requirements,design}/_golden/` | STORY-FE / DD-FE 标准样例（接入时按本项目重写） |
-| `config/current-sprint` | 当前迭代号 |
 | `scripts/validate-skills.sh` | 前端资产完整性校验 |
 
 ---
@@ -47,7 +46,7 @@ Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/）
 ## 接入
 
 - **前置**：模板放入项目的方式见仓库根 [README.md](../README.md)「快速开始」。
-- **完整步骤**：handoff 包与迭代号 → 前端画像 → 重写 Golden（建议）→ 分发与裁剪 → AI 自动接入审查，见 [MIGRATION.md](MIGRATION.md)。
+- **完整步骤**：handoff 包 → 前端画像 → 重写 Golden（建议）→ 分发与裁剪 → AI 自动接入审查，见 [MIGRATION.md](MIGRATION.md)。
 - **分工**：AI 执行，人只在人工介入点拍板。
 
 ---

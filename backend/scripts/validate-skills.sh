@@ -292,8 +292,8 @@ def story_gate():
             errs.append(f"  [FAIL] {disp(latest)} 结论=通过 但 Blocker≠0")
     # 下游工件（DD/TS）存在而 Story 未过审 → 流程跳跃提示；按去 slug 前缀匹配，容忍 slug 漂移
     def stem_prefix(stem):
-        parts = stem.split("-")
-        return "-".join(parts[:4]) if len(parts) >= 5 else stem
+        m = re.match(r"^(STORY-E\d{2}-\d{3})(?:-|$)", stem)
+        return m.group(1) if m else stem
     prefix_map = {}
     for stem, val in stories.items():
         prefix_map.setdefault(stem_prefix(stem), []).append((stem, val))
@@ -313,45 +313,17 @@ def story_gate():
                     warns.append(f"  [WARN] {disp(it)} 存在{kind}，但 {cands[0][1][0].name} 状态≠已确认（流程跳跃提示，见 rules/story-review.md）")
     return errs, warns
 
-# ── 4) 迭代收尾提醒（依据 USAGE「迭代收尾」）─────────────
-# status=active 且 end 已过 → WARN（不阻断）：提醒执行归档，避免迭代一直未关闭
-# 扫描线根与项目根的 docs/agile/sprint-registry.yaml；无 status 字段的旧格式行静默跳过
-def sprint_gate():
-    import datetime
-    warns = []
-    regs = []
-    for base, tag in ((LINE_DOCS, "[线根] "), (PROJ_DOCS, "")):
-        if base is None:
-            continue
-        p = base / "agile" / "sprint-registry.yaml"
-        if p.exists():
-            regs.append((p, tag))
-    if not regs:
-        return warns
-    today = datetime.date.today()
-    for reg, tag in regs:
-        text = reg.read_text(encoding="utf-8", errors="replace")
-        for block in re.split(r"\n\s*-\s+", text)[1:]:
-            m_st = re.search(r"\bstatus:\s*([^#\n,}]+)", block)
-            if not m_st:
-                continue  # 无状态字段的旧格式迭代行，跳过
-            status = m_st.group(1).strip().strip("\"'")
-            if status != "active":
-                continue
-            m_id = re.search(r"\bid:\s*[\"']?([^\"'\n,}]+)", block)
-            sid = m_id.group(1).strip() if m_id else "(未命名迭代)"
-            m_end = re.search(r"\bend:\s*[\"']?(\d{4}-\d{2}-\d{2})", block)
-            if not m_end:
-                warns.append(f"  [WARN] {tag}迭代 {sid} 状态为 active 但 end 缺失或格式非 YYYY-MM-DD，无法判断是否过期")
-                continue
-            try:
-                end = datetime.date.fromisoformat(m_end.group(1))
-            except ValueError:
-                warns.append(f"  [WARN] {tag}迭代 {sid} 的 end 日期无法解析（{m_end.group(1)}），无法判断是否过期")
-                continue
-            if end < today:
-                warns.append(f"  [WARN] {tag}迭代 {sid} 已过期未收尾（end: {end}），请执行迭代收尾（见 USAGE「迭代收尾」）")
-    return warns
+# ── 4) Epic 编号门禁（rules/card-naming-conventions.md）─────────────
+# Epic 卡是工件编号 / 目标版本的唯一事实源，是否已发布以 git tag 为准；逻辑在 scripts/epic_registry.py（--status / --check / --write）。
+# FAIL：current-sprint / sprint-registry 复活；Epic 编号不连续或重复；表头缺字段 / 编号或 slug 与文件名不符；
+#       交付状态不在 3 态（规划中/进行中/已完成）或「进行中」>1；目标版本重复；Maven <revision> 与当前 Epic 不一致；
+#       OpenAPI info.version 非干净 x.y.z；工件目录 / 文件命名不符；Story 表头 Epic≠目录；README 与 Epic 卡不一致
+# WARN：目标版本未递增；前置 Epic 未完成或未打 tag；进行中 Epic 全部 Story 已过代码审查提醒收尾；正文含旧迭代号
+def epic_gate():
+    from epic_registry import gate
+    # 线根 docs/ 只放方法论与样例（_golden 等），接入后真实工件只在项目根 docs/
+    docs = PROJ_DOCS if PROJ_DOCS is not None else LINE_DOCS
+    return gate(docs, docs.parent, ROOT)
 
 # ── 5) handoff 包一致性（存在才校验）─────────────
 # 前端 handoff 是冻结快照：后端改了契约却不重发，前端会对着旧版开发。
@@ -440,10 +412,35 @@ h_errs, h_warns = handoff_gate()
 errors.extend(h_errs)
 warnings.extend(h_warns)
 
+# ── 6) Lombok 白名单（rules/java-project.md「Lombok 使用约定」）─────────────
+# Lombok 注解为 SOURCE 级，ArchUnit 无法检查；扫描项目根全部 Java 源码（无 Java 项目静默跳过）。
+LOMBOK_BANNED = ("Data", "Value", "EqualsAndHashCode", "SneakyThrows", "Cleanup", "Synchronized", "val", "var")
+def lombok_gate():
+    errs = []
+    if _PROJECT_ROOT is None:
+        return errs
+    banned_import = re.compile(r"^\s*import\s+lombok\.(?:(" + "|".join(LOMBOK_BANNED) + r")|experimental\.\w+|\*)\s*;", re.M)
+    banned_fqn = re.compile(r"@lombok\.(?:" + "|".join(LOMBOK_BANNED) + r")\b")
+    for src in _PROJECT_ROOT.glob("*/**/src/**/*.java"):
+        parts = src.relative_to(_PROJECT_ROOT).parts
+        if "target" in parts or parts[0] == "AI-Native":
+            continue
+        text = src.read_text(encoding="utf-8", errors="replace")
+        if "lombok" not in text:
+            continue
+        m = banned_import.search(text) or banned_fqn.search(text)
+        if m:
+            errs.append(f"  [FAIL] {'/'.join(parts)} 使用了禁止的 Lombok 特性：{m.group(0).strip()}（白名单见 rules/java-project.md）")
+    return errs
+
+errors.extend(lombok_gate())
+
 g_errs, g_warns = story_gate()
 errors.extend(g_errs)
 warnings.extend(g_warns)
-warnings.extend(sprint_gate())
+e_errs, e_warns = epic_gate()
+errors.extend(e_errs)
+warnings.extend(e_warns)
 
 import os
 if errors:
@@ -459,7 +456,7 @@ if warnings and os.environ.get("QUIET_TICK") == "1":
 else:
     for w in warnings:
         print(w)
-print("  all hard links resolved + story review + sprint gate + handoff checked"
+print("  all hard links resolved + story review + epic gate + handoff + lombok checked"
       + (f"（{len(warnings)} 个提示）" if warnings else ""))
 PYEOF
 if [ $? -ne 0 ]; then FAIL=1; fi

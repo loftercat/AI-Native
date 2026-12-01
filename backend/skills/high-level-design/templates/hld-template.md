@@ -1,8 +1,8 @@
-# 概设：HLD-EPIC-{slug}
+# 概设：HLD-EPIC-{Epic编号}-{slug}
 
 | 字段 | 值 |
 |------|-----|
-| Epic | [EPIC-{slug}](../../requirements/epics/EPIC-{slug}.md) |
+| Epic | [EPIC-{Epic编号}-{slug}](../../requirements/epics/EPIC-{Epic编号}-{slug}.md) |
 | slug | |
 | 状态 | 草稿 / 评审中 / 已确认 |
 | 复杂度 | 简单 / 中等 / 高复杂 |

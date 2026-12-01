@@ -15,11 +15,11 @@ Golden 是**格式与粒度范本**，不是可复用的业务资产。接入新
 
 | 工件 | 真实路径（项目根） | Golden 路径（线根） |
 |------|----------|-------------|
-| Story | `docs/requirements/{迭代}/STORY-...` | `docs/requirements/_golden/` |
-| HLD / DD | `docs/design/{迭代}/...` | `docs/design/_golden/` |
-| TS | `docs/test-spec/{迭代}/TS-...` | `docs/test-spec/_golden/` |
-| 验收用例 | `docs/qa/{迭代}/AC-STORY-...` | `docs/qa/_golden/` |
-| 数据画像 | `docs/qa/data-profiles/{迭代}/DP-...` | `docs/qa/data-profiles/_golden/` |
+| Story | `docs/requirements/{Epic编号}/STORY-...` | `docs/requirements/_golden/` |
+| HLD / DD | `docs/design/{Epic编号}/...` | `docs/design/_golden/` |
+| TS | `docs/test-spec/{Epic编号}/TS-...` | `docs/test-spec/_golden/` |
+| 验收用例 | `docs/qa/{Epic编号}/AC-STORY-...` | `docs/qa/_golden/` |
+| 数据画像 | `docs/qa/data-profiles/{Epic编号}/DP-...` | `docs/qa/data-profiles/_golden/` |
 | 遗留用例 | `docs/qa/legacy/...` | `docs/qa/legacy/_golden/` |
 
 ## 重写方式

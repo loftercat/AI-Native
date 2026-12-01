@@ -69,7 +69,7 @@
 - **Rule 保持纯 Markdown**：`AI-Native/backend/rules/*.md` 是唯一来源；Cursor 需要时在分发阶段转 `.mdc` 并补 `description` / `globs` / `alwaysApply`，不要把流程逻辑锁进 `.mdc`。
 - **Skill 自包含**：`SKILL.md` + `templates/` + `references/` 同目录；分发到目标 Agent 时整目录复制。
 - **项目上下文只写一份**：`AGENTS.md` 常驻摘要；项目事实（模块、集成、号段、URL）只写 `architecture/system-landscape.md`，Skill/Rule 引用不复制。
-- **迭代号单一来源**：`AI-Native/backend/config/current-sprint`；不要在各 Skill 里散落硬编码迭代号。
+- **编号单一来源**：Epic 卡表头「编号」；下游 Skill 从直接输入（HLD / Story 目录）取编号，不设全局指针、不硬编码编号。
 
 ### 4. 三种分发通道
 

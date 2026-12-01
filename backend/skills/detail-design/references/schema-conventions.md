@@ -2,8 +2,8 @@
 
 > 落盘路径（微服务每服务独立数据库与迁移目录）：
 > - `docs/schema/{服务标识}/schema.md` — 设计权威：字段表 + 内嵌 DDL
-> - `docs/schema/{服务标识}/ddl/V{序号}__STORY-{迭代}-{序号}-{slug}.sql` — 设计阶段版本化 DDL（见 §1.3）
-> - `{service}-impl/src/main/resources/db/migration/V{n}__STORY-{迭代}-{序号}-{slug}.sql` — **本服务运行时权威**：Flyway 迁移（见 §1.4，每服务独立递增）
+> - `docs/schema/{服务标识}/ddl/V{序号}__STORY-{Epic编号}-{序号}-{slug}.sql` — 设计阶段版本化 DDL（见 §1.3）
+> - `{service}-impl/src/main/resources/db/migration/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql` — **本服务运行时权威**：Flyway 迁移（见 §1.4，每服务独立递增）
 > 与画像 §5.4 **P-3（ORM 选型）**配合（选 MyBatis 时见 `rules/mybatis-conventions.md`）；**严禁跨服务 SQL JOIN、严禁跨服务外键**。
 
 ## 1. 每张表的两段式结构（必守）
@@ -111,13 +111,13 @@ CREATE TABLE {table_name} (
 | 项 | 约定 |
 |----|------|
 | 位置 | `docs/schema/{服务标识}/ddl/` |
-| 命名 | `V{序号}__STORY-{迭代}-{序号}-{slug}.sql`，序号**服务内递增**（V1、V2…） |
-| 示例 | `V{n}__STORY-{迭代}-{序号}-{slug}.sql` |
+| 命名 | `V{序号}__STORY-{Epic编号}-{序号}-{slug}.sql`，序号**服务内递增**（V1、V2…） |
+| 示例 | `V{n}__STORY-{Epic编号}-{序号}-{slug}.sql` |
 | 内容 | `CREATE TABLE`（新表）或 `ALTER TABLE`（增量），与 `docs/schema/{服务标识}/schema.md` 内嵌 DDL **一一对应** |
 | 多语句 | 同一 Story 多表/多次变更 → 同一脚本多条语句，不拆多文件 |
 | 执行 | detail-design 阶段落盘；feature-coding 时**同步复制**到本服务 `{service}-impl/src/main/resources/db/migration/`（见 §1.4） |
 
-> 目的：设计评审可追踪；`docs/schema/{服务标识}/ddl/` 与本服务 Flyway 迁移脚本**内容一一对应**，命名均遵循 `V{n}__STORY-{迭代}-{序号}-{slug}.sql`。
+> 目的：设计评审可追踪；`docs/schema/{服务标识}/ddl/` 与本服务 Flyway 迁移脚本**内容一一对应**，命名均遵循 `V{n}__STORY-{Epic编号}-{序号}-{slug}.sql`。
 
 ### 1.4 每服务独立 Flyway 迁移与持久化测试 schema（必守：涉及建表/改表时）
 
@@ -125,18 +125,18 @@ CREATE TABLE {table_name} (
 
 | 项 | 约定 |
 |----|------|
-| 运行时权威 | **本服务** `{service}-impl/src/main/resources/db/migration/V{n}__STORY-{迭代}-{序号}-{slug}.sql` |
+| 运行时权威 | **本服务** `{service}-impl/src/main/resources/db/migration/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql` |
 | 配置 | 本服务 `application.yml` → `spring.flyway.locations: classpath:db/migration` |
 | 序号 | **服务内递增**（V1、V2…）；新 Story 取本服务下一个未占用序号 |
 | 已发布脚本 | **禁止修改**已合并的 `V{n}__*.sql`；增量变更只能新增更高序号脚本 |
-| 设计 → 运行时 | feature-coding 将 `docs/schema/{服务标识}/ddl/V{n}__STORY-{迭代}-{序号}-{slug}.sql` **复制或等价落盘**到本服务 `{service}-impl/.../db/migration/`（内容一致，序号对齐） |
+| 设计 → 运行时 | feature-coding 将 `docs/schema/{服务标识}/ddl/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql` **复制或等价落盘**到本服务 `{service}-impl/.../db/migration/`（内容一致，序号对齐） |
 | 单服务集成测试建表 | `@SpringBootTest` 启动本服务上下文时 **Flyway 自动迁移本服务容器库**；**禁止** `@Sql(schema.sql)` 或 `withInitScript` 重复建表 |
 | 持久化单测建表 | 若本服务持久化单测使用 `{service}-impl/src/test/resources/schema.sql`，须与本服务 Flyway 迁移结果**逐表同构**（也可直接由 Flyway 初始化容器库） |
 
 **表结构变更同步清单**（feature-coding 必过）：
 
-1. `docs/schema/{服务标识}/schema.md` + `ddl/V{n}__STORY-{迭代}-{序号}-{slug}.sql`（设计权威）
-2. `{service}-impl/src/main/resources/db/migration/V{n}__STORY-{迭代}-{序号}-{slug}.sql`（本服务 Flyway，禁止改已发布脚本）
+1. `docs/schema/{服务标识}/schema.md` + `ddl/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql`（设计权威）
+2. `{service}-impl/src/main/resources/db/migration/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql`（本服务 Flyway，禁止改已发布脚本）
 3. 若本服务持久化单测另维护 `src/test/resources/schema.sql`，确保与本服务 Flyway 结果逐表同构
 
 ## 2. DDL 书写规范
@@ -160,7 +160,7 @@ CREATE TABLE {table_name} (
 Story 只改部分字段时，`docs/schema/{服务标识}/schema.md` 追加：
 
 ```markdown
-### 变更：`{table_name}`（STORY-{迭代}-{序号}）
+### 变更：`{table_name}`（STORY-{Epic编号}-{序号}）
 
 | 操作 | 列/索引 | 说明 |
 |------|---------|------|
@@ -195,7 +195,7 @@ ALTER TABLE {table_name}
 
 ## 6. feature-coding 消费方式
 
-1. 将 `docs/schema/{服务标识}/ddl/V{n}__STORY-{迭代}-{序号}-{slug}.sql` 落盘到**本服务** `{service}-impl/src/main/resources/db/migration/`；启动本服务或单服务集成测试时 Flyway 自动建表/改表；`docs/schema/{服务标识}/schema.md` 为字段设计权威
+1. 将 `docs/schema/{服务标识}/ddl/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql` 落盘到**本服务** `{service}-impl/src/main/resources/db/migration/`；启动本服务或单服务集成测试时 Flyway 自动建表/改表；`docs/schema/{服务标识}/schema.md` 为字段设计权威
 2. 若本服务持久化单测另维护 `{service}-impl/src/test/resources/schema.sql`，确保与本服务 Flyway 结果逐表同构
 3. DO/Entity 字段与 DDL 列名一一对应（驼峰 ↔ snake_case），持久化实现严格遵循画像 §5.4 P-3（ORM 选型）
 4. 主键生成按 §1.2 选定的分支执行：应用侧分支在 `INSERT` 前 `setId`；自增分支不 `setId`
@@ -205,8 +205,8 @@ ALTER TABLE {table_name}
 
 - [ ] 每张表只归属当前微服务，无跨服务 SQL JOIN、无跨服务数据库外键
 - [ ] 每张表有字段说明表 + `CREATE TABLE`（或增量 `ALTER TABLE`）
-- [ ] 涉及建表/改表时，`ddl/` 下已按 `V{序号}__STORY-{迭代}-{序号}-{slug}.sql` 落盘脚本，且与 `docs/schema/{服务标识}/schema.md` DDL 一致
-- [ ] feature-coding 清单：**本服务** `{service}-impl/.../db/migration/V{n}__STORY-{迭代}-{序号}-{slug}.sql` 已落盘（或详设注明由 feature-coding 同步）；已发布脚本未篡改
+- [ ] 涉及建表/改表时，`ddl/` 下已按 `V{序号}__STORY-{Epic编号}-{序号}-{slug}.sql` 落盘脚本，且与 `docs/schema/{服务标识}/schema.md` DDL 一致
+- [ ] feature-coding 清单：**本服务** `{service}-impl/.../db/migration/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql` 已落盘（或详设注明由 feature-coding 同步）；已发布脚本未篡改
 - [ ] 持久化单测 schema（若另行维护）与本服务 Flyway 结果逐表同构
 - [ ] 主键与删除方式与 §1.2 的执行口径及画像 §5.4 P-3 为同一分支（应用侧 ID 则 DDL 无 `AUTO_INCREMENT`；自增则 DDL 为 `AUTO_INCREMENT` 且应用不生成 id；软删则条件查询含 `deleted = 0` 且删除用 `UPDATE`；状态作废则无 `deleted` 列且查询不带 `deleted = 0`）
 - [ ] 索引在说明表与 DDL 中一致

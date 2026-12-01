@@ -10,7 +10,7 @@
 
 ## 定位
 
-流水线**最上游**：输入业务原始需求（PRD 草稿 / 口头需求 / 原型），产出 `docs/requirements/epics/JSD-EPIC-{slug}.md`；Epic 卡缺失时一并起草（提交人确认）。
+流水线**最上游**：输入业务原始需求（PRD 草稿 / 口头需求 / 原型），产出 `docs/requirements/epics/JSD-EPIC-{Epic编号}-{slug}.md`；Epic 卡缺失时一并起草（提交人确认）。
 
 ```text
 原始需求 ──► journey-scenario-design ──► EPIC 卡 ──► high-level-design ──► story-splitting ──► detail-design ──► ...

@@ -4,9 +4,9 @@
 
 ## 路径
 
-- Story：`docs/requirements/{迭代}/STORY-{迭代}-{序号}-{slug}.md`
-- 详设：`docs/design/{迭代}/DD-STORY-{迭代}-{序号}-{slug}.md`
-- 迭代 ID：`config/current-sprint`
+- Story：`docs/requirements/{Epic编号}/STORY-{Epic编号}-{序号}-{slug}.md`
+- 详设：`docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-{slug}.md`
+- Epic 编号：取自 Story 所在目录 / Epic 卡表头「编号」（无全局指针，见 [card-naming-conventions.md](card-naming-conventions.md)）
 - 模板：`skills/story-splitting/templates/story-template.md`
 
 ## Story 结构（按复杂度裁剪）

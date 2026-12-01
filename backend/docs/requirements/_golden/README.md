@@ -6,7 +6,7 @@
 |------|------|
 | STORY-GOLDEN-001-query-allocate-space.md | 停车域：中等复杂度、管道型「准备」卡；含 BR/AC 编号、影响层、原型对齐 §5.1、显式非目标 |
 
-真实迭代卡见 `../2026-S01/STORY-2026-S01-001-query-allocate-space.md`（Golden 范本之源）。
+真实卡见 `../E01/STORY-E01-001-query-allocate-space.md`（Golden 范本之源）。
 
 HLD 范本见 `../../design/_golden/HLD-EPIC-GOLDEN-001-order-checkout.md`。  
 详设范本见 `../../design/_golden/DD-STORY-GOLDEN-001-booking-order-create.md`。

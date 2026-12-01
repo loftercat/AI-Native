@@ -2,7 +2,7 @@
 
 > **模板说明**：本目录是方法论样例（Golden），正文中的文件链接指向源项目历史工件，在本模板中不可达属预期；接入项目重写 Golden 时用本项目真实路径。
 
-> **勿将本目录当作真实迭代落盘位置。** 真实 Story 产出落在 `docs/qa/data-profiles/{迭代}/DP-STORY-{迭代}-{序号}-{slug}.yaml`。
+> **勿将本目录当作真实迭代落盘位置。** 真实 Story 产出落在 `docs/qa/data-profiles/{Epic编号}/DP-STORY-{Epic编号}-{序号}-{slug}.yaml`。
 
 | 文件 | 用途 |
 |------|------|

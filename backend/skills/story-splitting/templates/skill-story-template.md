@@ -1,4 +1,4 @@
-# STORY-{迭代}-{序号}-{slug}（Skill 卡）
+# STORY-{Epic编号}-{序号}-{slug}（Skill 卡）
 
 > **本卡性质**：AI Native **方法论 Skill 资产**（markdown 流程文档，非 Java 功能）。
 > 适用对象：`skills/{skill-name}/SKILL.md` 及其配套指引/模板。
@@ -7,7 +7,7 @@
 
 | 字段 | 值 |
 |------|-----|
-| 迭代 | {迭代} |
+| Epic | {Epic编号} |
 | 状态 | 草稿 / 评审中 / 已确认 |
 | 实现波次 | W3 低耦合（Skill 基建）/ W0 Foundation |
 | 来源 | {上游方法论文档} §{节} · {前置 Skill Story}（边界/衔接） |

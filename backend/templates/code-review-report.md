@@ -1,10 +1,10 @@
 # REVIEW-CODE-{阶段}-{Story编号或Bug编号}-{slug}
 
-> 复制到 `docs/reviews/{迭代}/` 后填写；L0 不落报告。规则见 [rules/code-review.md](../rules/code-review.md)。
+> 复制到 `docs/reviews/{Epic编号}/` 后填写；L0 不落报告。规则见 [rules/code-review.md](../rules/code-review.md)。
 
 | 字段 | 值 |
 |------|-----|
-| 审查对象 | STORY-{迭代}-{序号}-{slug} / BUG-{编号}-{slug} |
+| 审查对象 | STORY-{Epic编号}-{序号}-{slug} / BUG-{编号}-{slug} |
 | 审查阶段 | IMPL / IT / FIX / FE / BB / SEED |
 | 审查档位 | L1 / L2 / L3 |
 | 审查范围 | 变更文件清单或 `git diff` 范围 |

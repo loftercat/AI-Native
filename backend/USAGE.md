@@ -1,6 +1,6 @@
 # USAGE：后端线使用手册
 
-本手册面向**后端线**的接入后使用者（研发 / QA / 流程管理员），覆盖：动手前要准备什么、从哪里开始、一个迭代怎么走、AI 停下来时怎么办。
+本手册面向**后端线**的接入后使用者（研发 / QA / 流程管理员），覆盖：动手前要准备什么、从哪里开始、一个 Epic 怎么走、执行节奏（提速约定）与 AI 停下来时怎么办。
 
 **相关文档**：前端线见 [frontend/USAGE.md](../frontend/USAGE.md)；模板结构与目录见 [README.md](../README.md)；接入替换见 [MIGRATION.md](MIGRATION.md)。
 
@@ -12,7 +12,8 @@
 |--------|----|
 | 确认开工前提 | [前置条件](#前置条件) |
 | 按手上资产选环节 | [工作流环节选择](#工作流环节选择) |
-| 走一个迭代 | [工作流迭代演示](#工作流迭代演示) |
+| 走一个 Epic | [工作流 Epic 演示](#工作流-epic-演示) |
+| 提速、减少空等 | [执行节奏](#执行节奏提速约定) |
 | 处理 AI 的阻断、降级或覆盖提示 | [AI 停下来时怎么办](#ai-停下来时怎么办) |
 | 找工件落点 | [工件落点](#工件落点) |
 
@@ -20,15 +21,16 @@
 
 ## 前置条件
 
-开工前确认迭代号与环境凭据。
+开工前确认当前 Epic 进度与环境凭据。
 
-> 一次性接入（迭代号、画像与两档 13 项选型、条件 Rule 与 Hook 配置、Golden 重写、分发与裁剪）见 [MIGRATION.md](MIGRATION.md)；公共基础库登记见 [指南](docs/methodology/common-foundation-migration.md)。
+> 一次性接入（入口、画像与两档 13 项选型、条件 Rule 与 Hook 配置、Golden 重写、分发与裁剪）见 [MIGRATION.md](MIGRATION.md)；公共基础库登记见 [指南](docs/methodology/common-foundation-migration.md)。
 
-### 迭代切换
+### Epic 编号与版本
 
-- **首次迭代号**：接入时已在 [MIGRATION.md](MIGRATION.md) §一.1 设置，无需重复。
-- **后续切换**：每个新迭代开始，把 `config/current-sprint` 改为当前迭代（一行文本，如 `2026-S03`）。所有 Skill 落盘路径从这里取迭代号——忘改会把工件写进上个迭代目录。
-- **登记迭代行**：同一动作里，在 `docs/agile/sprint-registry.yaml` 追加本迭代行（`id` / `name` / `start` / `end` / `status: active`）——收尾时才有行可标记 closed。
+- **工件主键 = Epic 编号** `E{nn}`：Epic 卡（`docs/requirements/epics/EPIC-E{nn}-{slug}.md`）表头的「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是**唯一事实源**；**是否已发布直接以 `git tag v{目标版本}` 为准**（不设全局迭代指针，不回填 commit SHA）。
+- **查看当前进度（新人入口）**：随时运行 `python AI-Native/backend/scripts/epic_registry.py --status`，直接输出当前进度与下一步命令。
+- **新 Epic 编号** = 现有最大编号 + 1；下游 Skill 只从直接输入取编号（见 [rules/card-naming-conventions.md](rules/card-naming-conventions.md)）。
+- **版本总览**：`docs/requirements/epics/README.md`，改完 Epic 卡后运行 `python AI-Native/backend/scripts/epic_registry.py --write` 重新生成（禁止手改）。
 
 ### 环境与凭据
 
@@ -67,25 +69,27 @@ QA 专员另有一条专线（同源 Story，非上下游）：Story + OpenAPI �
 
 ---
 
-## 工作流迭代演示
+## 工作流 Epic 演示
 
-### 迭代开始
+### Epic 开始
 
-1. 人：确认/更新 `config/current-sprint`（首次接入已由 [MIGRATION.md](MIGRATION.md) §一.1 设置），并在 `docs/agile/sprint-registry.yaml` 追加本迭代行（`id` / `name` / `start` / `end` / `status: active`）；准备 Epic 输入。
+1. 起草 Epic 卡：`docs/requirements/epics/EPIC-E{nn}-{slug}.md`（编号 = 现有最大编号 + 1；交付状态「进行中」、前置 Epic、目标版本 `0.y.0` 且不得与已有 Epic 重复；同一时刻最多 1 个「进行中」Epic）。
+   - 落盘后：运行 `python AI-Native/backend/scripts/epic_registry.py --write`；若项目使用 Maven `${revision}`，把 `<revision>` 推进到 `0.y.0-SNAPSHOT`；前置 Epic 尚未打 `v{目标版本}` tag 时校验器会提示。
+   - **想先做后面的内容**：编号只代表身份、不代表执行顺序——先把中间的 Epic 建卡置「规划中」占位（编号必须连续），再建要做的 Epic 置「进行中」。
 2. 手上是**原始需求**（PRD 草稿 / 口头 / 原型）→ 对 Agent 说：*「用 journey-scenario-design 把 <需求线索> 展开成 JSD」*；**Epic §4 旅程已详尽**（主路径完整且异常/备选场景已列）→ 跳过 JSD，直接下一步；仅有轻量文字描述 → 先跑 journey-scenario-design。
 3. 对 Agent 说：*「用 high-level-design 基于 EPIC-xxx 出 HLD」*。
-4. 对 Agent 说：*「用 story-splitting 按 HLD-EPIC-xxx 拆本迭代卡」* → **人工确认 Story 列表后**落盘，同时产出迭代交付计划（依赖拓扑决定开发顺序，W0 基础卡最先）。
-   - **送审（推荐）**：对另一个独立 Agent 会话说「用 [rules/story-review.md](rules/story-review.md) 的清单审查 STORY-xxx」→ 报告落 `docs/reviews/{迭代}/`，结论通过才把状态改「已确认」。不送审也能跑，但状态填了「已确认」校验器会强制要求报告——跳过必须显式。
+4. 对 Agent 说：*「用 story-splitting 按 HLD-EPIC-xxx 拆本迭代卡」* → **人工确认 Story 列表后**落盘，同时产出交付计划（依赖拓扑决定开发顺序，W0 基础卡最先）。
+   - **送审（推荐）**：对另一个独立 Agent 会话说「用 [rules/story-review.md](rules/story-review.md) 的清单审查 STORY-xxx」→ 报告落 `docs/reviews/{Epic编号}/`，结论通过才把状态改「已确认」。不送审也能跑，但状态填了「已确认」校验器会强制要求报告——跳过必须显式。
 
-### 迭代中
+### 每张 Story
 
-5. 对 Agent 说：*「用 detail-design 做 STORY-2026-S03-001」* → 产出 DD + OpenAPI + schema。
-6. 对 Agent 说：*「用 test-spec-alignment 给 STORY-2026-S03-001 出 TS」*。
-7. 对 Agent 说：*「用 feature-coding 实现 STORY-2026-S03-001，跑目标微服务测试（单仓库用 `mvn test -pl <service-module> -am`，多仓用 `mvn test`）」*。
+5. 对 Agent 说：*「用 detail-design 做 STORY-E01-001」* → 产出 DD + OpenAPI + schema。
+6. 对 Agent 说：*「用 test-spec-alignment 给 STORY-E01-001 出 TS」*。
+7. 对 Agent 说：*「用 feature-coding 实现 STORY-E01-001」*（单仓库卡内迭代先上游 `install -DskipTests`，目标模块跑 `mvn test/verify -pl <service-module>` **不带 `-am`**，见 [java-project.md](rules/java-project.md)「构建命令约定」；DD 与 TS 可写完后并行送审）。
 8. **代码审查**：独立审查人按 [rules/code-review.md](rules/code-review.md) 审本次 diff（各实现 Skill 验证通过后会提示触发；档位与闭环见规则）。
 9. 涉及本服务持久化/事务/下游契约保真的卡，追加：*「用 integration-test-design 给这张卡补单服务集成测试」*；IT 合入前的审查由该 Skill 按 [rules/code-review.md](rules/code-review.md) 提示触发。
-10. 单卡完成后，提测前 QA 线三件（均以 Story 编号为入口）：*「用 qa-acceptance-case-design 为 STORY-2026-S03-001 出验收用例」* → 部署后 *「用 api-blackbox-test 为 STORY-2026-S03-001 生成黑盒脚本」* → 需要环境数据时 *「用 test-data-design 为 STORY-2026-S03-001 造数」*。
-11. 前后端分离时，前端开工前（或 operation 语义变更后）：*「用 api-handoff 把 love-app 的契约发一版给前端，tag 用 2026-S01-rc1」*。发布前契约必须已提交——有未提交改动会阻断；无 tag 时 VERSION 标「未打 tag」，自检会给 WARN。
+10. 单卡完成后，提测前 QA 线三件（均以 Story 编号为入口）：*「用 qa-acceptance-case-design 为 STORY-E01-001 出验收用例」* → 部署后 *「用 api-blackbox-test 为 STORY-E01-001 生成黑盒脚本」* → 需要环境数据时 *「用 test-data-design 为 STORY-E01-001 造数」*。
+11. 前后端分离时，前端准备开工前（或 operation 语义变更后）：*「用 api-handoff 把 {service} 的契约发一版给前端，tag 用 v0.y.0」*（前端尚未开发时无需提前发 handoff）。发布前契约必须已提交——有未提交改动会阻断；无 tag 时 VERSION 标「未打 tag」，自检会给 WARN。
 
 ### 随时
 
@@ -94,13 +98,30 @@ QA 专员另有一条专线（同源 Story，非上下游）：Story + OpenAPI �
 
 > **触发格式**：*「用 <skill 名> <动作> <卡号或路径>」*——点名 skill 最稳，描述场景也能自动匹配（「给 STORY-xxx 写详设」）。关键是给出**卡号或路径**，Skill 会自己按「前置加载」清单去读上游工件；各 Skill 的触发示例见其 `SKILL.md` 文件头。
 
-**迭代收尾**（迭代结束、下个迭代开始前，一个人做一次）：
+### Epic 收尾与发布（一次提交、无二次返工）
 
-1. 对 Agent 说：*「做 {迭代} 迭代收尾，生成归档摘要」* → AI 从 `docs/{requirements,design,test-spec,qa,reviews}/{迭代}/`、`docs/api/` 与画像「变更记录」（`architecture/system-landscape.md`，按本迭代起止日期过滤）聚合生成 `docs/archive/ARCHIVE-{迭代}-summary.md`（模板见 `templates/sprint-archive-template.md`），你确认后落盘；文件已存在时 AI 会先问是否覆盖，不静默重写。
-2. 更新 `docs/agile/sprint-registry.yaml`：本迭代 `status: closed` + `closed_at: YYYY-MM-DD`（只改自己迭代那一行；表中无本迭代行则先补行——迭代开始时漏登记）。
-3. 切换 `config/current-sprint` 到新迭代。
+> 最后一张 Story 过审后，`validate-skills.sh` 会自动提醒可收尾；随时运行 `python AI-Native/backend/scripts/epic_registry.py --status` 也可查看精确命令。
 
-> **多人协作**：迭代收尾是单点动作，不在多人分支上并行收尾同一迭代；归档目录即索引（每个迭代一份 `docs/archive/ARCHIVE-{迭代}-summary.md`），没有共享清单文件要维护。
+1. 将 Epic 卡「交付状态」改为「已完成」，运行 `python AI-Native/backend/scripts/epic_registry.py --write` 刷新版本总览（归档摘要 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 为**可选**，需要阶段复盘时再生成）。
+2. 全量构建测试 + `bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick` 全绿。
+3. 人工确认后**一次性提交、打 tag 并推送**：`git commit` → `git tag v0.y.0` → `git push origin <branch> --tags`。**推完即结束，无需再回头改 Epic 卡或二次提交**；若前端已接入工作流且有契约变更，再按需重发 `api-handoff`（`VERSION` 填 `v0.y.0`）。
+
+---
+
+## 执行节奏（提速约定）
+
+> 在不削减任何门禁的前提下，去掉空等与重复动作：
+
+| # | 约定 | 要点 |
+| --- | --- | --- |
+| 1 | **不空等** | 审查人或后台构建运行期间，继续推进不依赖其结论的工作（写报告、下一张卡的 DD / TS，审查结论回来后再按需修订） |
+| 2 | **构建分层** | 卡内 `-pl` 不带 `-am`；全量 `clean verify` 每张 Story 收尾 1 次、Epic 收尾 1 次（[java-project.md](rules/java-project.md)「构建命令约定」） |
+| 3 | **复审按例外** | 文档审查修完写闭环记录即通过；L3 仅 P0 或触及核心逻辑的 P1 修复才复审且只看 diff（[artifact-review.md](rules/artifact-review.md) §四、[code-review.md](rules/code-review.md) §五） |
+| 4 | **DD / TS 并行送审** | 同一 Story 的 DD 与 TS 写完后同时派两个审查人；同一波次多张卡的 Story / L3 审查可并行派发 |
+| 5 | **每张 Story 用新上下文** | 主会话做调度与审查，每张 Story 派一个全新上下文子代理跑完「DD → TS → 编码 → L3 → 收尾」，避免长会话反复压缩后重读全部文档 |
+| 6 | **校验器每卡 1 次** | `validate-skills.sh` 在 Story 收尾（落报告后）跑 1 次；静态守卫已覆盖的检查不手工重复 grep |
+| 7 | **常规阶段不进计划模式** | 仅 Epic 级规划（JSD / HLD / 拆卡）或方案分歧时进入计划模式；单卡按 Skill 步骤直接执行 |
+| 8 | **一次授权到底** | 启动 Epic 时可一次性授权「阻断与问题最后汇总」，避免每个阶段末尾停下等确认 |
 
 ---
 

@@ -9,7 +9,7 @@ description: >-
 
 ## 1. 定位
 
-**把 Epic / PRD 转成可评审、可拆 Story 的概要设计（HLD）**，汇总为 `HLD-EPIC-*.md`。
+**把 Epic / PRD 转成可评审、可拆 Story 的概要设计（HLD）**，汇总为 `HLD-EPIC-{Epic编号}-{slug}.md`（编号取自输入 Epic 卡表头「编号」）。
 
 本 Skill 是流水线**上游**；下游 `story-splitting`。  
 **本仓库**：**微服务架构**（API 网关 + 独立 BFF + 独立领域微服务，每服务独立启动与独立数据库），服务边界、通信矩阵与两档技术选型以 [system-landscape.md](../../architecture/system-landscape.md)（§二、§3.6、§5.4）为准。
@@ -40,7 +40,7 @@ description: >-
 
 | # | 资产 | 路径 | 缺失时 |
 |---|------|------|--------|
-| 1 | Epic/PRD | `docs/requirements/epics/EPIC-*.md` | **阻断**。Epic 来源：PRD 提炼，或 JSD 先行时由 journey-scenario-design 起草；旅程仅轻量文字时建议先跑 JSD 展开 |
+| 1 | Epic/PRD | `docs/requirements/epics/EPIC-E{nn}-*.md` | **阻断**。Epic 卡缺失需本 Skill 从 PRD 起草时，按 [epic-input-template.md](templates/epic-input-template.md) 填表头（编号 = 现有最大编号 + 1、交付状态、前置 Epic、目标版本且不得与已有 Epic 重复）；落盘后同步运行 `python AI-Native/backend/scripts/epic_registry.py --write`（若用 Maven `${revision}` 则同步推进）并提醒前置 Epic 打 tag。Epic 来源：PRD 提炼，或 JSD 先行时由 journey-scenario-design 起草；旅程仅轻量文字时建议先跑 JSD 展开 |
 | 1b | JSD（建议） | `docs/requirements/epics/JSD-EPIC-*.md`（旅程+场景） | 降级；有则 HLD §5 关键流程与 §10 建议 Story **引用其旅程编号 J*／场景编号**，勿重复展开 |
 | 2 | HLD 模板 | `templates/hld-template.md` | **阻断** |
 | 3 | 边界指引 | `references/hld-dd-boundary-guide.md` | **阻断** |
@@ -86,7 +86,7 @@ description: >-
 
 | 产出 | 路径 |
 |------|------|
-| HLD | `docs/design/epics/HLD-EPIC-{slug}.md` |
+| HLD | `docs/design/epics/HLD-EPIC-{Epic编号}-{slug}.md` |
 | 集成矩阵 | HLD §4 |
 | 粗 API/事件 | HLD §7（资源 + 操作，无全字段 schema） |
 | 建议 Story | HLD §10 |
@@ -114,7 +114,7 @@ description: >-
 7. 1～3 条主旅程 Mermaid  
 8. 数据主权 + NFR + ADR  
 9. 建议 Story 列表 + 落盘  
-10. **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 HLD 三项必查派独立审查人，报告落 `docs/reviews/{迭代}/REVIEW-HLD-{slug}.md`；通过后状态改「已确认」  
+10. **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 HLD 三项必查派独立审查人，报告落 `docs/reviews/{Epic编号}/REVIEW-HLD-{Epic编号}-{slug}.md`；通过后状态改「已确认」  
 11. 产出汇总 → 提示 `story-splitting`
 
 ---

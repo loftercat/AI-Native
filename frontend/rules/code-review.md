@@ -76,11 +76,11 @@
 - **L2**：P0/P1 必修；P2 中正确性/安全必修，其余记录；P3 不报。
 - **L3**：P0/P1/P2 必修；P3 记录。
 - **外部验证 P2**（真机/第三方确认等）：标「待确认」，写明验证方式，不阻塞；但必须记录。
-- 修复后**不默认复审**；仅 L3 的 P0/P1 修复触及核心逻辑时复审一次；连续 2 轮不通过 → 交还人工。
+- 修复后**不默认复审**；仅 L3 且（第 1 轮有 P0，或 P1 修复触及核心逻辑/契约）时复审一次，**复审只看修复 diff**；不触发复审时在报告闭环记录中写明理由；连续 2 轮不通过 → 交还人工。
 
 ## 六、报告
 
-- **落点**：`docs/reviews/{迭代}/REVIEW-CODE-FE-{Story编号}-{slug}.md`
+- **落点**：`docs/reviews/{Epic编号}/REVIEW-CODE-FE-{Story编号}-{slug}.md`
 - **模板**：[code-review-report.md](../templates/code-review-report.md)
 - **固定 footer**（由实现者/主流程按审查人输出落盘）：
 
@@ -119,6 +119,6 @@
 ```text
 ## 代码审查
 前端代码改动（frontend-feature-coding 测试通过后、联调/提测前）必须走独立代码审查。
-规则：rules/code-review.md；模板：templates/code-review-report.md；报告：docs/reviews/{迭代}/REVIEW-CODE-FE-*。
+规则：rules/code-review.md；模板：templates/code-review-report.md；报告：docs/reviews/{Epic编号}/REVIEW-CODE-FE-*。
 审查通过前禁止 commit/push；L0 不送审；P0–P3 按 L1/L2/L3 闭环。
 ```

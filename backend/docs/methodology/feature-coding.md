@@ -68,7 +68,7 @@ DO/持久化 + 本服务迁移脚本 → *-api（远程契约）→ Service → 
 
 - **触发**：`mvn test` 全绿后、commit / IT / 提测前；规则见 `rules/code-review.md`
 - **档位**：L0 机械改动不派；L1 ≤3 文件；L2 一般；L3 核心链路/DDL/跨模块契约
-- **报告**：`docs/reviews/{迭代}/REVIEW-CODE-IMPL-{Story编号}-{slug}.md`；审查人只读，实现者（主流程）落盘
+- **报告**：`docs/reviews/{Epic编号}/REVIEW-CODE-IMPL-{Story编号}-{slug}.md`；审查人只读，实现者（主流程）落盘
 - **放行**：按档位闭环（L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2）后才允许 commit / 进入 IT
 
 ---
@@ -145,7 +145,7 @@ Story 未更新但要求改实现 → **拒绝**。
 |------|-------------|--------|
 | 代码根 | `app/modules/` | `*-api`/`*-impl`、BFF |
 | 测试 | `pytest tests/unit/` | `mvn test` + `src/test/java` |
-| 配置 | `config/current-sprint`（模板约定路径）| `config/current-sprint` |
+| Epic 编号 | Story 所在目录名（`docs/requirements/E{nn}/`）| Epic 卡表头「编号」 |
 | 测试样板 | `tests/_golden/` | Golden DD §9 + 同模块 `*Test.java` |
 | URL | `/{product}/api/v1/{module}/` | `/api/v1/{project}/app/`、`/api/v1/{project}/admin/` |
 | 单元测试质量 Rule | `unit-test-quality.md` | [test-quality.md](../../skills/feature-coding/references/test-quality.md) |

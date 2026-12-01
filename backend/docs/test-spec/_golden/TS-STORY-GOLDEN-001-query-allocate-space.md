@@ -2,13 +2,13 @@
 
 | 字段 | 值 |
 |------|-----|
-| 迭代 | GOLDEN（范本） |
+| Epic | GOLDEN（范本） |
 | 状态 | 已确认（范本） |
-| 来源 | STORY-GOLDEN-001-query-allocate-space.md（AC-01~09） · DD-STORY-2026-S01-001-query-allocate-space.md §9 · OpenAPI `docs/api/booking-bff-app/` |
+| 来源 | STORY-GOLDEN-001-query-allocate-space.md（AC-01~09） · DD-STORY-E01-001-query-allocate-space.md §9 · OpenAPI `docs/api/booking-bff-app/` |
 | 服务/模块 | booking-bff-app、booking-inventory |
 | 复杂度 | 中等 |
 
-> **范本说明**：演示 TS 文档结构与粒度（用例级 AC→用例追溯 + 分层矩阵 + Fixture + N/A 标注 + 缺口）。源自真实详设 DD-STORY-2026-S01-001-query-allocate-space.md 的 §9 测试策略，按 `test-spec-alignment` Skill 展开为用例级。勿将 `_golden` 路径当作真实迭代落盘位置；本范本 AC 编号取 Golden Story 的 AC-01~09（真实卡另有 AC-10~12，详设 §9 引用处一并保留）。
+> **范本说明**：演示 TS 文档结构与粒度（用例级 AC→用例追溯 + 分层矩阵 + Fixture + N/A 标注 + 缺口）。源自真实详设 DD-STORY-E01-001-query-allocate-space.md 的 §9 测试策略，按 `test-spec-alignment` Skill 展开为用例级。勿将 `_golden` 路径当作真实迭代落盘位置；本范本 AC 编号取 Golden Story 的 AC-01~09（真实卡另有 AC-10~12，详设 §9 引用处一并保留）。
 
 ## 1. 定位
 
@@ -80,4 +80,4 @@
 
 | 日期 | 变更 | 作者 |
 |------|------|------|
-| 2026-08-14 | 由 `test-spec-alignment` Skill 依据 STORY-GOLDEN-001 + DD-STORY-2026-S01-001 §9 生成范本 | test-spec-alignment |
+| 2026-08-14 | 由 `test-spec-alignment` Skill 依据 STORY-GOLDEN-001 + DD-STORY-E01-001 §9 生成范本 | test-spec-alignment |

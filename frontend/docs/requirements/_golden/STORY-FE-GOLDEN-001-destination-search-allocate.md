@@ -2,12 +2,12 @@
 
 | 字段 | 值 |
 |------|-----|
-| 迭代 | 2026-S01 |
+| Epic | 2026-S01 |
 | 状态 | 草稿 |
-| 来源 | 蓝湖 0810：首页搜索入口（首页默认/首页1/无预约车位系列）→ 车场匹配 → 确认页前分配；后端 STORY-2026-S01-001 |
+| 来源 | 蓝湖 0810：首页搜索入口（首页默认/首页1/无预约车位系列）→ 车场匹配 → 确认页前分配；后端 STORY-E01-001 |
 | 复杂度 | 中等 |
 | 页面/路由 | `pages/home/home` 搜索入口 → `pages/destination` / `pages/lot-detail`（路由名可微调） |
-| 依赖后端 Story | STORY-2026-S01-001 |
+| 依赖后端 Story | STORY-E01-001 |
 
 ## 1. 用户故事
 
@@ -38,7 +38,7 @@
 | 项 | 值 |
 |----|-----|
 | OpenAPI 文件 | `docs/handoff/openapi/booking-bff-app.yaml` |
-| 契约版本 | `9f3673b`（待 tag `2026-S01-rc1`） |
+| 契约版本 | `9f3673b`（待 tag `v0.1.0-rc1`） |
 | baseUrl | `/api/v1/booking/app` |
 
 ## 4. 本卡 API 范围
@@ -73,7 +73,7 @@
 
 ### AC-01：搜索成功
 
-- **后端 Story**：STORY-2026-S01-001（AC-01）
+- **后端 Story**：STORY-E01-001（AC-01）
 - **OpenAPI**：operationId `searchLots`（GET `/api/v1/booking/app/lots`）
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **蓝湖**：首页搜索入口
@@ -81,28 +81,28 @@
 
 ### AC-02：无匹配 1604
 
-- **后端 Story**：STORY-2026-S01-001（AC-02）
+- **后端 Story**：STORY-E01-001（AC-02）
 - **OpenAPI**：operationId `searchLots`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** `code=1604` **When** 搜索 **Then** 展示「很抱歉，此大厦暂无车位预约服务」
 
 ### AC-03：详情收费
 
-- **后端 Story**：STORY-2026-S01-001（AC-03）
+- **后端 Story**：STORY-E01-001（AC-03）
 - **OpenAPI**：operationId `getLotDetail`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** `code===200` **When** 进详情 **Then** 展示 `parkingFeeDescription` / `bookingServiceFeeDescription`
 
 ### AC-04：可售数量
 
-- **后端 Story**：STORY-2026-S01-001（AC-04）
+- **后端 Story**：STORY-E01-001（AC-04）
 - **OpenAPI**：operationId `getAvailableSpaces`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** 已选时段 **When** `code===200` **Then** 展示 `availableCount`
 
 ### AC-05：分配成功
 
-- **后端 Story**：STORY-2026-S01-001（AC-05）
+- **后端 Story**：STORY-E01-001（AC-05）
 - **OpenAPI**：operationId `allocateSpace`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** `code===200` **When** 自动分配 **Then** 展示 `spaceNo`/`zoneName`/`walkDistanceToElevatorMeters`；在车牌就绪后进入确认创建（FE-003）
@@ -127,49 +127,49 @@
 
 ### AC-06：无车位 1601
 
-- **后端 Story**：STORY-2026-S01-001（AC-06）
+- **后端 Story**：STORY-E01-001（AC-06）
 - **OpenAPI**：operationId `allocateSpace`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** `code=1601` **When** 分配 **Then** 「无可预约的车位」
 
 ### AC-07：时段非法 400
 
-- **后端 Story**：STORY-2026-S01-001（AC-07）
+- **后端 Story**：STORY-E01-001（AC-07）
 - **OpenAPI**：`getAvailableSpaces` / `allocateSpace`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** end≤start **When** 请求 **Then** 「预约结束时间须晚于开始时间」
 
 ### AC-08：不支持预约 1602
 
-- **后端 Story**：STORY-2026-S01-001（AC-08）
+- **后端 Story**：STORY-E01-001（AC-08）
 - **OpenAPI**：相关三接口
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** `code=1602` **When** 失败 **Then** 「该车场暂不支持预约」
 
 ### AC-09：车场不存在 1603
 
-- **后端 Story**：STORY-2026-S01-001（AC-09）
+- **后端 Story**：STORY-E01-001（AC-09）
 - **OpenAPI**：`getLotDetail` / `getAvailableSpaces`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** `code=1603` **When** 失败 **Then** 「车场不存在」
 
 ### AC-10：关键词非法
 
-- **后端 Story**：STORY-2026-S01-001（AC-10）
+- **后端 Story**：STORY-E01-001（AC-10）
 - **OpenAPI**：operationId `searchLots`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** 空关键词 **When** 搜索 **Then** 「请输入目的地或大厦名称」
 
 ### AC-11：空格规范化
 
-- **后端 Story**：STORY-2026-S01-001（AC-11）
+- **后端 Story**：STORY-E01-001（AC-11）
 - **OpenAPI**：operationId `searchLots`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** 含连续空格 keyword **When** `code===200` **Then** 仍可匹配
 
 ### AC-12：时段窗外 1605
 
-- **后端 Story**：STORY-2026-S01-001（AC-12）
+- **后端 Story**：STORY-E01-001（AC-12）
 - **OpenAPI**：`getAvailableSpaces` / `allocateSpace`
 - **契约版本**：booking-bff-app @ `9f3673b`
 - **Given/When/Then**：**Given** `code=1605` **When** 失败 **Then** 「预约时段不在车场可预约时间内」
@@ -185,7 +185,7 @@
 
 | 类型 | 引用 |
 |------|------|
-| 后端 | STORY-2026-S01-001 |
+| 后端 | STORY-E01-001 |
 | 蓝湖 0810 | 首页默认/首页1/无预约车位（搜索）；车位预约（**车牌三态**） |
 | 车辆 | FE-012 |
 | 下游 | FE-003（消费草稿 `plateNo` + 分配结果） |

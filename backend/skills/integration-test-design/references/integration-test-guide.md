@@ -31,7 +31,7 @@
 | 2 | 三个决策记录 | [integration-test-design.md](../../../docs/methodology/integration-test-design.md) §2 | 决策 A/B/C 的完整推理与反例 |
 | 3 | 系统画像通信矩阵与选型 | [system-landscape.md](../../../architecture/system-landscape.md) §3.6 / §四 / §5.4 | 确认下游微服务清单、同步调用协议（P-2）、ORM（P-3）、注册中心关闭方式（E-1） |
 | 4 | 下游契约文档 | `docs/api/{下游服务标识}/` 或下游 `*-api` | 确保模拟桩（WireMock/Stub）返回体与真实下游契约一致 |
-| 5 | 详设时序图 + §9 测试策略 | `docs/design/{迭代}/DD-STORY-*.md` | 被测链路的真实调用序列与覆盖目标 |
+| 5 | 详设时序图 + §9 测试策略 | `docs/design/{Epic编号}/DD-STORY-*.md` | 被测链路的真实调用序列与覆盖目标 |
 | 6 | Mock 边界细则 | [mock-strategy.md](./mock-strategy.md) | 哪些真实跑、哪些必须模拟隔离 |
 | 7 | 数据规则 | [seeding-guide.md](./seeding-guide.md) | 本服务独立 Flyway 迁移、种子数据归属与清理 |
 | 8 | 本服务现有集成测试范本 | `{service}-impl/src/test/java/` | 复用本服务基类/工厂/种子，禁止另起炉灶 |
@@ -67,7 +67,7 @@ HTTP 微服务类骨架示意（以 `{project}-{domain-a}` 调用下游 `{projec
 
 ```java
 // {project}-{domain-a}/{domain-a}-impl/src/test/java/.../it/{Scenario}IT.java
-@DisplayName("STORY-{YYYY-Snn}-{序号} AC-01：{domain-a} 创建业务单落库并调用下游 {domain-b}")
+@DisplayName("STORY-E{nn}-{序号} AC-01：{domain-a} 创建业务单落库并调用下游 {domain-b}")
 class {Scenario}IT extends AbstractIntegrationTest {
 
     @Autowired

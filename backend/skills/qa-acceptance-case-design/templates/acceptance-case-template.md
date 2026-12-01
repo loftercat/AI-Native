@@ -1,14 +1,14 @@
-# AC-STORY-{迭代}-{序号}-{slug}
+# AC-STORY-{Epic编号}-{序号}-{slug}
 
 | 字段 | 值 |
 |------|-----|
-| 迭代 | {迭代} |
+| Epic | {Epic编号} |
 | 状态 | 草稿 / 评审中 / 已确认 |
-| 来源 | `STORY-{迭代}-{序号}-{slug}.md` · `docs/api/{服务标识}/openapi.yaml` · 可选 `TS-STORY-{迭代}-{序号}-{slug}.md`（只读对齐） |
+| 来源 | `STORY-{Epic编号}-{序号}-{slug}.md` · `docs/api/{服务标识}/openapi.yaml` · 可选 `TS-STORY-{Epic编号}-{序号}-{slug}.md`（只读对齐） |
 | 服务/模块 | {{project}-bff-app / {project}-bff-admin / {project}-{domain-a} / {project}-{domain-b} / ...} |
 | 复杂度 | 简单 / 中等 / 高复杂 |
 
-> **模板说明**：由 `qa-acceptance-case-design` Skill 在提测前根据 Story + OpenAPI（可选 TS 对齐）生成。删除本说明块。命名与落盘：`docs/qa/{迭代}/AC-STORY-{迭代}-{序号}-{slug}.md`（见 [card-naming-conventions.md](../../../docs/agile/card-naming-conventions.md)）。
+> **模板说明**：由 `qa-acceptance-case-design` Skill 在提测前根据 Story + OpenAPI（可选 TS 对齐）生成。删除本说明块。命名与落盘：`docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-{slug}.md`（见 [card-naming-conventions.md](../../../docs/agile/card-naming-conventions.md)）。
 
 ## 1. 定位
 
@@ -24,8 +24,8 @@
 
 | AC（验收标准） | acceptance_id（验收用例 ID） | priority（优先级） | execution（执行方式） | suite（用例集） | blackbox_rationale（黑盒入选理由） | 备注 |
 |----|------------------------------|------------------------|--------------------|-----------------------|-------------------------------------|------|
-| AC-01 | AC-{迭代}-{序号}-01 | P0 | | | | |
-| AC-02 | AC-{迭代}-{序号}-02 | P1 | | | | |
+| AC-01 | AC-{Epic编号}-{序号}-01 | P0 | | | | |
+| AC-02 | AC-{Epic编号}-{序号}-02 | P1 | | | | |
 
 ## 3. GWT 用例表
 
@@ -40,8 +40,8 @@
 
 | 用例 ID | AC | Given | When | Then（用户可见） | execution | suite | blackbox_rationale |
 |---------|----|-------|------|------------------|-----------|-------|--------------------|
-| AC-{迭代}-{序号}-01 | AC-01 | | | | | | |
-| AC-{迭代}-{序号}-02 | AC-02 | | | | | | |
+| AC-{Epic编号}-{序号}-01 | AC-01 | | | | | | |
+| AC-{Epic编号}-{序号}-02 | AC-02 | | | | | | |
 
 ## 4. 外部用例系统导出映射
 

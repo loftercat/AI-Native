@@ -38,12 +38,12 @@ description: >-
 | 1 | 黑盒范围指引 | `references/blackbox-scope-guide.md` | **阻断** |
 | 2 | 冒烟 manifest 模板 | `templates/smoke-manifest-template.yaml` | **阻断** |
 | 3 | Golden pytest 范本 | `tests/blackbox/test_smoke_golden_*.py` | 降级 |
-| 4 | 验收清单（qa-acceptance-case-design 产出） | `docs/qa/{迭代}/AC-STORY-{迭代}-{序号}-*.md`（按 Story 号自动查找） | 阻断见步骤 2 |
+| 4 | 验收清单（qa-acceptance-case-design 产出） | `docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-*.md`（按 Story 号自动查找） | 阻断见步骤 2 |
 | 5 | OpenAPI | 从 AC-STORY「来源」字段解析（可多个 `docs/api/{服务标识}/openapi.yaml`） | 阻断见步骤 2 |
 | 6 | IT Skill（去重参照） | `../integration-test-design/SKILL.md` | 降级 |
-| 7 | TS（可选去重参考） | `docs/test-spec/{迭代}/TS-STORY-*.md` | 跳过 |
+| 7 | TS（可选去重参考） | `docs/test-spec/{Epic编号}/TS-STORY-*.md` | 跳过 |
 | 8 | 系统画像 | `architecture/system-landscape.md` | 降级 |
-| 9 | 迭代 | `config/current-sprint` | — |
+| 9 | Epic 编号 | Story / AC 所在目录名（无全局指针） | 询问用户 |
 | 10 | 代码审查规则 | `rules/code-review.md` | **阻断**（步骤 7） |
 | 11 | 代码审查报告模板 | `templates/code-review-report.md` | **阻断**（步骤 7） |
 
@@ -51,22 +51,22 @@ description: >-
 
 ## 输入
 
-- **必备**：Story 编号（`STORY-{迭代}-{序号}`）；按编号自动查找 `AC-STORY-{迭代}-{序号}-*.md`，OpenAPI 路径从其「来源」字段解析
+- **必备**：Story 编号（`STORY-{Epic编号}-{序号}`）；按编号自动查找 `AC-STORY-{Epic编号}-{序号}-*.md`，OpenAPI 路径从其「来源」字段解析
 - **可选**：TS（去重参考）、conftest 既有环境配置；显式 `@` AC-STORY / OpenAPI 可覆盖自动查找结果
 
 ### 触发示例
 
 ```text
-/api-blackbox-test STORY-{YYYY-Snn}-001
+/api-blackbox-test STORY-E{nn}-001
 
-增量：为 STORY-{迭代}-{序号} 补 execution=blackbox 行的 pytest
+增量：为 STORY-{Epic编号}-{序号} 补 execution=blackbox 行的 pytest
 ```
 
 ## 输出
 
 - `tests/blackbox/test_*.py`（pytest 脚本，含 `@pytest.mark.story/ac/legacy_tc`）
 - `tests/blackbox/smoke-manifest.yaml`（或独立 manifest，按 Story/迭代组织）
-- 代码审查报告（步骤 7）：`docs/reviews/{迭代}/REVIEW-CODE-BB-{Story编号}-{slug}.md`
+- 代码审查报告（步骤 7）：`docs/reviews/{Epic编号}/REVIEW-CODE-BB-{Story编号}-{slug}.md`
 - **不产生** Java 代码；**不改** Story/TS/OpenAPI/Rule
 
 ## 标准流程
@@ -77,7 +77,7 @@ description: >-
 
 ### 步骤 2：核对输入
 
-- 按 Story 编号 `STORY-{迭代}-{序号}` 在 `docs/qa/{迭代}/` 下 glob `AC-STORY-{迭代}-{序号}-*.md` 自动加载
+- 按 Story 编号 `STORY-{Epic编号}-{序号}` 在 `docs/qa/{Epic编号}/` 下 glob `AC-STORY-{Epic编号}-{序号}-*.md` 自动加载
 - 无 `AC-STORY-*.md` → **阻断**，提示提供 qa-acceptance-case-design 产出
 - 解析 AC-STORY「来源」字段取 OpenAPI 路径并加载；「来源」缺 OpenAPI 路径 → **阻断**（BR-01），message 含「AC-STORY 来源字段缺 OpenAPI 路径，请回 qa-acceptance-case-design 补全」
 - `AC-STORY-*.md` 无 `execution=blackbox` 行 → 输出「本 Story 无黑盒候选，跳过」
@@ -98,7 +98,7 @@ description: >-
 - 每条 blackbox 行 → 1 个 test 函数
 - import 仅 `requests`/`httpx`；**禁止** Spring Test / Java 进程内启动（AC-04）
 - 断言粗粒度：HTTP 200、`result.code==200`、少量关键字段（BR-04）
-- `@pytest.mark.story("STORY-{迭代}-{序号}")` + `@pytest.mark.ac("AC-xx")`（BR-08）
+- `@pytest.mark.story("STORY-{Epic编号}-{序号}")` + `@pytest.mark.ac("AC-xx")`（BR-08）
 - legacy_tc 用 `@pytest.mark.legacy_tc("TC-xxx")`
 - 失败输出含 URL + status（BR-07）
 
@@ -124,13 +124,13 @@ description: >-
 ### 6. 阻断问题清单（若有）
 ### 7. 建议后续 → 部署后执行 pytest
 ### 8. 代码审查
-- 报告：docs/reviews/{迭代}/REVIEW-CODE-BB-{Story编号}-{slug}.md
+- 报告：docs/reviews/{Epic编号}/REVIEW-CODE-BB-{Story编号}-{slug}.md
 - 档位/结论：{L1/L2/L3} / {通过/不通过}
 ```
 
 ### 步骤 7：独立代码审查（合入前）
 
-按 [code-review.md](../../rules/code-review.md) §二 定档（脚本改动通常 L1/L2；契约/跨模块 → L3），按 §三 给全输入（档位、Story/AC、diff + 本次新增脚本、AC-STORY/OpenAPI、pytest 结果、关注点）；审查人只读，实现者落盘 `docs/reviews/{迭代}/REVIEW-CODE-BB-{Story编号}-{slug}.md`；按 §五 档位闭环。重点：Token/URL 不硬编码、不接生产、断言粗粒度、去重、失败输出可定位。L0 例外：文档/路径/重命名/机械移动不送审，回复说明跳过原因；审查完成后回填步骤 6 汇总的「代码审查」节，再输出最终汇总。
+按 [code-review.md](../../rules/code-review.md) §二 定档（脚本改动通常 L1/L2；契约/跨模块 → L3），按 §三 给全输入（档位、Story/AC、diff + 本次新增脚本、AC-STORY/OpenAPI、pytest 结果、关注点）；审查人只读，实现者落盘 `docs/reviews/{Epic编号}/REVIEW-CODE-BB-{Story编号}-{slug}.md`；按 §五 档位闭环。重点：Token/URL 不硬编码、不接生产、断言粗粒度、去重、失败输出可定位。L0 例外：文档/路径/重命名/机械移动不送审，回复说明跳过原因；审查完成后回填步骤 6 汇总的「代码审查」节，再输出最终汇总。
 
 ## 降级策略
 

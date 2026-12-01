@@ -7,7 +7,7 @@
 | 文件 | 作用 | 命名格式 |
 |------|------|----------|
 | `openapi/{后端BFF服务标识}.yaml` | 后端发布的 OpenAPI 契约快照 | `openapi/{project}-bff-app.yaml` |
-| `VERSION` | 契约版本 pin（tag 或 commit SHA + 同步时间 + 变更摘要） | `{后端BFF服务标识} @ tag {YYYY-Snn}-rc1` |
+| `VERSION` | 契约版本 pin（tag 或 commit SHA + 同步时间 + 变更摘要） | `{后端BFF服务标识} @ tag E{nn}-rc1` |
 | `stories-index.md` | Story ↔ operationId 索引（拆卡时按页面选相关 operation） | 按主流程有序索引 |
 | `story 摘要`（可选） | 后端每张卡的接口语义摘要，供前端拆卡对齐 | — |
 

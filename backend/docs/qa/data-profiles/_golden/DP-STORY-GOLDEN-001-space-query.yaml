@@ -3,7 +3,7 @@
 | 字段 | 值 |
 |------|-----|
 | Story | STORY-GOLDEN-001-query-allocate-space |
-| 迭代 | GOLDEN（范本） |
+| Epic | GOLDEN（范本） |
 | 来源 | AC-STORY-GOLDEN-001 中 **execution=blackbox** 行（AC-01、AC-03）+ App OpenAPI |
 | 黑盒对照 | `tests/blackbox/test_smoke_golden_space_query.py`（POST `/lots/search` + `/spaces/recommend`） |
 | 业务表 DDL | `docs/schema/booking-inventory/ddl/V1__STORY-2026-S02-004-add-master-data.sql` + V5（project 经纬度） |

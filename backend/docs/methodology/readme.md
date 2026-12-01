@@ -70,7 +70,7 @@
 
 | 资产 | 路径 | 作用 |
 |------|------|------|
-| 当前迭代 |`config/current-sprint`（模板约定路径） | 单一事实源（格式 `{YYYY-Snn}`） |
+| Epic 编号 | Epic 卡表头「编号」（`docs/requirements/epics/EPIC-E{nn}-*.md`） | 唯一事实源（格式 `E{nn}`，无全局指针） |
 | 卡片命名 | `docs/agile/card-naming-conventions.md` | Story / DD / HLD 编号与目录 |
 | 领域词表 | `glossary/domain-glossary.md` | Story / 详设术语一致 |
 | 系统画像 | `architecture/system-landscape.md` | 模块边界、集成、URL、技术栈（**权威**） |
@@ -85,9 +85,9 @@
 |-------|------|------|------|
 | **journey-scenario-design** | 业务原始需求（PRD 草稿/口头/原型） | `docs/requirements/epics/JSD-EPIC-*.md`（Persona、旅程图、场景矩阵） | HLD/Story/AC/代码 |
 | **high-level-design** | Epic / PRD + 系统画像（+ JSD 建议必读） | `docs/design/epics/HLD-EPIC-*.md`、建议 Story 列表 | Story AC、全字段 OpenAPI、Java 代码 |
-| **story-splitting** | Epic / PRD / HLD（+ JSD 场景为 AC 完备性源头） | `docs/requirements/{迭代}/STORY-*.md` | 详设、代码 |
+| **story-splitting** | Epic / PRD / HLD（+ JSD 场景为 AC 完备性源头） | `docs/requirements/{Epic编号}/STORY-*.md` | 详设、代码 |
 | **detail-design** | Story | `DD-*.md`、OpenAPI、schema、类骨架 | 改 Story 卡、写实现 |
-| **test-spec-alignment** | Story + 详设 §9 | `docs/test-spec/{迭代}/TS-*.md`（AC→用例追溯、分层矩阵、Fixture、缺口阻断） | 写 Java 测试/实现、改 Story/详设正文 |
+| **test-spec-alignment** | Story + 详设 §9 | `docs/test-spec/{Epic编号}/TS-*.md`（AC→用例追溯、分层矩阵、Fixture、缺口阻断） | 写 Java 测试/实现、改 Story/详设正文 |
 | **integration-test-design** | 已实现业务 Story + 详设（+ 可选 TS） | 各微服务 `src/test/java/` 下单服务 `*IT`/`*ScenarioIT`（继承本服务 `AbstractIntegrationTest`，下游微服务模拟隔离） | 单元/入口 MockMvc 测试（归 feature-coding）、多服务真实联调（归 `api-blackbox-test`）、改业务实现、改 Story/详设正文 |
 | **feature-coding** | Story + 详设（+ TS） | `*-api`/`*-impl`/BFF Java、`mvn test` | 无变更记录时偷偷改 AC |
 
@@ -140,16 +140,16 @@ API 网关（可选）→ 路由转发、清理外部伪造请求头、拦截内
 
 ## 5. 文档工件与路径契约
 
-迭代标识：`{年}-S{两位序号}`（格式 `{YYYY-Snn}`）。
+工件主键：Epic 编号（格式 `E{nn}`，从 `E01` 连续递增）。
 
 | 工件 | 路径模式（相对项目根 `docs/`；模板内仅存 `_golden` 样例） |
 |------|----------|
-| Epic | `docs/requirements/epics/EPIC-{slug}.md` |
-| 旅程场景（JSD） | `docs/requirements/epics/JSD-EPIC-{slug}.md` |
-| 概设（HLD） | `docs/design/epics/HLD-EPIC-{slug}.md` |
-| Story | `docs/requirements/{迭代}/STORY-{迭代}-{序号}-{slug}.md` |
-| 详设 | `docs/design/{迭代}/DD-STORY-{迭代}-{序号}-{slug}.md` |
-| 测试规格（TS） | `docs/test-spec/{迭代}/TS-STORY-{迭代}-{序号}-{slug}.md` |
+| Epic | `docs/requirements/epics/EPIC-{Epic编号}-{slug}.md` |
+| 旅程场景（JSD） | `docs/requirements/epics/JSD-EPIC-{Epic编号}-{slug}.md` |
+| 概设（HLD） | `docs/design/epics/HLD-EPIC-{Epic编号}-{slug}.md` |
+| Story | `docs/requirements/{Epic编号}/STORY-{Epic编号}-{序号}-{slug}.md` |
+| 详设 | `docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-{slug}.md` |
+| 测试规格（TS） | `docs/test-spec/{Epic编号}/TS-STORY-{Epic编号}-{序号}-{slug}.md` |
 | OpenAPI | `docs/api/{服务标识}/openapi.yaml` |
 | schema | `docs/schema/{服务标识}/schema.md` |
 

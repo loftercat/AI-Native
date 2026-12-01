@@ -2,13 +2,13 @@
 
 | 字段 | 值 |
 |------|-----|
-| 迭代 | GOLDEN（范本） |
+| Epic | GOLDEN（范本） |
 | 状态 | 已确认（范本） |
 | 来源 | EPIC-{项目} §4.1 准备 · HLD-EPIC-{项目} §10 S-05 · 原型「车位预约 deno」`目的地.html` |
 | 复杂度 | 中等 |
 | 服务/模块 | booking-bff-app、booking-inventory |
 
-> **范本说明**：演示停车域 Story 结构与粒度（中等复杂度、管道型「准备」卡）。源自真实卡 STORY-2026-S01-001-query-allocate-space。勿将 `_golden` 路径当作真实迭代落盘位置。
+> **范本说明**：演示停车域 Story 结构与粒度（中等复杂度、管道型「准备」卡）。源自真实卡 STORY-E01-001-query-allocate-space。勿将 `_golden` 路径当作真实迭代落盘位置。
 
 ## 1. 用户故事
 
@@ -24,7 +24,7 @@
   - **按车场 + 预约时段查可售车位概况**；
   - **按规则自动推荐一个车位**（车位编号、区域、车场、时段、**距最近电梯步行距离**等摘要）。
 - `booking-inventory` 承担可售判断、推荐逻辑及车场/费率只读聚合；仅 **空闲** 车位参与推荐（见 BR-01）。
-- 本 Story 为管道型预约旅程的 **「准备」卡**；点击「预约车位」后的下单、锁定、支付在 **后续 Story**（范本中记为 STORY-2026-S01-002）。
+- 本 Story 为管道型预约旅程的 **「准备」卡**；点击「预约车位」后的下单、锁定、支付在 **后续 Story**（范本中记为 STORY-E01-002）。
 
 ### 2.2 非目标
 
@@ -155,7 +155,7 @@
 
 | 日期 | 变更 | 作者 |
 |------|------|------|
-| 2026-07-27 | 由 STORY-2026-S01-001 提炼为停车域 Golden 范本，对齐 `story-template.md` 与 `story-ac-conventions.mdc` | story-splitting |
+| 2026-07-27 | 由 STORY-E01-001 提炼为停车域 Golden 范本，对齐 `story-template.md` 与 `story-ac-conventions.mdc` | story-splitting |
 
 ## 8. AI 推断项
 

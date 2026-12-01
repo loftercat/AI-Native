@@ -37,7 +37,7 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
 新项目与存量项目同法：
 
 1. **引入**：把 AI-Native 工程放到项目的根目录下、**不带 `.git`**，放入后目录名保持为 `AI-Native/`。存量项目原有代码与目录不动，用 [templates/AGENTS.template.md](templates/AGENTS.template.md) 生成项目根 `AGENTS.md`（填完占位符）；存量项目已有 `AGENTS.md` 时进行整合。
-2. **接入（零全局替换，只填配置层）**：通用 `skills/` 与通用 `rules/` 均已抽象化，**无需对工作流正文做全局字符串替换**。后端按 [backend/MIGRATION.md](backend/MIGRATION.md) §一（设迭代号 → 填画像与 13 项选型 → 适配条件 Rule 与 Hook 路径 → 重写 Golden → 分发与接入审查）；前端按 [frontend/MIGRATION.md](frontend/MIGRATION.md)。
+2. **接入（零全局替换，只填配置层）**：通用 `skills/` 与通用 `rules/` 均已抽象化，**无需对工作流正文做全局字符串替换**。后端按 [backend/MIGRATION.md](backend/MIGRATION.md) §一（立项 Epic 编号 → 填画像与 13 项选型 → 适配条件 Rule 与 Hook 路径 → 重写 Golden → 分发与接入审查）；前端按 [frontend/MIGRATION.md](frontend/MIGRATION.md)。
 
 > 模板仓根 [AGENTS.md](AGENTS.md) 是模板仓入口，**不要直接复制**到目标项目；目标项目用 `templates/AGENTS.template.md` 生成自己的入口。
 
@@ -47,7 +47,7 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
 
 | 线 | 手册 | 包含 |
 |----|------|------|
-| 后端 | [backend/USAGE.md](backend/USAGE.md) | 前置条件、工作流环节选择、工作流迭代演示、AI 停下时怎么办 |
+| 后端 | [backend/USAGE.md](backend/USAGE.md) | 前置条件、工作流环节选择、工作流 Epic 演示、执行节奏、AI 停下时怎么办 |
 | 前端 | [frontend/USAGE.md](frontend/USAGE.md) | 三段流水线、提示词 Demo、端到端示例、反模式 |
 
 建议接入完成后阅读，作为日常开发的操作手册。
@@ -126,14 +126,14 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
 | EPIC | Epic 卡 | 这次要做的业务能力：为什么做、包含哪些功能、涉及哪些概念、用户怎么走一遍、不做什么 | `docs/requirements/epics/` | 人从 PRD 提炼，或 JSD 完成后由 AI 补齐 |
 | JSD | 旅程与场景设计 | 用户从进入到完成的每一步，以及每步顺利 / 出错时分别怎样 | `docs/requirements/epics/` | journey-scenario-design |
 | HLD | 概要设计 | 这件事拆进哪些模块、模块之间怎么配合、对外大体有哪些接口 | `docs/design/epics/` | high-level-design |
-| STORY | 需求卡 | 一张卡要交付什么、怎样算做完、卡与卡之间谁先谁后 | `docs/requirements/{迭代}/` | story-splitting |
-| DD | 详细设计 | 接口字段级定义、表结构和建表语句、类方法骨架、调用顺序 | `docs/design/{迭代}/` | detail-design |
-| TS | 测试规格 | 每条验收条件由哪个测试覆盖、在哪一层测、哪些外部依赖要模拟 | `docs/test-spec/{迭代}/` | test-spec-alignment |
-| AC-STORY | 验收用例 | 给人照着操作的清单：点哪里、应该看到什么 | `docs/qa/{迭代}/` | qa-acceptance-case-design |
+| STORY | 需求卡 | 一张卡要交付什么、怎样算做完、卡与卡之间谁先谁后 | `docs/requirements/{Epic编号}/` | story-splitting |
+| DD | 详细设计 | 接口字段级定义、表结构和建表语句、类方法骨架、调用顺序 | `docs/design/{Epic编号}/` | detail-design |
+| TS | 测试规格 | 每条验收条件由哪个测试覆盖、在哪一层测、哪些外部依赖要模拟 | `docs/test-spec/{Epic编号}/` | test-spec-alignment |
+| AC-STORY | 验收用例 | 给人照着操作的清单：点哪里、应该看到什么 | `docs/qa/{Epic编号}/` | qa-acceptance-case-design |
 | DP | 数据画像 | 测试前环境里要准备哪些数据，附造数和清理脚本 | `docs/qa/data-profiles/` | test-data-design |
-| FIX | 修复报告 | 这个 bug 为什么出现、改了什么、影响哪些地方 | `docs/qa/{迭代}/` | bugfix |
-| REVIEW-* | 审查报告 | 独立审查人对需求卡、设计文档或代码的检查结论 | `docs/reviews/{迭代}/` | 独立审查人 |
-| ARCHIVE | 迭代归档摘要 | 这个迭代交付了什么、关键决策、遗留项 | `docs/archive/ARCHIVE-{迭代}-summary.md` | 迭代收尾（AI 聚合，人确认） |
+| FIX | 修复报告 | 这个 bug 为什么出现、改了什么、影响哪些地方 | `docs/qa/{Epic编号}/` | bugfix |
+| REVIEW-* | 审查报告 | 独立审查人对需求卡、设计文档或代码的检查结论 | `docs/reviews/{Epic编号}/` | 独立审查人 |
+| ARCHIVE | 迭代归档摘要 | 这个迭代交付了什么、关键决策、遗留项 | `docs/archive/ARCHIVE-{Epic编号}-summary.md` | 迭代收尾（AI 聚合，人确认） |
 | STORY-FE / DD-FE | 前端需求卡 / 前端详设 | 页面要做什么、调用哪些后端接口；页面有哪些状态、组件怎么拆 | 前端工程根 `docs/{requirements,design}/` | frontend-story-splitting / frontend-detail-design |
 
 > 每类工件的「标准长什么样」见各 `_golden/` 目录中的样例。
@@ -159,7 +159,7 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
 | `{backend,frontend}/templates/` | 流程模板（backend：Story 审查 + 代码审查；frontend：代码审查） |
 | `backend/hooks/` | 机制化强制 Hook（公共代码保护 / diff 超限 / 漏测提醒） |
 | `{backend,frontend}/scripts/validate-skills.sh` | 各线资产完整性校验（frontmatter + 引用可达 + 坏链检测） |
-| `{backend,frontend}/config/current-sprint` | 各线当前迭代号（单一事实源） |
+| `backend/scripts/epic_registry.py` | Epic 编号门禁、版本总览生成（`--write`）与进度指引（`--status`）；不设 `config/current-sprint` |
 
 > 系统画像与词表模板不在 `templates/`：分别是 `backend/architecture/system-landscape.md`、`backend/glossary/domain-glossary.md`；Skill 直接读这两个路径，`templates/` 只放需要生成到目标项目根的文件。
 
@@ -170,6 +170,6 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
 - **单点维护**：项目事实只在各线 `system-landscape.md` 定义，Skill 与 Rule 引用不复制。
 - **缺口三分法**：阻断（问用户）/ 可补充（`[AI推断]` 标注）/ 提醒（记录），AI 不静默猜。
 - **契约单向流**：后端定契约 → handoff → 前端消费；前端永远不直接改 OpenAPI。
-- **机械与语义分工**：确定性检查交给脚本（validate-skills、hooks、构建测试）；语义与风险交给 Skill 流程与独立审查（Story 门禁见 [backend/rules/story-review.md](backend/rules/story-review.md)；代码审查见 [backend/rules/code-review.md](backend/rules/code-review.md)，报告落 `docs/reviews/{迭代}/REVIEW-CODE-{阶段}-*`）。
+- **机械与语义分工**：确定性检查交给脚本（validate-skills、hooks、构建测试）；语义与风险交给 Skill 流程与独立审查（Story 门禁见 [backend/rules/story-review.md](backend/rules/story-review.md)；代码审查见 [backend/rules/code-review.md](backend/rules/code-review.md)，报告落 `docs/reviews/{Epic编号}/REVIEW-CODE-{阶段}-*`）。
 - **同场景只写一遍**：Java 白盒守代码逻辑（PR 门禁），Python 黑盒守部署环境（发版门禁），见 [backend/docs/methodology/test-line.md](backend/docs/methodology/test-line.md)。
 - **Golden 教学**：每类工件带标准样例（`_golden/`），「写一个 Golden，不是拷一个 Golden」——接入项目时应重写为本项目真实样例。

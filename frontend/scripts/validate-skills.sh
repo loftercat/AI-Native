@@ -101,6 +101,9 @@ for scan_root in SCAN_ROOTS:
         for raw, kind in candidates(text):
             check_path(raw, src, kind)
 
+if (ROOT / "config" / "current-sprint").exists():
+    errors.append("  [FAIL] config/current-sprint 已废弃（前端工件编号取自后端 handoff 的 Epic 编号），请删除")
+
 import os
 if errors:
     print("\n".join(errors))

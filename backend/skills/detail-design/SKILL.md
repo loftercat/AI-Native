@@ -9,7 +9,7 @@ description: >-
 # 详细设计（Story → OpenAPI + schema + Java 骨架 + 时序图 + DD）
 
 把 Story 中的 AC/BR 转化为可直接指导编码与测试的**技术契约**：OpenAPI、领域模型、schema、
-Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{迭代}-{序号}-{slug}.md`。
+Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序号}-{slug}.md`。
 
 本 Skill 继承**公司级十一步流程**，按本仓库 **Java 21 + Spring Boot / Spring Cloud 微服务架构**特化（仓库模式、调用协议、ORM、响应格式与内部鉴权等技术选型以画像 §5.4 为准）。权威边界：[system-landscape.md](../../architecture/system-landscape.md)、[java-project.md](../../rules/java-project.md)。
 
@@ -34,10 +34,10 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{迭代}-{序号}-
 ### 触发示例
 
 ```text
-/detail-design STORY-{YYYY-Snn}-{序号}
-@docs/requirements/{迭代}/STORY-{迭代}-{序号}-{slug}.md
+/detail-design STORY-E{nn}-{序号}
+@docs/requirements/{Epic编号}/STORY-{Epic编号}-{序号}-{slug}.md
 
-增量详设：为 STORY-{迭代}-{序号} 补 OpenAPI 错误示例
+增量详设：为 STORY-{Epic编号}-{序号} 补 OpenAPI 错误示例
 ```
 
 ---
@@ -61,7 +61,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{迭代}-{序号}-
 | 7 | 系统画像 | `architecture/system-landscape.md` | 提问 + §1.3 轻量 ADR |
 | 8 | HLD（可选） | `docs/design/epics/HLD-EPIC-*.md` | 降级 |
 | 9 | 词表 | `glossary/domain-glossary.md` | 降级 |
-| 10 | 迭代 | `config/current-sprint` | 步骤 10 从 Story 路径推断 |
+| 10 | Epic 编号 | Story 所在目录名 | 步骤 10 从 Story 路径推断 |
 | 11 | Rule | `rules/java-project.md`、`rules/bff-domain-boundary.md`、`rules/exception-and-result.md`、`rules/mybatis-conventions.md`（仅画像 §5.4 P-3 选 MyBatis 时） | 含 BFF+域时必读 boundary；画像 §5.4 P-1~P-6 含 `[TBD]` 时在步骤 4 **阻断** |
 
 **Selection 阈值**：Golden ≤ 3 个全量；词表按 Story 关键词子集。
@@ -74,7 +74,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{迭代}-{序号}-
 
 ```text
 1. 用户 @ 的 Story 路径 → 直接使用
-2. 指令含 STORY-{YYYY-Snn}-{序号} → glob docs/requirements/**/STORY-{编号}*.md
+2. 指令含 STORY-E{nn}-{序号} → glob docs/requirements/**/STORY-{编号}*.md
 3. 仅关键词 → 标题模糊匹配（多命中则 AskQuestion）
 4. 均未命中 → 阻断
 ```
@@ -159,12 +159,12 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{迭代}-{序号}-
 7. 产出「请求/DTO 字段 → 表字段」映射
 8. 验收种子数据（若有）单独一节 `INSERT`，**不能替代** `CREATE TABLE`
 9. **本服务独立数据库迁移脚本**（涉及建表/改表，见 schema-conventions **§1.4**）：
-   - `docs/schema/{服务标识}/ddl/V{n}__STORY-{迭代}-{序号}-{slug}.sql` 与**本服务** `{service}-impl/src/main/resources/db/migration/` 内容一致、服务内序号递增
+   - `docs/schema/{服务标识}/ddl/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql` 与**本服务** `{service}-impl/src/main/resources/db/migration/` 内容一致、服务内序号递增
    - 已合并的迁移脚本**禁止修改**；增量只能新增更高序号
 10. **持久化测试 schema 同步**：
    - 若本服务持久化单测使用独立 `src/test/resources/schema.sql`，须与本服务 Flyway 迁移结果逐表同构（见 schema-conventions §1.4）
 
-落盘：`docs/schema/{服务标识}/schema.md` + `ddl/V{n}__STORY-{迭代}-{序号}-{slug}.sql`（增量追加）；运行时迁移脚本可在 detail-design 或 feature-coding 落盘到本服务 `db/migration/`（须在 §6.1 注明）。落盘前过 schema-conventions §7 自检清单。
+落盘：`docs/schema/{服务标识}/schema.md` + `ddl/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql`（增量追加）；运行时迁移脚本可在 detail-design 或 feature-coding 落盘到本服务 `db/migration/`（须在 §6.1 注明）。落盘前过 schema-conventions §7 自检清单。
 
 ### 步骤 8：时序 / 交互设计
 
@@ -209,17 +209,17 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{迭代}-{序号}-
 2. **§4.3 可读性** + **§4.4 领域厚度**（含状态/写操作时 **必过** [domain-model-guide.md](references/domain-model-guide.md)）：
    - §4.3 主标题白话；技术信息在 `> **技术**：…`
    - §4.4 填 **代码落点（§8）** + **薄/中/厚**；写操作 §6.2 用条件 `UPDATE`，非默认全量 save
-3. **迭代标识**：用户指令 > Story 目录名 > `config/current-sprint` > 询问
-4. **路径**：`docs/design/{迭代}/DD-STORY-{迭代}-{序号}-{slug}.md`
+3. **Epic 编号**：用户指令 > Story 目录名 > 询问（无全局指针）
+4. **路径**：`docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-{slug}.md`
 5. **OpenAPI**：diff 摘要 → **用户确认** → 合并到 `docs/api/{服务标识}/openapi.yaml`
 6. **同名 DD**：不静默覆盖，提示覆盖/重命名
 7. **安全边界**：仅写详设、OpenAPI、schema 约定路径
-8. **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 DD 三项必查派独立审查人，报告落 `docs/reviews/{迭代}/REVIEW-DD-{slug}.md`，通过后状态改「已确认」
+8. **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 DD 三项必查派独立审查人，报告落 `docs/reviews/{Epic编号}/REVIEW-DD-STORY-{Epic编号}-{序号}-{slug}.md`，通过后状态改「已确认」
 
 ### 步骤 11：产出汇总（对话输出，默认不落盘）
 
 ```markdown
-## 详设汇总 — STORY-{迭代}-{序号}
+## 详设汇总 — STORY-{Epic编号}-{序号}
 
 ### 1. 产出文件清单
 ### 2. AC → API / {Domain}Api 映射表
@@ -313,7 +313,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{迭代}-{序号}-
 
 | 路径 | 默认 |
 |------|------|
-| `docs/design/{迭代}/DD-*.md` | ✅ |
+| `docs/design/{Epic编号}/DD-*.md` | ✅ |
 | `docs/api/**/openapi.yaml`（当前 Story operation） | ✅ 增量合并 |
 | `docs/schema/**/schema.md` | ✅ |
 | `docs/requirements/**`、`_golden/`、`rules/`、`system-landscape.md` | ❌ |
@@ -335,7 +335,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{迭代}-{序号}-
 | Golden | `docs/design/_golden/` |
 | 系统画像 | `architecture/system-landscape.md` |
 | 词表 | `glossary/domain-glossary.md` |
-| 迭代 | `config/current-sprint` |
+| Epic 编号 | Story 所在目录 / Epic 卡「编号」 |
 
 ---
 

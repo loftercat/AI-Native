@@ -1,9 +1,9 @@
-# STORY-{迭代}-{序号}-{slug}
+# STORY-{Epic编号}-{序号}-{slug}
 
 | 字段 | 值 |
 |------|-----|
-| 迭代 | {迭代} |
-| 状态 | 草稿 / 评审中 / 已确认（= 已通过审查，须有 `docs/reviews/{迭代}/REVIEW-*` 报告，见 [rules/story-review.md](../../../rules/story-review.md)） |
+| Epic | {Epic编号} |
+| 状态 | 草稿 / 评审中 / 已确认（= 已通过审查，须有 `docs/reviews/{Epic编号}/REVIEW-*` 报告，见 [rules/story-review.md](../../../rules/story-review.md)） |
 | 实现波次 | W0 Foundation / W1 主链路 / W2 扩展 / W3 低耦合 |
 | 来源 | {Epic / PRD} · {HLD 建议 Story 若有} · 原型「{工程名}」`{主 HTML 路径}`（如 `{主页面}.html`） |
 | 复杂度 | 简单 / 中等 / 高复杂 |
@@ -49,11 +49,11 @@
 | 类型 | 引用 |
 |------|------|
 | 原型页 | `{主 HTML}` — 对齐检查见 story-splitting §5.4 |
-| **阻塞依赖 Story** | `STORY-{迭代}-{序号}-{slug}`（无此前置不可验收本卡） |
-| **消费方 Story** | `STORY-{迭代}-{序号}-{slug}`（本卡产出被其使用；本卡序号更小） |
+| **阻塞依赖 Story** | `STORY-{Epic编号}-{序号}-{slug}`（无此前置不可验收本卡） |
+| **消费方 Story** | `STORY-{Epic编号}-{序号}-{slug}`（本卡产出被其使用；本卡序号更小） |
 | 后续 Story（同旅程） | |
 | 引用 BR | `STORY-xxx.BRn` |
-| 迭代交付计划 | [README-{迭代}-迭代交付计划.md](../README-{迭代}-迭代交付计划.md) |
+| 交付计划 | [README-{Epic编号}-交付计划.md](../README-{Epic编号}-交付计划.md) |
 | 系统画像 | [system-landscape.md](../../../architecture/system-landscape.md) |
 
 ## 6. 测试关注点（可选）

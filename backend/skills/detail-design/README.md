@@ -41,7 +41,7 @@
 
 | 产出 | 路径 |
 |------|------|
-| 详设 | `docs/design/{迭代}/DD-STORY-{迭代}-{序号}-{slug}.md` |
+| 详设 | `docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-{slug}.md` |
 | 领域模型 | 详设 §4 |
 | OpenAPI | `docs/api/{服务标识}/`（如 `{project}-bff-app/`、`{project}-bff-admin/`） |
 | schema | `docs/schema/{服务标识}/schema.md`（字段表 + **DDL**） |

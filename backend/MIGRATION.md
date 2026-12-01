@@ -2,14 +2,14 @@
 
 本文件为**后端线（微服务工作流）**接入指南；前端见 [frontend/MIGRATION.md](../frontend/MIGRATION.md)。
 
-> **零全局替换设计**：本模板的 `skills/` 与通用 `rules/` 均已彻底抽象化，项目专属事实统一收拢在 `architecture/system-landscape.md`、`config/current-sprint`、项目根 `AGENTS.md` 与 `hooks/` 配置中。接入时**无需对 `skills/` 做全局锚点搜索替换**，后续模板母版升级可直接覆盖通用层。
+> **零全局替换设计**：本模板的 `skills/` 与通用 `rules/` 均已彻底抽象化，项目专属事实统一收拢在 `architecture/system-landscape.md`、Epic 卡（`docs/requirements/epics/EPIC-E{nn}-*.md`，工件编号唯一事实源）、项目根 `AGENTS.md` 与 `hooks/` 配置中。接入时**无需对 `skills/` 做全局锚点搜索替换**，后续模板母版升级可直接覆盖通用层。
 > 本指南由 AI 引导执行：AI 按步骤推进，在人工介入点停下问人。可以直接对 AI 说「帮我接入这套工作流」进入引导。
 
 ## 快速导航
 
 | 阶段 | 内容 |
 |------|------|
-| [§一.1](#1-初始化迭代号与入口) | 初始化迭代号与项目根 `AGENTS.md` |
+| [§一.1](#1-初始化-epic-编号与入口) | 初始化 Epic 编号与项目根 `AGENTS.md` |
 | [§一.2](#2-填写项目画像含两档选型拍板与公共库登记) | 填写项目画像（含两档 13 项选型与公共库登记） |
 | [§一.3](#3-轻量项目配置条件-rule-与-hook) | 轻量项目配置（按选型适配条件 Rule + Hook 路径） |
 | [§一.4](#4-重写-golden建议) | 重写 Golden（建议） |
@@ -20,12 +20,12 @@
 
 ## 一、接入步骤
 
-### 1. 初始化迭代号与入口
+### 1. 初始化 Epic 编号与入口
 
-1. 把 `config/current-sprint` 设为接入后的第一个迭代（一行，如 `2026-S03`）。所有 Skill 的工件路径都从这里取迭代号。
+1. 首个 Epic 卡命名为 `docs/requirements/epics/EPIC-E01-{slug}.md`（表头含编号 / 交付状态 / 目标版本，见 [docs/agile/card-naming-conventions.md](docs/agile/card-naming-conventions.md)）。所有 Skill 的工件路径都从 Epic 编号派生，**不设全局迭代指针**。
 2. 用 [templates/AGENTS.template.md](../templates/AGENTS.template.md) 生成项目根 `AGENTS.md`（填完基本摘要与链接前缀）；存量项目已有 `AGENTS.md` 时进行整合。不在 `AGENTS.md` 复制画像正文。
 
-**验收**：`config/current-sprint` 仅有一行且为目标首个迭代号；项目根 `AGENTS.md` 指向 `AI-Native/backend/architecture/system-landscape.md`。
+**验收**：不存在 `config/current-sprint` / `sprint-registry.yaml`；首个 Epic 编号从 `E01` 起；项目根 `AGENTS.md` 指向 `AI-Native/backend/architecture/system-landscape.md`。
 
 ---
 
@@ -107,20 +107,20 @@
 1. **画像完整与自洽**：服务清单无未填占位符 `{项目名}` / `{project}` / `{service}` / `{domain-*}` 残留（`§5.4` 显式 `[TBD]` 除外）；`-api`/`-impl` 配对完整；外部系统表与依据材料一致；
    - **画像 §5.4 第一档 6 项（P-1 ~ P-6）均已定稿**（或有书面豁免理由）；若 P-1 选多仓模式，3 项多仓配套约定均已填实；
    - **画像 §5.4 第二档 7 项（E-1 ~ E-7）** 已定项与规则一致，未定项均显式标注 `[TBD]`。
-2. **配置落点一致**：`config/current-sprint`、项目根 `AGENTS.md`、条件 Rule（ORM / 公共库速查）与 Hook `PROTECTED` 路径均与画像一致且无 `{project}` / `{company}` 等字面量占位残留。选 MyBatis 时，`rules/mybatis-conventions.md`「项目实现」的主键与删除方式必须与画像 §5.4 P-3 为同一结论，两格都不得仍为 `[TBD]`。选 JPA / jOOQ 等时，替换后的持久化 Rule 文首必须写明与画像 P-3 相同的主键与删除方式，未写明或与画像不一致即不通过。两种情况下，必守条款都不得覆盖画像（画像为状态作废时，不得再把 `deleted = 0` 写成必守）。
+2. **配置落点一致**：Epic 编号约定（无 `config/current-sprint` 残留）、项目根 `AGENTS.md`、条件 Rule（ORM / 公共库速查）与 Hook `PROTECTED` 路径均与画像一致且无 `{project}` / `{company}` 等字面量占位残留。选 MyBatis 时，`rules/mybatis-conventions.md`「项目实现」的主键与删除方式必须与画像 §5.4 P-3 为同一结论，两格都不得仍为 `[TBD]`。选 JPA / jOOQ 等时，替换后的持久化 Rule 文首必须写明与画像 P-3 相同的主键与删除方式，未写明或与画像不一致即不通过。两种情况下，必守条款都不得覆盖画像（画像为状态作废时，不得再把 `deleted = 0` 写成必守）。
 3. **Golden 抽样（若已重写）**：抽 2 份，业务场景来自本项目画像而非模板搬运。
 
 **闭环**（审查人只读，不修文件；每条 finding 打标签）：
 
 - **`[机械]`**（占位残留、链接、命名、配对断裂）：P0/P1 由**主流程 AI** 修复 → 审查人确认消除 → 重跑校验器。
 - **`[映射]`**（涉及服务切分、§5.4 选型拍板或画像事实的语义决策）：**不自动修**——回 §一.2 人审定稿；改后回本节复审。
-- P2 记录；P3 不报；报告复用 [templates/artifact-review-report.md](templates/artifact-review-report.md)，由主流程落 `docs/reviews/{迭代}/REVIEW-ONBOARD-{日期}.md`；连续 2 轮不通过交人裁定。
+- P2 记录；P3 不报；报告复用 [templates/artifact-review-report.md](templates/artifact-review-report.md)，由主流程落 `docs/reviews/{Epic编号}/REVIEW-ONBOARD-{日期}.md`；连续 2 轮不通过交人裁定。
 
 ---
 
 ## 二、接入后验收
 
 1. 本线校验器 **PASSED**：`bash scripts/validate-skills.sh --quiet-tick`（前端线见 [frontend/MIGRATION.md](../frontend/MIGRATION.md)）。
-2. 接入审查报告存在且结论为通过：`docs/reviews/{迭代}/REVIEW-ONBOARD-*.md`（§一.5c）。
-3. 用一张真实小需求走通 `story-splitting → detail-design → test-spec-alignment → feature-coding`；产出路径/命名符合线根 `docs/agile/card-naming-conventions.md`，工件落在**项目根** `docs/{requirements,design,...}/{迭代}/`，并至少有一份代码审查报告落盘。
+2. 接入审查报告存在且结论为通过：`docs/reviews/{Epic编号}/REVIEW-ONBOARD-*.md`（§一.5c）。
+3. 用一张真实小需求走通 `story-splitting → detail-design → test-spec-alignment → feature-coding`；产出路径/命名符合线根 `docs/agile/card-naming-conventions.md`，工件落在**项目根** `docs/{requirements,design,...}/{Epic编号}/`，并至少有一份代码审查报告落盘。
 4. 在干净目录/新克隆中确认不依赖本机缓存、未提交文件或旧镜像。

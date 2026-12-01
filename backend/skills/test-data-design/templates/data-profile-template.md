@@ -4,13 +4,13 @@
 
 ## 文件命名
 
-`docs/qa/data-profiles/{迭代}/DP-STORY-{迭代}-{序号}-{slug}.yaml`
+`docs/qa/data-profiles/{Epic编号}/DP-STORY-{Epic编号}-{序号}-{slug}.yaml`
 
 ## YAML 结构
 
 ```yaml
-# DP-STORY-{迭代}-{序号}-{slug}.yaml
-story_id: STORY-{迭代}-{序号}
+# DP-STORY-{Epic编号}-{序号}-{slug}.yaml
+story_id: STORY-{Epic编号}-{序号}
 slug: {slug}
 
 profiles:
@@ -73,6 +73,6 @@ profiles:
 | 类型 | 路径 |
 |------|------|
 | Golden 范本（结构/粒度） | `docs/qa/data-profiles/_golden/DP-STORY-GOLDEN-001-space-query.yaml` |
-| 迭代真实产出 | `docs/qa/data-profiles/{迭代}/DP-STORY-{迭代}-{序号}-{slug}.yaml` |
+| 迭代真实产出 | `docs/qa/data-profiles/{Epic编号}/DP-STORY-{Epic编号}-{序号}-{slug}.yaml` |
 
 说明见 `docs/qa/data-profiles/_golden/README.md`。

@@ -51,7 +51,7 @@ Skill 与 Rule 按 **微信小程序原生（wxml/wxss/js + 微信开发者工�
 
 | 资产 | 路径 | 作用 |
 |------|------|------|
-| 当前迭代 | `config/current-sprint` | 单一事实源（`{YYYY-Snn}`） |
+| Epic 编号 | 后端 `docs/handoff/stories-index.md` / Epic 卡 | 与后端一致的主键（`E{nn}`，无全局指针） |
 | 卡片命名 | 后端 `docs/agile/card-naming-conventions.md` | 前端用 `STORY-FE-*` / `DD-FE-*` |
 | 领域词表 | `glossary/domain-glossary.md` | 与后端术语一致 |
 | 系统画像 | `architecture/system-landscape.md` | 路由边界、契约文件、baseUrl、鉴权与技术栈（**权威**） |
@@ -106,12 +106,12 @@ images/            静态资源
 
 ## 5. 文档工件与路径契约
 
-迭代标识：`{年}-S{两位序号}`（如 `{YYYY-Snn}`）。
+工件主键：Epic 编号（格式 `E{nn}`，与后端一致）。
 
 | 工件 | 路径模式（前端 Story/详设/审查报告相对前端工程根 `docs/`；handoff 快照与词表相对线根 `AI-Native/frontend/`） |
 |------|----------|
-| 前端 Story | `docs/requirements/{迭代}/STORY-FE-{迭代}-{序号}-{slug}.md` |
-| 前端详设 | `docs/design/{迭代}/DD-FE-{迭代}-{序号}-{slug}.md` |
+| 前端 Story | `docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md` |
+| 前端详设 | `docs/design/{Epic编号}/DD-FE-{Epic编号}-{序号}-{slug}.md` |
 | 后端 OpenAPI（handoff 副本） | `docs/handoff/openapi/{后端BFF服务标识}.yaml` |
 | 契约版本 | `docs/handoff/VERSION` |
 | 词表 | `glossary/domain-glossary.md` |

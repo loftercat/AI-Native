@@ -1,10 +1,10 @@
-# REVIEW-STORY-{迭代}-{序号}-{slug}
+# REVIEW-STORY-{Epic编号}-{序号}-{slug}
 
-> 复制本模板到 `docs/reviews/{迭代}/REVIEW-STORY-{迭代}-{序号}-{slug}.md` 后填写。规则见 [rules/story-review.md](../rules/story-review.md)。末尾三行结论格式**逐字保留**，校验器解析。
+> 复制本模板到 `docs/reviews/{Epic编号}/REVIEW-STORY-{Epic编号}-{序号}-{slug}.md` 后填写。规则见 [rules/story-review.md](../rules/story-review.md)。末尾三行结论格式**逐字保留**，校验器解析。
 
 | 字段 | 值 |
 |------|-----|
-| 审查对象 | STORY-{迭代}-{序号}-{slug} |
+| 审查对象 | STORY-{Epic编号}-{序号}-{slug} |
 | 审查人 | {独立 AI 会话 / 人名} |
 | 轮次 | 1 |
 | 日期 | {YYYY-MM-DD} |
@@ -22,7 +22,7 @@
 | 7 | 事实断言有证据（文件+行号/命令输出） | | |
 | 8 | [AI推断] 标注合理 | | |
 | 9 | 无范围外内容 | | |
-| 10 | 与迭代交付计划一致 | | |
+| 10 | 与交付计划一致 | | |
 
 ## 问题清单（无则整表留空）
 

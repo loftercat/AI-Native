@@ -5,7 +5,7 @@
 
 ## 一、先跑自动门禁（不过不送审）
 
-- 后端：`mvn test`（或等价）全绿。
+- 后端：**送审前**只需受影响模块全绿（上游先 `install -DskipTests`，目标模块跑 `mvn test/verify -pl <module-path>`，**不带 `-am`**，见 [java-project.md](java-project.md)「构建命令约定」）；**全量构建验证每张 Story 收尾跑 1 次**（修复后、落报告前），不在送审前重复跑。
 - 工作流资产：`bash backend/scripts/validate-skills.sh` PASSED（模板根）。
 - 文档/路径改动：相对链接 0 断链。
 - 前端：lint + test 全绿。
@@ -56,7 +56,7 @@
 - L2：P0/P1 必修；P2 中正确性/安全必修，其余记录；P3 不报。
 - L3：P0/P1/P2 必修；P3 记录。
 - 外部验证 P2 标「待确认 + 验证方式」，记录不阻塞。
-- 修复后**不默认复审**；仅 L3 的 P0/P1 修复触及核心逻辑时复审一次。
+- 修复后**不默认复审**；仅 L3 且（第 1 轮有 P0，或 P1 修复触及核心逻辑：资金/鉴权/权限/加密/事务/并发/DDL）时复审一次，**复审只看修复 diff**；不触发复审时在报告闭环记录中写明理由。
 - 连续 2 轮不通过 → 交还人工。
 
 ## 六、输出
@@ -64,7 +64,7 @@
 - 审查人只读，不修文件；最多 5 条 findings，按 P0–P3 排序。
 - 每条：`文件:行` + 问题 + 建议。
 - 结论一行：`档位 / P0 / P1 / P2 / 结论`。
-- L1+ 报告落 `docs/reviews/{迭代}/REVIEW-CODE-{阶段}-*.md`，模板见 [code-review-report.md](../templates/code-review-report.md)。
+- L1+ 报告落 `docs/reviews/{Epic编号}/REVIEW-CODE-{阶段}-*.md`，模板见 [code-review-report.md](../templates/code-review-report.md)。
 - L0 不落报告；在回复或提交说明写「L0 + 自动门禁结果」。
 
 ## 七、跨 Agent

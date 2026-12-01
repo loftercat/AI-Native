@@ -91,11 +91,11 @@
 
 ## 9. 依赖拓扑与编号（Epic / 批量原型）
 
-> 细则见 Skill §5.6、[sprint-index-template.md](../templates/sprint-index-template.md)。
+> 细则见 Skill §5.6、[epic-plan-template.md](../templates/epic-plan-template.md)。
 
 | 原则 | 说明 |
 |------|------|
-| 先 DAG 后序号 | 批量原型须先旅程地图 + 阻塞依赖图，再赋 `STORY-{迭代}-{序号}` |
+| 先 DAG 后序号 | 批量原型须先旅程地图 + 阻塞依赖图，再赋 `STORY-{Epic编号}-{序号}` |
 | 序号 = 拓扑序 | 阻塞依赖 `A → B` ⇒ `序号(A) < 序号(B)` |
 | Foundation 最早 | 骨架、鉴权、主数据、Mock 适配层占 W0，序号早于业务卡 |
 | 两类依赖 | **阻塞依赖**（缺了验不过）vs **消费方**（本卡产出被用；勿反向写阻塞） |

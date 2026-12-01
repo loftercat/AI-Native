@@ -27,14 +27,14 @@
 | 场景 | 落盘 | 路径 |
 |------|------|------|
 | 日常修 bug | 否，仅对话输出 | — |
-| 试点 | 是 | `docs/qa/{迭代}/FIX-{迭代}-{序号}-{slug}.md` |
+| 试点 | 是 | `docs/qa/{Epic编号}/FIX-{Epic编号}-{序号}-{slug}.md` |
 | 线上 bug | 是 | 同上 |
 | 公共代码 bug（人确认后修） | 是 | 同上 |
 
 ## 命名规范
 
 - 复现测试：`test_bugfix_{bugId}_{现象}`
-- 修复报告：`FIX-{迭代}-{序号}-{slug}.md`（与 AC/DP 同目录 `docs/qa/{迭代}/`）
+- 修复报告：`FIX-{Epic编号}-{序号}-{slug}.md`（与 AC/DP 同目录 `docs/qa/{Epic编号}/`）
 
 ## 示例
 
@@ -50,7 +50,7 @@
 | 复现测试 | test_bugfix_bug_001_search_return_empty（RED→GREEN） |
 | 影响范围 | 直接影响：App {实体}搜索接口；间接影响：核心业务流程首步；已有测试覆盖：{Entity}QueryServiceTest 5 条；未覆盖风险：无 |
 | 验证 | mvn -pl {project}-{domain-a}/{domain-a}-impl -am test → 通过（12 条） |
-| 代码审查 | docs/reviews/{迭代}/REVIEW-CODE-FIX-BUG-{YYYY}-001-search-empty.md / L1 / 通过 |
+| 代码审查 | docs/reviews/{Epic编号}/REVIEW-CODE-FIX-BUG-{YYYY}-001-search-empty.md / L1 / 通过 |
 | 未覆盖风险 | 无 |
 | 建议跟进 | 无 |
 | 循环轮次 | 1 |

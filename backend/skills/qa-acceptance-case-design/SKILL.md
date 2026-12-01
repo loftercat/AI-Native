@@ -65,34 +65,34 @@ description: >-
 | 2 | Story→验收映射指引 | `references/story-to-acceptance-guide.md` | **阻断** |
 | 3 | 提测追溯表模板 | `templates/tc-traceability-template.csv` | **阻断** |
 | 4 | Golden 范本 | `docs/qa/_golden/AC-STORY-GOLDEN-001-*.md` | 降级 |
-| 5 | Story 需求卡 | `docs/requirements/{迭代}/STORY-{迭代}-{序号}-*.md`（按 Story 号自动查找） | 阻断见步骤 2 |
-| 6 | 详设 DD（OpenAPI 来源） | `docs/design/{迭代}/DD-STORY-{迭代}-{序号}-*.md`（按 Story 号自动查找） | 阻断见步骤 2 |
+| 5 | Story 需求卡 | `docs/requirements/{Epic编号}/STORY-{Epic编号}-{序号}-*.md`（按 Story 号自动查找） | 阻断见步骤 2 |
+| 6 | 详设 DD（OpenAPI 来源） | `docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-*.md`（按 Story 号自动查找） | 阻断见步骤 2 |
 | 7 | OpenAPI | 从 DD 解析（`docs/api/{服务标识}/openapi.yaml`，可多个） | 阻断见步骤 2 |
-| 8 | 测试规格 TS（可选只读对齐） | `docs/test-spec/{迭代}/TS-STORY-*.md` | 跳过 |
+| 8 | 测试规格 TS（可选只读对齐） | `docs/test-spec/{Epic编号}/TS-STORY-*.md` | 跳过 |
 | 9 | 测试线设计 + 黑盒判定 | `docs/methodology/test-line.md` §4.2~§4.3、`docs/training/blackbox-test-case-selection.marp.md` §3 | 降级 |
 | 10 | 系统画像 | `architecture/system-landscape.md` | 降级 |
 | 11 | 词表 | `glossary/domain-glossary.md` | 降级 |
-| 12 | 迭代 | `config/current-sprint`（Story 路径推断优先） | — |
+| 12 | Epic 编号 | Story 所在目录名（无全局指针） | 询问用户 |
 
 > **缺失阻断提示**：「缺验收用例模板/指引，无法确定 GWT 字段与黑盒判定」
 
 ## 输入
 
-- **必备**：Story 编号（`STORY-{迭代}-{序号}`）；按编号自动查找 Story + DD，OpenAPI 路径从 DD 解析
+- **必备**：Story 编号（`STORY-{Epic编号}-{序号}`）；按编号自动查找 Story + DD，OpenAPI 路径从 DD 解析
 - **可选**：TS（只读对齐参考）、原型 HTML/图片、词表、存量外部 TC ID（任意 TMS）；显式 `@` Story / DD / OpenAPI 可覆盖自动查找结果
 
 ### 触发示例
 
 ```text
-/qa-acceptance-case-design STORY-{YYYY-Snn}-001
+/qa-acceptance-case-design STORY-E{nn}-001
 
-增量：为 STORY-{迭代}-{序号} 补 execution=blackbox 行的 blackbox_rationale
+增量：为 STORY-{Epic编号}-{序号} 补 execution=blackbox 行的 blackbox_rationale
 ```
 
 ## 输出
 
-- `docs/qa/{迭代}/AC-STORY-{迭代}-{序号}-{slug}.md`（验收清单，GWT + 追溯 + 冒烟集）
-- 追溯表 CSV：`docs/qa/{迭代}/tc-traceability-{Story编号}.csv`（结构对照 `templates/tc-traceability-template.csv`）
+- `docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-{slug}.md`（验收清单，GWT + 追溯 + 冒烟集）
+- 追溯表 CSV：`docs/qa/{Epic编号}/tc-traceability-{Story编号}.csv`（结构对照 `templates/tc-traceability-template.csv`）
 - **不产生** Java/pytest 代码；**不改** Story/详设/OpenAPI/TS/Rule
 
 ## 标准流程
@@ -103,11 +103,11 @@ description: >-
 
 ### 步骤 2：核对输入
 
-- 按 Story 编号 `STORY-{迭代}-{序号}` 自动查找 Story 与 DD：
-  - Story：`docs/requirements/{迭代}/STORY-{迭代}-{序号}-*.md`
-  - DD：`docs/design/{迭代}/DD-STORY-{迭代}-{序号}-*.md`
+- 按 Story 编号 `STORY-{Epic编号}-{序号}` 自动查找 Story 与 DD：
+  - Story：`docs/requirements/{Epic编号}/STORY-{Epic编号}-{序号}-*.md`
+  - DD：`docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-*.md`
 - 无 Story → **阻断**，提示提供需求卡
-- 无 DD → **阻断**（AC-08），message 含「未找到 DD-STORY-{迭代}-{序号}-*.md，请先跑 `/detail-design` 产出详设」
+- 无 DD → **阻断**（AC-08），message 含「未找到 DD-STORY-{Epic编号}-{序号}-*.md，请先跑 `/detail-design` 产出详设」
 - 有 DD → 解析其中 OpenAPI 路径（`docs/api/{服务标识}/openapi.yaml`，从「服务标识」字段或正文 OpenAPI 章节提取，可多个）并加载
 - DD 未引用 OpenAPI → **阻断**（AC-08），message 含「DD 未引用 OpenAPI，请回 `/detail-design` 补全 §OpenAPI 章节」
 - DD 引用的 OpenAPI 文件不存在 → **阻断**（AC-08），message 含「DD 引用的 `docs/api/{服务标识}/openapi.yaml` 不存在，请先落盘 OpenAPI」
@@ -163,7 +163,7 @@ description: >-
 
 ### 步骤 9：落盘 + 产出汇总
 
-- 路径：`docs/qa/{迭代}/AC-STORY-{迭代}-{序号}-{slug}.md`（迭代取 Story 目录名 > `config/current-sprint`）
+- 路径：`docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-{slug}.md`（Epic 编号取自 Story 所在目录名）
 - 命名见 [card-naming-conventions.md](../../rules/card-naming-conventions.md)；**不静默覆盖**已存在文件
 - 追溯表 CSV 行同步落盘
 - 产出汇总（对话输出，默认不落盘）：
@@ -193,7 +193,7 @@ description: >-
 | `docs/methodology/test-line.md` / marp §3 | 降级，黑盒候选判定按通用知识 + `[AI推断]` | 中 |
 | 系统画像 / 词表 | 跳过，汇总提示 | 低 |
 
-> **落盘路径约束**：`docs/qa/_golden/` 仅存 Golden 范本，**禁止**向其写入真实 Story 产出；真实迭代产出落 `docs/qa/{迭代}/`。
+> **落盘路径约束**：`docs/qa/_golden/` 仅存 Golden 范本，**禁止**向其写入真实 Story 产出；真实迭代产出落 `docs/qa/{Epic编号}/`。
 
 ## 边界（再次强调）
 

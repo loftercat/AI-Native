@@ -7,7 +7,7 @@
 | 类型 | 内容 | 归属 |
 |------|------|------|
 | 工作流方法 | `AI-Native/{线}/` 下 `skills/`、`rules/`、`templates/`、`reference/`、`hooks/`、`scripts/`、`docs/{methodology,agile,training,_golden}`（`agile`、`training` 仅后端线） | 工作流层 |
-| 项目上下文（线根） | `AI-Native/{线}/` 下 `architecture/`（画像）、`glossary/`（词表）、`config/`（current-sprint）；前端 `docs/{handoff,prototype}`（契约快照与设计稿） | 工作流层（项目数据，模板升级不覆盖） |
+| 项目上下文（线根） | `AI-Native/{线}/` 下 `architecture/`（画像）、`glossary/`（词表）；前端 `docs/{handoff,prototype}`（契约快照与设计稿） | 工作流层（项目数据，模板升级不覆盖） |
 | 项目产物 | **项目根** `docs/{requirements,design,test-spec,qa,reviews,api,schema,archive}`；前端线为前端工程根 `docs/{requirements,design,reviews}` | **项目根**（多仓模式下跨服务总文档归文档总仓，见 §四） |
 | 可执行测试 | **项目根** `tests/{blackbox,data}` | **项目根**（或独立 QA/总仓） |
 | 业务代码 | 网关、BFF、领域微服务工程与构建文件 | 路径以画像 §二 服务表为准 |
@@ -42,7 +42,7 @@
 
 每个微服务独占一个 Git 仓库；接入时须在画像 §5.4 P-1 明确以下 3 项并同步本节：
 
-1. **跨服务文档总仓**：EPIC / JSD / HLD / 跨服务迭代索引与 `sprint-registry.yaml` 的存放仓库与目录路径。
+1. **跨服务文档总仓**：EPIC / JSD / HLD / 跨服务交付计划的存放仓库与目录路径（Epic 卡是编号唯一事实源）。
 2. **契约跨仓同步方式**：`*-api`（如发布私服 Maven 制品）与 `docs/api/{服务标识}/` 接口文档如何在提供方与调用方仓库之间同步与锁定版本。
 3. **工作流与校验复用**：每个服务仓引入 `AI-Native/backend/` 子集或通过统一同步脚本分发，服务内 Story / DD / TS / 审查报告落本服务仓 `docs/`，`validate-skills.sh` 在各仓独立执行。
 
@@ -56,7 +56,7 @@
 
 ## 三、模板升级
 
-母版（GitHub）通用层更新后，只把 `AI-Native/{线}/` 下的方法目录（`skills/`、`rules/`、`templates/`、`reference/`、`scripts/`、`docs/methodology` 等）与母版对比合并；`architecture/`（画像）、`config/`、`glossary/`、`docs/**/_golden`（已按项目业务重写，视为项目资产）、`docs/agile/sprint-registry.yaml`（迭代状态是项目数据）、前端 `docs/{handoff,prototype}` 与项目根 `docs/`、`tests/` 是项目自己的，**不随模板覆盖**。
+母版（GitHub）通用层更新后，只把 `AI-Native/{线}/` 下的方法目录（`skills/`、`rules/`、`templates/`、`reference/`、`scripts/`、`docs/methodology` 等）与母版对比合并；`architecture/`（画像）、`glossary/`、`docs/**/_golden`（已按项目业务重写，视为项目资产）、前端 `docs/{handoff,prototype}` 与项目根 `docs/`、`tests/` 是项目自己的，**不随模板覆盖**。
 
 ## 四、领域微服务模块聚合
 

@@ -5,7 +5,7 @@
 #   openapi_operation_id: 对应 OpenAPI operationId（如 list{Entities}、get{Entity}Detail）
 #   priority:            P0 / P1 / P2
 #   type:                smoke | regression | health | auth_probe
-#   story_id:            STORY-{迭代}-{序号}（追溯）
+#   story_id:            STORY-{Epic编号}-{序号}（追溯）
 #   ac_id:               AC-xx（追溯）
 #   test_function:       对应 pytest 函数名（如 test_list_{entities}_smoke）
 #   rationale:           仅 regression / 例外边缘场景必填；说明为何进黑盒
@@ -62,7 +62,7 @@ regression: []
 #  - domain: "{domain-b}"
 #    openapi_operation_id: "submitExternalAction"
 #    priority: P1
-#    story_id: "STORY-{迭代}-{序号}"
+#    story_id: "STORY-{Epic编号}-{序号}"
 #    ac_id: "AC-yy"
 #    test_function: test_external_sandbox_regression
 #    rationale: "真实外部系统沙箱联调，IT 无法覆盖"

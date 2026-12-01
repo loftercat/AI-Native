@@ -76,7 +76,7 @@
 | 执行层 | `skills/frontend-*/SKILL.md` | Agent 运行时步骤 |
 | 横切层 | `rules/*.md` | 编码与文档规范 |
 | 样例层 | 线根（`AI-Native/frontend/`）`docs/**/_golden/` | Few-shot 标准样例 |
-| 配置 | `config/current-sprint` | 当前迭代 |
+| Epic 编号 | 后端 `docs/handoff/stories-index.md` / Epic 卡 | 工件目录主键（`E{nn}`，无全局指针） |
 | 词表 | `glossary/domain-glossary.md` | 术语一致 |
 
 ## 六、与后端流水线的协作

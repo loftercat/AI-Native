@@ -135,7 +135,7 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 | 2 | 修复报告模板 | `templates/fix-report-template.md` | **阻断** |
 | 3 | 系统画像 | `architecture/system-landscape.md` | 降级 |
 | 4 | 工程骨架 | 目标微服务工程结构（按画像 §二 与 §5.4 P-1） | 降级 |
-| 5 | 迭代 | `config/current-sprint` | — |
+| 5 | Epic 编号 | 受影响 Story 所在目录 / Epic 卡「编号」 | 询问用户 |
 
 > **缺失阻断提示**：「缺受影响测试范围指引/修复报告模板，无法执行七步闭环」
 
@@ -160,8 +160,8 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 - 复现测试（责任域对应测试目录：`*-impl/src/test` 或 `{project}-bff-*/src/test`，命名 `test_bugfix_{bugId}_{现象}`）
 - 修复 diff（最小修改）
 - 自述影响三段（改了什么/为什么/影响范围）
-- 修复报告（对话输出；试点 + 线上 bug 落盘 `docs/qa/{迭代}/FIX-{迭代}-{序号}-{slug}.md`）
-- 代码审查报告（Step 6.5）：`docs/reviews/{迭代}/REVIEW-CODE-FIX-{Bug编号}-{slug}.md`（L0 除外）
+- 修复报告（对话输出；试点 + 线上 bug 落盘 `docs/qa/{Epic编号}/FIX-{Epic编号}-{序号}-{slug}.md`）
+- 代码审查报告（Step 6.5）：`docs/reviews/{Epic编号}/REVIEW-CODE-FIX-{Bug编号}-{slug}.md`（L0 除外）
 - **不产生**：业务功能新增、Story/OpenAPI 正文改动、非最小修改的重构
 
 ## 标准流程（七步闭环）
@@ -314,7 +314,7 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 
 1. **定档**：按规则 §二（L0 机械改动不派；L1 ≤3 文件；L2 一般；L3 核心链路/DDL/跨模块契约；公共代码/契约变更不得 L1）。
 2. **提交审查**：独立审查人（新开的 AI 会话 / 审查 agent / 人），按规则 §三给全——档位、Bug 五要素、审查范围（`git diff HEAD` + `git status` 本次相关新增文件）、相关 Story/DD/OpenAPI、Step 6 测试结果、关注点（最小 diff、根因、回归、公共代码）。
-3. **落盘**：实现者（主流程）写 `docs/reviews/{迭代}/REVIEW-CODE-FIX-{Bug编号}-{slug}.md`。
+3. **落盘**：实现者（主流程）写 `docs/reviews/{Epic编号}/REVIEW-CODE-FIX-{Bug编号}-{slug}.md`。
 4. **闭环**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；P3 记录；不默认复审，连续 2 轮不通过交还人工。
 5. **放行**：结论「通过」才允许合并/提交；Step 7 修复报告须记录审查结论。
 
@@ -330,7 +330,7 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 
 **落盘规则**：
 - 日常修 bug → 仅对话输出，不落盘
-- 试点 + 线上 bug → 落盘 `docs/qa/{迭代}/FIX-{迭代}-{序号}-{slug}.md`
+- 试点 + 线上 bug → 落盘 `docs/qa/{Epic编号}/FIX-{Epic编号}-{序号}-{slug}.md`
 - 公共代码 bug（人确认后由本 Skill 修复）→ 落盘
 
 **报告格式**（详见 `fix-report-template.md`）：
@@ -420,7 +420,7 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 - [ ] 改 MyBatis XML 已同步检查 Mapper 方法
 - [ ] 改错误码已同步 OpenAPI
 - [ ] 改 DTO 字段已同步序列化测试
-- [ ] 代码审查报告存在且结论通过（`docs/reviews/{迭代}/REVIEW-CODE-FIX-*`；L0 除外，需说明跳过原因）
+- [ ] 代码审查报告存在且结论通过（`docs/reviews/{Epic编号}/REVIEW-CODE-FIX-*`；L0 除外，需说明跳过原因）
 - [ ] 已输出修复报告
 
 ## 配套资产

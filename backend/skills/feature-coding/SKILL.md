@@ -29,19 +29,19 @@ description: >-
 ## 输入方式
 
 - **必备**：Story 需求卡（用户 `@` 或按编号自动查找）
-- **必备**：测试规格 TS（`docs/test-spec/{迭代}/TS-{Story编号}-*.md`；缺失则阻断，提示先跑 `test-spec-alignment`）
-- **必备**：详设 `DD-STORY-{迭代}-{序号}-*.md`（§9 测试策略是 TS 的输入；缺失则阻断，见降级策略表）
+- **必备**：测试规格 TS（`docs/test-spec/{Epic编号}/TS-{Story编号}-*.md`；缺失则阻断，提示先跑 `test-spec-alignment`）
+- **必备**：详设 `DD-STORY-{Epic编号}-{序号}-*.md`（§9 测试策略是 TS 的输入；缺失则阻断，见降级策略表）
 - **必备（含 HTTP 层时）**：OpenAPI（`docs/api/{服务标识}/openapi.yaml`）
 - **可选**：实现范围（全 Story / 指定层 / 指定 AC）；`@` schema、词表
 
 ### 触发示例
 
 ```text
-/feature-coding 实现 STORY-{YYYY-Snn}-001
-@docs/requirements/{YYYY-Snn}/STORY-{YYYY-Snn}-001-{slug}.md
+/feature-coding 实现 STORY-E{nn}-001
+@docs/requirements/E{nn}/STORY-E{nn}-001-{slug}.md
 @docs/design/_golden/DD-STORY-GOLDEN-001-*.md
 
-按变更记录重新实现 STORY-{迭代}-{序号}
+按变更记录重新实现 STORY-{Epic编号}-{序号}
 只实现 {domain-a}-impl 的 Service 层
 ```
 
@@ -67,9 +67,9 @@ description: >-
 4. `docs/design/_golden/DD-STORY-GOLDEN-001-*.md` §9 测试策略（缺失则读同服务已有 `*Test.java`，汇总注明）
 5. [README.md](../../../README.md)、`architecture/system-landscape.md`：微服务清单、URL、**§5.4 两档技术选型**（P-1~P-6 任一项仍为 `[TBD]` 时，步骤 4 **阻断**）
 6. `glossary/domain-glossary.md`（按需；缺失则跳过）
-7. `config/current-sprint`（迭代标识备用）
+7. Epic 编号：取自 Story 所在目录名（无全局指针）
 8. 详设 §9 测试策略、§8 代码骨架（**编码权威来源**）
-9. **测试规格 TS（必备）**：`glob docs/test-spec/{迭代}/TS-{Story编号}-*.md`（无迭代则 `glob docs/test-spec/**/TS-{Story编号}-*.md`）。TS 为**用例来源与 Mock 边界权威**（步骤 4 缺口清单、步骤 6 测试写法直接消费；见 [test-spec-alignment SKILL](../test-spec-alignment/SKILL.md)）；**缺失则阻断**，提示先跑 `test-spec-alignment`
+9. **测试规格 TS（必备）**：`glob docs/test-spec/{Epic编号}/TS-{Story编号}-*.md`（无迭代则 `glob docs/test-spec/**/TS-{Story编号}-*.md`）。TS 为**用例来源与 Mock 边界权威**（步骤 4 缺口清单、步骤 6 测试写法直接消费；见 [test-spec-alignment SKILL](../test-spec-alignment/SKILL.md)）；**缺失则阻断**，提示先跑 `test-spec-alignment`
 
 进入步骤 6 前还须阅读：同模块已有 `*Test.java`、详设 §8 列出的类（增量场景）。
 
@@ -81,14 +81,14 @@ description: >-
 
 ```text
 1. 用户 @ 的 Story 路径 → 直接使用
-2. 指令含 STORY-{YYYY-Snn}-{序号} → glob docs/requirements/**/STORY-{迭代}-{序号}*.md
+2. 指令含 STORY-E{nn}-{序号} → glob docs/requirements/**/STORY-{Epic编号}-{序号}*.md
 3. 仅关键词 → docs/requirements/ 标题模糊匹配（多命中则 AskQuestion）
 4. 均未命中 → 阻断，请用户 @ Story 或给出编号
 ```
 
-**迭代标识**（与 detail-design 对齐）：`用户指令 > Story 所在目录名 > config/current-sprint > 询问用户`
+**Epic 编号**（与 detail-design 对齐）：`用户指令 > Story 所在目录名 > 询问用户`
 
-从 Story 提取：Story 编号、AC/BR 列表、变更记录、**服务/模块**字段、前端-only AC 线索、跨 Story BR 引用（`STORY-{迭代}-{序号}`、`STORY-{迭代}-{序号}.BRn`）。
+从 Story 提取：Story 编号、AC/BR 列表、变更记录、**服务/模块**字段、前端-only AC 线索、跨 Story BR 引用（`STORY-{Epic编号}-{序号}`、`STORY-{Epic编号}-{序号}.BRn`）。
 
 **模块预判**（终判在步骤 4）：用 Story「服务/模块」字段；不臆测。
 
@@ -105,7 +105,7 @@ description: >-
 
 1. 读系统画像 → 微服务清单（§二）与 §5.4 选型（仓库模式 P-1、调用协议 P-2、ORM P-3、响应/错误码 P-4、内部鉴权 P-5）；**服务标识**：详设「服务/模块」> Story 服务/模块 > 画像
 2. **详设**（用户 `@` 优先）：
-   - `docs/design/{迭代}/DD-{Story编号}-*.md`
+   - `docs/design/{Epic编号}/DD-{Story编号}-*.md`
    - 无迭代：`glob docs/design/**/DD-{Story编号}-*.md`（多命中则 AskQuestion）
 3. **OpenAPI**（实现范围**含 BFF HTTP** 时必备；仅域 Service 可跳过并注明）：
    - `docs/api/{服务标识}/openapi.yaml`（C 端）
@@ -159,7 +159,7 @@ description: >-
 缺口清单模板：
 
 ```markdown
-## 缺口清单 — STORY-{迭代}-{序号}
+## 缺口清单 — STORY-{Epic编号}-{序号}
 | 类别 | 项 | 动作 |
 |------|-----|------|
 | AC 覆盖 | AC-03 无测试 | 新增 {Entity}QueryServiceTest + {Resource}ControllerTest |
@@ -205,7 +205,7 @@ description: >-
 
 **增量 TDD 分支**——对每条后端 AC：
 
-1. 已有测试且绿、符合当前 AC → 保留（可补 `@DisplayName` 或注释 `STORY-{迭代}-{序号} AC-n`）
+1. 已有测试且绿、符合当前 AC → 保留（可补 `@DisplayName` 或注释 `STORY-{Epic编号}-{序号} AC-n`）
 2. 已有测试失败 + AC 未变 → 修实现（测不动）；仅 URL 不合规 → 改路由与 MockMvc path
 3. 已有测试失败 + AC 已变 → 确认 Story 已更新 → 改测 → 改实现
 4. 无测试覆盖 → 先写失败测试 → 再实现
@@ -258,7 +258,7 @@ mvn test
 
 1. **定档**：按规则 §二（L0 文档/路径/机械改动不派 agent；L1 ≤3 文件；L2 一般功能；L3 核心链路/DDL/跨模块契约；机械改动不因文件数升档）。
 2. **提交审查**：独立审查人（新开的 AI 会话 / 审查 agent / 人），按规则 §三给全输入——档位、改动背景（Story/AC）、审查范围（`git diff HEAD` + `git status` 本次相关新增文件）、上游工件路径、`mvn test` 结果、关注点。
-3. **落盘**：审查人只读；实现者（主流程）把结论写入 `docs/reviews/{迭代}/REVIEW-CODE-IMPL-{Story编号}-{slug}.md`（模板见上）。
+3. **落盘**：审查人只读；实现者（主流程）把结论写入 `docs/reviews/{Epic编号}/REVIEW-CODE-IMPL-{Story编号}-{slug}.md`（模板见上）。
 4. **闭环**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；P3 记录；不默认复审，连续 2 轮不通过交还人工。
 5. **放行**：结论「通过」且该档位闭环门槛满足，才允许 commit / 进入 `integration-test-design` / 提测。
 
@@ -274,7 +274,7 @@ mvn test
 **默认**：在对话末尾输出结构化汇总，**不自动落盘**；用户明确要求时可写入 `docs/design/summaries/`。
 
 ```markdown
-## 实现汇总 — STORY-{迭代}-{序号}
+## 实现汇总 — STORY-{Epic编号}-{序号}
 
 ### 1. 元信息
 - 模块：{{project}-bff-app / {domain-a}-impl / ...}
@@ -295,7 +295,7 @@ mvn test
 
 ### 8. 共享 OpenAPI 遗留项（若有）
 ### 9. 代码审查
-- 报告：docs/reviews/{迭代}/REVIEW-CODE-IMPL-{Story编号}-{slug}.md
+- 报告：docs/reviews/{Epic编号}/REVIEW-CODE-IMPL-{Story编号}-{slug}.md
 - 档位/结论：{L1/L2/L3} / {通过/不通过}
 - 未闭环项：{无 / P0-P3 清单 / L0 跳过}
 
@@ -413,12 +413,12 @@ Story 未更新但用户要求改实现 → **拒绝**，提示先更新 Story�
 | 测试质量 | `references/test-quality.md` |
 | 内存安全 IO | `reference/memory-safe-io-guide.md` |
 | Golden 测试参考 | `docs/design/_golden/DD-STORY-GOLDEN-001-*.md` §9 |
-| Story | `docs/requirements/{迭代}/STORY-*.md` |
-| 详设 | `docs/design/{迭代}/DD-*.md` |
+| Story | `docs/requirements/{Epic编号}/STORY-*.md` |
+| 详设 | `docs/design/{Epic编号}/DD-*.md` |
 | OpenAPI | `docs/api/{服务标识}/` |
 | schema | `docs/schema/{服务标识}/schema.md` |
 | 系统画像 | `architecture/system-landscape.md` |
-| 迭代配置 | `config/current-sprint` |
+| Epic 编号 | Story 所在目录 / Epic 卡「编号」 |
 | 实现汇总（可选落盘） | `docs/design/summaries/` |
 
 ---

@@ -23,16 +23,16 @@ description: >-
 
 ## 输入方式
 
-- **必备**：Story 需求卡（`@` 或按编号自动查找 `docs/requirements/{迭代}/STORY-*.md`）
-- **必备**：详设 `DD-STORY-{迭代}-{序号}-*.md`（§9 测试策略；缺失则按 §6 阻断降级）
+- **必备**：Story 需求卡（`@` 或按编号自动查找 `docs/requirements/{Epic编号}/STORY-*.md`）
+- **必备**：详设 `DD-STORY-{Epic编号}-{序号}-*.md`（§9 测试策略；缺失则按 §6 阻断降级）
 - **强烈推荐**：OpenAPI（`docs/api/{服务标识}/openapi.yaml`，校验错误码）
 - **可选**：指定 AC 子集；`@` 模板、Golden、词表
 
 ### 触发示例
 
 ```text
-/test-spec-alignment 生成 STORY-{YYYY-Snn}-001 的测试规格
-@docs/requirements/{YYYY-Snn}/STORY-{YYYY-Snn}-001-{slug}.md
+/test-spec-alignment 生成 STORY-E{nn}-001 的测试规格
+@docs/requirements/E{nn}/STORY-E{nn}-001-{slug}.md
 @docs/design/_golden/DD-STORY-GOLDEN-001-*.md
 ```
 
@@ -98,13 +98,13 @@ description: >-
 
 ### 步骤 8：落盘
 
-- 路径：`docs/test-spec/{迭代}/TS-STORY-{迭代}-{序号}-{slug}.md`（迭代取 `config/current-sprint`）
+- 路径：`docs/test-spec/{Epic编号}/TS-STORY-{Epic编号}-{序号}-{slug}.md`（Epic 编号取自 Story 所在目录）
 - 命名见 `rules/card-naming-conventions.md`；**不静默覆盖**已存在文件（有则先读差异再确认）
 - 使用模板结构，删除模板说明块
 
 ### 步骤 9：送审与产出汇总
 
-- **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 TS 三项必查派独立审查人，报告落 `docs/reviews/{迭代}/REVIEW-TS-{slug}.md`；通过后状态改「已确认」
+- **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 TS 三项必查派独立审查人，报告落 `docs/reviews/{Epic编号}/REVIEW-TS-STORY-{Epic编号}-{序号}-{slug}.md`；通过后状态改「已确认」
 - TS 落盘路径 + AC 覆盖统计（N 条 AC → N 行映射）
 - 缺口与阻断项清单
 - 下游提示：`feature-coding` 以本 TS 为用例来源；含集成层用例时提示 `integration-test-design`

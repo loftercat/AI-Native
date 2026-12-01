@@ -39,8 +39,8 @@ frontend-feature-coding     →  pages/ components/ services/ + 测试
 
 | Skill | 做什么 | 产出 | 不做什么 |
 |-------|--------|------|----------|
-| `frontend-story-splitting` | 把需求拆成可验收的前端 Story | `docs/requirements/{迭代}/STORY-FE-*.md` | 详设、代码、改 OpenAPI |
-| `frontend-detail-design` | 把 Story 转成页面详设 | `docs/design/{迭代}/DD-FE-*.md` | 改 Story、写代码 |
+| `frontend-story-splitting` | 把需求拆成可验收的前端 Story | `docs/requirements/{Epic编号}/STORY-FE-*.md` | 详设、代码、改 OpenAPI |
+| `frontend-detail-design` | 把 Story 转成页面详设 | `docs/design/{Epic编号}/DD-FE-*.md` | 改 Story、写代码 |
 | `frontend-feature-coding` | TDD 实现页面/组件 | `pages/`/`components/`/`services/` + 测试 | 拆卡、详设、改 OpenAPI |
 
 **核心原则**：
@@ -66,7 +66,7 @@ frontend-feature-coding     →  pages/ components/ services/ + 测试
 ## 前置准备
 
 ```text
-1. 当前迭代：config/current-sprint（如 {YYYY-Snn}）
+1. Epic 编号：取自后端 docs/handoff/stories-index.md 中的 STORY-E{nn}-*（纯 UI 卡询问用户，无 config/current-sprint）
 2. 后端契约：docs/handoff/openapi/{后端BFF服务标识}.yaml
 3. 契约版本：docs/handoff/VERSION（tag 或 commit SHA）
 4. 原型/设计稿：docs/prototype/（或 handoff 登记位置）
@@ -83,7 +83,7 @@ frontend-feature-coding     →  pages/ components/ services/ + 测试
 ### 何时用
 
 - 新 Epic / 迭代规划 / 从 PRD 或后端 Story 拆前端卡
-- 需要写 `docs/requirements/{迭代}/STORY-FE-*.md`
+- 需要写 `docs/requirements/{Epic编号}/STORY-FE-*.md`
 
 ### 输入
 
@@ -131,7 +131,7 @@ frontend-feature-coding     →  pages/ components/ services/ + 测试
 ```text
 /frontend-story-splitting
 
-后端 Story：STORY-{YYYY-Snn}-{序号}（{功能名称}）
+后端 Story：STORY-E{nn}-{序号}（{功能名称}）
 后端 Story 摘要：
 - §1 用户故事：{角色与目标}
 - §2.3 前端职责：{页面分支、跳转与交互}
@@ -140,7 +140,7 @@ frontend-feature-coding     →  pages/ components/ services/ + 测试
 契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
 本卡涉及的 operationId：{operationIdA}（{METHOD} /{path}）
 
-请拆出前端 Story STORY-FE-{YYYY-Snn}-{序号}，AC 用 Given/When/Then，字段认 OpenAPI examples。
+请拆出前端 Story STORY-FE-E{nn}-{序号}，AC 用 Given/When/Then，字段认 OpenAPI examples。
 视觉项在「设计稿」节登记稿件位置；无稿才标 UI: TBD。
 ```
 
@@ -150,7 +150,7 @@ frontend-feature-coding     →  pages/ components/ services/ + 测试
 /frontend-story-splitting
 
 输入：
-- Epic：EPIC-{slug}
+- Epic：EPIC-{Epic编号}-{slug}
 - 原型（交互稿）：docs/prototype/{原型文件}
 - 契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
 
@@ -167,13 +167,13 @@ frontend-feature-coding     →  pages/ components/ services/ + 测试
 ### 何时用
 
 - `STORY-FE-*` 已定稿，需出页面详设
-- 需要写 `docs/design/{迭代}/DD-FE-*.md`
+- 需要写 `docs/design/{Epic编号}/DD-FE-*.md`
 
 ### 输入
 
 | 输入 | 必须？ | 来源 | 说明 |
 |------|--------|------|------|
-| **前端 Story** | ✅ 必须 | `docs/requirements/{迭代}/STORY-FE-*.md` | 含本卡 operationId 范围 |
+| **前端 Story** | ✅ 必须 | `docs/requirements/{Epic编号}/STORY-FE-*.md` | 含本卡 operationId 范围 |
 | **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{后端BFF服务标识}.yaml` | 读 schema/examples 设计状态机与字段展示 |
 | **契约版本** | ✅ 必须 | `docs/handoff/VERSION` | 与 Story 一致 |
 | **设计稿** | ◯ 按 Story 卡登记 | `docs/prototype/{稿件}` | 视觉参考；卡上 `UI: TBD` 项不可猜样式 |
@@ -196,11 +196,11 @@ frontend-feature-coding     →  pages/ components/ services/ + 测试
 ```text
 /frontend-detail-design
 
-Story：@docs/requirements/{迭代}/STORY-FE-{迭代}-{序号}-{slug}.md
+Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
 设计稿：@docs/prototype/{稿件文件}（按 STORY-FE「设计稿」节登记）
 
-请出 DD-FE-{迭代}-{序号}，含：
+请出 DD-FE-{Epic编号}-{序号}，含：
 - 页面状态机（loading / empty / error / success）
 - AC→operationId 映射表（{operationIdA}）
 - 错误展示（鉴权失败由 http.js 统一处理；其余业务失败按画像 §四 展示）
@@ -223,8 +223,8 @@ Story：@docs/requirements/{迭代}/STORY-FE-{迭代}-{序号}-{slug}.md
 
 | 输入 | 必须？ | 来源 | 说明 |
 |------|--------|------|------|
-| **前端 Story** | ✅ 必须 | `docs/requirements/{迭代}/STORY-FE-*.md` | AC + 本卡 operationId 范围 |
-| **前端详设** | ✅ 必须 | `docs/design/{迭代}/DD-FE-*.md` | 页面状态机、组件树、AC→operationId 映射 |
+| **前端 Story** | ✅ 必须 | `docs/requirements/{Epic编号}/STORY-FE-*.md` | AC + 本卡 operationId 范围 |
+| **前端详设** | ✅ 必须 | `docs/design/{Epic编号}/DD-FE-*.md` | 页面状态机、组件树、AC→operationId 映射 |
 | **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{后端BFF服务标识}.yaml` | 字段/错误码/examples；**不发明字段** |
 | **契约版本** | ✅ 必须 | `docs/handoff/VERSION` | 与 Story/详设一致 |
 | **系统画像** | ✅ 必读 | `architecture/system-landscape.md` | 分层/集成边界/成功判据 |
@@ -242,7 +242,7 @@ Story：@docs/requirements/{迭代}/STORY-FE-{迭代}-{序号}-{slug}.md
 4. 实现：pages 调 services，不直接 wx.request
 5. 性能自检：setData 合并、onUnload 清理
 6. 验证：npm test 全绿 + 开发者工具预览 + AC 逐条对照
-7. 代码审查：按 rules/code-review.md 审 diff + STORY-FE/DD-FE/OpenAPI（含设计稿还原）；报告 docs/reviews/{迭代}/REVIEW-CODE-FE-*；L0 跳过并说明
+7. 代码审查：按 rules/code-review.md 审 diff + STORY-FE/DD-FE/OpenAPI（含设计稿还原）；报告 docs/reviews/{Epic编号}/REVIEW-CODE-FE-*；L0 跳过并说明
 ```
 
 ---
@@ -253,28 +253,28 @@ Story：@docs/requirements/{迭代}/STORY-FE-{迭代}-{序号}-{slug}.md
 
 ```text
 /frontend-story-splitting
-后端 Story：STORY-{迭代}-{序号}（摘要：{业务意图与前端职责}）
+后端 Story：STORY-{Epic编号}-{序号}（摘要：{业务意图与前端职责}）
 契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
 operationId：{operationIdA}
-拆 STORY-FE-{迭代}-{序号}，AC 用 Given/When/Then，字段认 OpenAPI examples。
+拆 STORY-FE-{Epic编号}-{序号}，AC 用 Given/When/Then，字段认 OpenAPI examples。
 ```
 
 ### 第 2 段：详设
 
 ```text
 /frontend-detail-design
-Story：@docs/requirements/{迭代}/STORY-FE-{迭代}-{序号}-{slug}.md
+Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
 设计稿：@docs/prototype/{稿件文件}
-出 DD-FE-{迭代}-{序号}，含页面状态机 + AC→operationId 映射表 + 错误展示 + 性能关注。
+出 DD-FE-{Epic编号}-{序号}，含页面状态机 + AC→operationId 映射表 + 错误展示 + 性能关注。
 ```
 
 ### 第 3 段：编码
 
 ```text
-/frontend-feature-coding 实现 STORY-FE-{迭代}-{序号}
-@docs/requirements/{迭代}/STORY-FE-{迭代}-{序号}-{slug}.md
-@docs/design/{迭代}/DD-FE-{迭代}-{序号}-{slug}.md
+/frontend-feature-coding 实现 STORY-FE-{Epic编号}-{序号}
+@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
+@docs/design/{Epic编号}/DD-FE-{Epic编号}-{序号}-{slug}.md
 契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
 仅实现本卡 operationId：{operationIdA}；不引入其它 operationId。
 ```
@@ -317,12 +317,12 @@ Story：@docs/requirements/{迭代}/STORY-FE-{迭代}-{序号}-{slug}.md
 
 | 工件 | 路径 |
 |------|------|
-| 前端 Story | `docs/requirements/{迭代}/STORY-FE-{迭代}-{序号}-{slug}.md` |
-| 前端详设 | `docs/design/{迭代}/DD-FE-{迭代}-{序号}-{slug}.md` |
+| 前端 Story | `docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md` |
+| 前端详设 | `docs/design/{Epic编号}/DD-FE-{Epic编号}-{序号}-{slug}.md` |
 | 后端 OpenAPI 副本 | `docs/handoff/openapi/{后端BFF服务标识}.yaml` |
 | 契约版本 | `docs/handoff/VERSION` |
 | 设计稿 | `docs/prototype/…`（位置登记在 STORY-FE「设计稿」节） |
-| 代码审查报告 | `docs/reviews/{迭代}/REVIEW-CODE-FE-STORY-FE-{迭代}-{序号}-{slug}.md` |
+| 代码审查报告 | `docs/reviews/{Epic编号}/REVIEW-CODE-FE-STORY-FE-{Epic编号}-{序号}-{slug}.md` |
 | 页面代码 | `pages/{page}/{page}.{js,wxml,wxss,json}` |
 | 组件代码 | `components/{comp}/{comp}.{js,wxml,wxss,json}` |
 | 业务封装 | `services/{domain}.js` |

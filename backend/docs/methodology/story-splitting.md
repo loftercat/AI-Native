@@ -95,7 +95,7 @@ Epic → Story（本 Skill）→ 详设 → Task / 编码（feature-coding）
 ## 3. 标准流程（摘要）
 
 ```text
-1. 加载模板、粒度指引、AC 完备性清单、迭代索引模板、Golden、词表、current-sprint
+1. 加载模板、粒度指引、AC 完备性清单、交付计划模板、Golden、词表、Epic 卡（取编号与目标版本）
 2. 理解输入；识别管道型 Epic；批量原型时列旅程地图
 3. 缺口评估
 3.5 依赖拓扑：Foundation → 阻塞 DAG → 波次 → 拓扑序赋序号草案
@@ -105,7 +105,7 @@ Epic → Story（本 Skill）→ 详设 → Task / 编码（feature-coding）
 6. AC 完备性检查
 7. 生成完整需求卡（含实现波次、阻塞依赖/消费方）
 8. 落盘 STORY-*.md
-8.5 落盘 README-{迭代}-迭代交付计划.md（Epic 级拆卡阻断）
+8.5 落盘 README-{Epic编号}-交付计划.md（Epic 级拆卡阻断）
 9. 产出汇总（含拓扑校验、AC 缺口、推断项、原型未映射项）
 ```
 
@@ -131,10 +131,10 @@ Epic → Story（本 Skill）→ 详设 → Task / 编码（feature-coding）
 | 输出模板 | `skills/story-splitting/templates/story-template.md` | **阻断** |
 | 粒度指引 | `skills/story-splitting/references/granularity-guide.md` | **阻断** |
 | AC 完备性清单 | `skills/story-splitting/references/ac-completeness-checklist.md` | **阻断** |
-| 迭代索引模板 | `skills/story-splitting/templates/sprint-index-template.md` | Epic 级拆卡 **阻断** |
+| 交付计划模板 | `skills/story-splitting/templates/epic-plan-template.md` | Epic 级拆卡 **阻断** |
 | Golden Story | `docs/requirements/_golden/STORY-GOLDEN-001-query-allocate-space.md` | 降级继续 |
 | 领域词表 | `glossary/domain-glossary.md` | 降级继续 |
-| 迭代 |`config/current-sprint`（模板约定路径） | 询问用户 |
+| Epic 编号 | 输入 HLD / Epic 卡表头「编号」 | 询问用户 |
 
 Golden **只对齐写法与粒度**，不得把样例里的业务阈值（如 BR-02 步行距离）当成未经 PO 确认的真实约束。
 

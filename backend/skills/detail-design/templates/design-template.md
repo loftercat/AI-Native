@@ -1,9 +1,9 @@
-# 详设：DD-STORY-{迭代}-{序号}-{slug}
+# 详设：DD-STORY-{Epic编号}-{序号}-{slug}
 
 | 字段 | 值 |
 |------|-----|
-| Story | [STORY-{迭代}-{序号}-{slug}](../requirements/{迭代}/STORY-{迭代}-{序号}-{slug}.md) |
-| 迭代 | `{YYYY-Snn}` |
+| Story | [STORY-{Epic编号}-{序号}-{slug}](../requirements/{Epic编号}/STORY-{Epic编号}-{序号}-{slug}.md) |
+| Epic | `E{nn}` |
 | 服务标识 | `{project}-{domain-a}` / `{project}-{domain-b}` / `{project}-bff-app` / `{project}-bff-admin`（见 system-landscape §二） |
 | 状态 | 草稿 / 评审中 / 已确认 |
 | 复杂度 | 简单 / 中等 / 高复杂 |

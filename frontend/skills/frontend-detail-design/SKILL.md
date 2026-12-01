@@ -15,7 +15,7 @@ description: >-
 ## 2. 何时触发
 
 - STORY-FE 已定稿，需出页面详设
-- 用户要求写 `docs/design/{迭代}/DD-FE-*.md`
+- 用户要求写 `docs/design/{Epic编号}/DD-FE-*.md`
 
 **不触发**：Story 拆解（`frontend-story-splitting`）、页面代码（`frontend-feature-coding`）。
 
@@ -23,7 +23,7 @@ description: >-
 
 | # | 资产 | 路径 |
 |---|------|------|
-| 1 | STORY-FE | `docs/requirements/{迭代}/STORY-FE-*.md` |
+| 1 | STORY-FE | `docs/requirements/{Epic编号}/STORY-FE-*.md` |
 | 2 | OpenAPI | `docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION` |
 | 3 | 系统画像 | `architecture/system-landscape.md` |
 | 4 | 设计稿 | 按 STORY-FE「设计稿」节登记的位置（`docs/prototype/`）或 handoff |
@@ -84,7 +84,7 @@ description: >-
 
 ## 6. 输出路径
 
-`docs/design/{迭代}/DD-FE-{迭代}-{序号}-{slug}.md`
+`docs/design/{Epic编号}/DD-FE-{Epic编号}-{序号}-{slug}.md`
 
 ## 7. 反模式
 

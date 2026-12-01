@@ -42,11 +42,11 @@ description: >-
 | 4 | blackbox 衔接指引 | `references/blackbox-integration-guide.md` | **阻断** |
 | 4.5 | 身份与权限对齐指引 | `references/identity-and-permission-guide.md` | 降级（AC 涉及权限时建议读） |
 | 5 | Golden DP 范本 | `docs/qa/data-profiles/_golden/DP-STORY-GOLDEN-*.yaml` | 降级 |
-| 6 | 验收清单（qa-acceptance-case-design 产出） | `docs/qa/{迭代}/AC-STORY-{迭代}-{序号}-*.md` | 阻断见步骤 2 |
+| 6 | 验收清单（qa-acceptance-case-design 产出） | `docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-*.md` | 阻断见步骤 2 |
 | 7 | OpenAPI | 从 AC-STORY「来源」字段解析 | 阻断见步骤 2 |
 | 8 | 业务表 DDL | `docs/schema/{服务}/ddl/*.sql` | 降级（字段名核对） |
 | 9 | 系统画像（含 §4.3.4 测试账号约定） | `architecture/system-landscape.md` | 降级（字段名核对）；**AC 涉及权限时 §4.3.4 阻断** |
-| 10 | 迭代 | `config/current-sprint` | — |
+| 10 | Epic 编号 | Story / AC 所在目录名（无全局指针） | 询问用户 |
 | 11 | 代码审查规则 | `rules/code-review.md` | **阻断**（步骤 7） |
 | 12 | 代码审查报告模板 | `templates/code-review-report.md` | **阻断**（步骤 7） |
 
@@ -54,23 +54,23 @@ description: >-
 
 ## 输入
 
-- **必备**：Story 编号（`STORY-{迭代}-{序号}`）；按编号自动查找 `AC-STORY-{迭代}-{序号}-*.md`，OpenAPI 路径从其「来源」字段解析
+- **必备**：Story 编号（`STORY-{Epic编号}-{序号}`）；按编号自动查找 `AC-STORY-{Epic编号}-{序号}-*.md`，OpenAPI 路径从其「来源」字段解析
 - **可选**：TS §4 Fixture（语义对齐）、业务表 DDL（字段名核对）
 
 ### 触发示例
 
 ```text
-/test-data-design STORY-{YYYY-Snn}-001
+/test-data-design STORY-E{nn}-001
 
-增量：为 STORY-{迭代}-{序号} 补 regression-{variant} 画像
+增量：为 STORY-{Epic编号}-{序号} 补 regression-{variant} 画像
 ```
 
 ## 输出
 
-- `docs/qa/data-profiles/{迭代}/DP-STORY-{迭代}-{序号}-{slug}.yaml`（数据画像）
-- `tests/data/seed_{迭代}_{序号}_{slug}.py`（造数/清理脚本，生成 SQL 文本）
+- `docs/qa/data-profiles/{Epic编号}/DP-STORY-{Epic编号}-{序号}-{slug}.yaml`（数据画像）
+- `tests/data/seed_{Epic编号}_{序号}_{slug}.py`（造数/清理脚本，生成 SQL 文本）
 - `tests/data/README.md`（本地/CI 如何跑；与 blackbox 衔接）
-- 代码审查报告（步骤 7）：`docs/reviews/{迭代}/REVIEW-CODE-SEED-{Story编号}-{slug}.md`
+- 代码审查报告（步骤 7）：`docs/reviews/{Epic编号}/REVIEW-CODE-SEED-{Story编号}-{slug}.md`
 - **不产生** Java 代码；**不改** Story/TS/OpenAPI/Rule
 
 ## 标准流程
@@ -81,7 +81,7 @@ description: >-
 
 ### 步骤 2：核对输入
 
-- 按 Story 编号在 `docs/qa/{迭代}/` 下 glob `AC-STORY-{迭代}-{序号}-*.md` 自动加载
+- 按 Story 编号在 `docs/qa/{Epic编号}/` 下 glob `AC-STORY-{Epic编号}-{序号}-*.md` 自动加载
 - 无 `AC-STORY-*.md` → **阻断**，提示提供 qa-acceptance-case-design 产出
 - 解析 AC-STORY「来源」字段取 OpenAPI 路径并加载
 - **只处理 `execution=blackbox` 行**的 Given；`ci_covered`/`manual`/`frontend_only`/`obsolete` 行 **跳过**（不造数）
@@ -114,8 +114,8 @@ description: >-
 
 ### 步骤 6：落盘 + 产出汇总
 
-- 路径：`docs/qa/data-profiles/{迭代}/DP-STORY-{迭代}-{序号}-{slug}.yaml` + `tests/data/seed_*.py`
-- **落盘路径约束**：`docs/qa/data-profiles/_golden/` 仅存 Golden 范本（如 `DP-STORY-GOLDEN-001-*.yaml`），**禁止**向 `_golden` 写入真实迭代 Story 产出；真实 DP 落 `docs/qa/data-profiles/{迭代}/`
+- 路径：`docs/qa/data-profiles/{Epic编号}/DP-STORY-{Epic编号}-{序号}-{slug}.yaml` + `tests/data/seed_*.py`
+- **落盘路径约束**：`docs/qa/data-profiles/_golden/` 仅存 Golden 范本（如 `DP-STORY-GOLDEN-001-*.yaml`），**禁止**向 `_golden` 写入真实迭代 Story 产出；真实 DP 落 `docs/qa/data-profiles/{Epic编号}/`
 - 命名见 [card-naming-conventions.md](../../rules/card-naming-conventions.md)；**不静默覆盖**
 - 产出汇总（对话输出，默认不落盘）：
 
@@ -130,13 +130,13 @@ description: >-
 ### 7. 阻断问题清单（若有）
 ### 8. 建议后续 → 运维/CI 执行 seed + 准备 Token
 ### 9. 代码审查
-- 报告：docs/reviews/{迭代}/REVIEW-CODE-SEED-{Story编号}-{slug}.md
+- 报告：docs/reviews/{Epic编号}/REVIEW-CODE-SEED-{Story编号}-{slug}.md
 - 档位/结论：{L1/L2/L3} / {通过/不通过}
 ```
 
 ### 步骤 7：独立代码审查（合入前）
 
-按 [code-review.md](../../rules/code-review.md) §二 定档（脚本改动通常 L1/L2；契约/跨模块 → L3），按 §三 给全输入（档位、Story/AC、diff + 本次新增脚本、AC-STORY/OpenAPI、DP/seed 结果、关注点）；审查人只读，实现者落盘 `docs/reviews/{迭代}/REVIEW-CODE-SEED-{Story编号}-{slug}.md`；按 §五 档位闭环。重点：`seed_key` 幂等、清理反序、不嵌 DB 驱动、不接生产、身份列按 §4.3.4。L0 例外：文档/路径/重命名/机械移动不送审，回复说明跳过原因；审查完成后回填步骤 6 汇总的「代码审查」节，再输出最终汇总。
+按 [code-review.md](../../rules/code-review.md) §二 定档（脚本改动通常 L1/L2；契约/跨模块 → L3），按 §三 给全输入（档位、Story/AC、diff + 本次新增脚本、AC-STORY/OpenAPI、DP/seed 结果、关注点）；审查人只读，实现者落盘 `docs/reviews/{Epic编号}/REVIEW-CODE-SEED-{Story编号}-{slug}.md`；按 §五 档位闭环。重点：`seed_key` 幂等、清理反序、不嵌 DB 驱动、不接生产、身份列按 §4.3.4。L0 例外：文档/路径/重命名/机械移动不送审，回复说明跳过原因；审查完成后回填步骤 6 汇总的「代码审查」节，再输出最终汇总。
 
 ## 降级策略
 

@@ -2,7 +2,7 @@
 
 | 字段 | 值 |
 |------|-----|
-| 迭代 | GOLDEN（范本） |
+| Epic | GOLDEN（范本） |
 | 状态 | 已确认（范本） |
 | 来源 | STORY-GOLDEN-001-query-allocate-space.md（AC-01~09） · App OpenAPI `docs/api/booking-bff-app/openapi.yaml` · 可选 TS-STORY-GOLDEN-001（只读对齐） |
 | 服务/模块 | booking-bff-app、booking-inventory |

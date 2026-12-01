@@ -2,7 +2,7 @@
 
 > **模板说明**：本目录是方法论样例（Golden），正文中的文件链接指向源项目历史工件，在本模板中不可达属预期；接入项目重写 Golden 时用本项目真实路径。
 
-> 配套 legacy-test-migration SKILL 与 DD-STORY-2026-S01-095 §9.1。
+> 配套 legacy-test-migration SKILL 与 DD-STORY-E01-095 §9.1。
 > 用途：**Golden 自证**——本目录的预期分类由人工预先定义，作为 Skill 分类准确率的 ground truth。
 
 ## 文件

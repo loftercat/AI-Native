@@ -24,7 +24,7 @@
 
 | 产出 | 路径 |
 |------|------|
-| 详设 | `docs/design/{迭代}/DD-STORY-*.md` |
+| 详设 | `docs/design/{Epic编号}/DD-STORY-*.md` |
 | 领域模型 | 详设 §4 |
 | OpenAPI | `docs/api/{服务标识}/openapi.yaml` |
 | schema | `docs/schema/{服务标识}/schema.md`（字段表 + `CREATE TABLE` DDL） |

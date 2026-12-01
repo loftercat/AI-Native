@@ -5,7 +5,7 @@
 ## 命名与追溯
 
 - 测试类：`{被测类名}Test`（如 `{Entity}QueryServiceTest`、`{Entity}CommandServiceTest`、`{Resource}ControllerTest`），与 `src/main/java` 包路径镜像
-- `@DisplayName` 或方法注释标明 `STORY-{迭代}-{序号} AC-n`
+- `@DisplayName` 或方法注释标明 `STORY-{Epic编号}-{序号} AC-n`
 - 一条测试方法覆盖一个可判定行为（对齐单条 AC 或 BR 边界）
 
 ## 结构与可读性
@@ -13,7 +13,7 @@
 ```java
 // Given — When — Then 用空行或注释分段
 @Test
-@DisplayName("STORY-{迭代}-{序号} AC-06: 条件不满足时抛出对应领域错误码")
+@DisplayName("STORY-{Epic编号}-{序号} AC-06: 条件不满足时抛出对应领域错误码")
 void execute_whenPreconditionUnsatisfied_throwsBizException() {
     // given
     when(mapper.selectAvailable(...)).thenReturn(List.of());
@@ -51,7 +51,7 @@ void execute_whenPreconditionUnsatisfied_throwsBizException() {
 ```java
 /**
  * N/A backend — 前端另仓
- * STORY-{迭代}-{序号} AC-0x（纯前端展示 / 交互组件）
+ * STORY-{Epic编号}-{序号} AC-0x（纯前端展示 / 交互组件）
  */
 ```
 

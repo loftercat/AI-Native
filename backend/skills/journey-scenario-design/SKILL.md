@@ -9,7 +9,7 @@ description: >-
 
 ## 1. 定位
 
-**把业务原始需求转成结构化的「用户旅程 + 业务场景清单」（JSD）**，落盘为 `docs/requirements/epics/JSD-EPIC-{slug}.md`；Epic 卡缺失时一并起草 Epic 卡草案（提交人确认）。
+**把业务原始需求转成结构化的「用户旅程 + 业务场景清单」（JSD）**，落盘为 `docs/requirements/epics/JSD-EPIC-{Epic编号}-{slug}.md`；Epic 卡缺失时一并起草 Epic 卡草案（提交人确认）。
 
 本 Skill 是流水线**最上游**；下游 `high-level-design`（HLD 引用 JSD 旅程）、`story-splitting`（AC 源于 JSD 场景）。
 
@@ -99,14 +99,14 @@ description: >-
 ## 6. 标准流程（九步）
 
 1. 加载资产（模板、分支清单、画像、词表、原型）
-2. **解析原始需求**：识别角色/端、业务意图、显式与隐含的成败语义；slug 命名 → `JSD-EPIC-{slug}.md`；**缺口三分法**在此生效（阻断项问用户，产出前不得继续）
+2. **解析原始需求**：识别角色/端、业务意图、显式与隐含的成败语义；slug 命名 + **Epic 编号**（沿用已有 Epic 卡「编号」；Epic 卡缺失时 = 现有 `EPIC-E{nn}-*` 最大编号 + 1）→ `JSD-EPIC-{Epic编号}-{slug}.md`；**缺口三分法**在此生效（阻断项问用户，产出前不得继续）
 3. **阶段一·用户旅程**：Persona 表 → 主旅程 Journey Map（阶段编号 J1.1…）；有原型则逐页归入阶段；识别断点/机会点（→ JSD §4）
 4. **阶段二·业务场景**：逐阶段展开场景矩阵；主场景每阶段 ≥1；按 [scenario-branch-checklist.md](references/scenario-branch-checklist.md) 逐维度扫描补异常/备选场景（C 端/B 端按清单「使用约定」取必扫维度集）；业务存在角色/对象/情境变化维度时，按模板 §3.0 做**因子组合**派生场景（差异驱动，防组合爆炸；C 端简单旅程可省略）
 5. **场景覆盖度自检**（模板 §3.2）：每个对外能力 ≥1 异常场景；清单逐维度过一遍；因子表非空时核对取值覆盖；**缺口未补齐 → 汇总列出，不静默落盘**
 6. 非目标 + 开放问题 + `[AI推断]` 汇总
-7. 落盘 `docs/requirements/epics/JSD-EPIC-{slug}.md`（**同名不覆盖**；更新走 §7 变更记录并列明受影响场景编号）
-8. **Epic 卡补齐（条件步骤）**：检查 `docs/requirements/epics/EPIC-{slug}.md`——已存在（Epic 先行路径）则跳过；不存在时用 [epic-input-template.md](../high-level-design/templates/epic-input-template.md) 以 JSD 为输入起草 Epic 卡草案（§2 核心能力、§3 核心实体从场景矩阵提炼；§4 旅程直接引用 JSD 旅程编号 `J*.*`，勿重复展开），**提交人确认后再落盘**——Epic 的范围与优先级是人的决策
-9. 产出汇总（角色数、旅程数、场景数及分型、覆盖度缺口、开放问题、Epic 卡补齐情况）→ **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 JSD 三项必查派独立审查人，报告落 `docs/reviews/{迭代}/REVIEW-JSD-{slug}.md`，通过后状态改「已确认」→ **提示下游**：
+7. 落盘 `docs/requirements/epics/JSD-EPIC-{Epic编号}-{slug}.md`（**同名不覆盖**；更新走 §7 变更记录并列明受影响场景编号）
+8. **Epic 卡补齐（条件步骤）**：检查 `docs/requirements/epics/EPIC-*-{slug}.md`——已存在（Epic 先行路径）则跳过；不存在时用 [epic-input-template.md](../high-level-design/templates/epic-input-template.md) 以 JSD 为输入起草 Epic 卡草案（§2 核心能力、§3 核心实体从场景矩阵提炼；§4 旅程直接引用 JSD 旅程编号 `J*.*`，勿重复展开），**提交人确认后再落盘**——Epic 的范围与优先级是人的决策。**Epic 卡落盘后同步做三件事**：① 运行 `python AI-Native/backend/scripts/epic_registry.py --write` 刷新版本总览；② 若项目使用 Maven `${revision}` 且交付状态为「进行中」，同步把 `<revision>` 推进到 `{目标版本}-SNAPSHOT`；③ 若前置 Epic 尚未打 `v{目标版本}` tag，在产出汇总中提醒用户先提交并打 tag（校验器对 ①② 为 FAIL、③ 为 WARN）
+9. 产出汇总（角色数、旅程数、场景数及分型、覆盖度缺口、开放问题、Epic 卡补齐情况）→ **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 JSD 三项必查派独立审查人，报告落 `docs/reviews/{Epic编号}/REVIEW-JSD-{Epic编号}-{slug}.md`，通过后状态改「已确认」→ **提示下游**：
    - 下一步运行 `high-level-design`（HLD §5 关键流程引用 JSD 旅程编号）
 
 ---
@@ -147,7 +147,7 @@ JSD 更新（需求变更）：改 JSD + §7 变更记录 → 提示 `high-level
 
 - 角色、端边界、微服务清单与外部系统：单点读取 `architecture/system-landscape.md`（§一 / §二 / §四）；
 - 业务术语：单点读取 `glossary/domain-glossary.md`（缺失降级）；
-- JSD 落盘路径与命名：遵循 `rules/card-naming-conventions.md`（`docs/requirements/epics/JSD-EPIC-{slug}.md`）；
+- JSD 落盘路径与命名：遵循 `rules/card-naming-conventions.md`（`docs/requirements/epics/JSD-EPIC-{Epic编号}-{slug}.md`）；
 - 分支挖掘清单：`references/scenario-branch-checklist.md` 在运行期对照画像 §四 外部系统表动态映射，无对应依赖的维度直接跳过。
 
 仅当脱离本模板目录结构独立复用时，按目标工程约定调整外部资产引用路径。

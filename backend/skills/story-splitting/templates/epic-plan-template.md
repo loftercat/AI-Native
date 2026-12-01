@@ -1,4 +1,4 @@
-# {迭代} 迭代交付计划
+# {Epic编号} 交付计划
 
 > 依据 `skills/story-splitting/SKILL.md` 拆卡流程产出。  
 > 关联 Epic/HLD：{Epic 或 HLD 路径}
@@ -46,7 +46,7 @@ W1 业务主链路
 
 ## 三、卡编号与 HLD Story 映射（若有）
 
-| 迭代序号 | HLD Story | 主题 |
+| 卡序号 | HLD Story | 主题 |
 |----------|-----------|------|
 | 001 | S-xx | |
 

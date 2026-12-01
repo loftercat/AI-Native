@@ -56,7 +56,7 @@ INSERT INTO {table_root} (id, name, ..., seed_key) VALUES (...);
 
 | 片段 | 含义 | 例子 |
 |------|------|------|
-| `{迭代缩写}` | 迭代号小写简写，如 `{YYYY-Snn}` 取 `snn` | `{snn}` |
+| `{迭代缩写}` | 迭代号小写简写，如 `E{nn}` 取 `snn` | `{snn}` |
 | `{Story序号}` | Story 卡末段数字，去前导 `STORY-` | `{seq}` |
 | `{profile_id}` | DP 内画像 ID（见 `data-profile-template.md`） | `smoke-main` |
 
@@ -67,7 +67,7 @@ INSERT INTO {table_root} (id, name, ..., seed_key) VALUES (...);
 1. **一 profile 一 key**：同一 profile 下多张表、多行 **共用同一个 `seed_key`**，便于一次 `DELETE WHERE seed_key = ?` 清整画像。
 2. **`extends` 追加画像用独立 key**：如 `regression-ext` 只在多出来的 `{table_child}` 行上打 `{snn}-{seq}-regression-ext`，父画像行保持 `{snn}-{seq}-smoke-main`；清理时各删各的，互不误删。
 3. **不写 AC 编号**：AC → profile 的追溯走 DP `profiles[].ac_ids`（一条 profile 常对应多条 AC，如 `smoke-main` → `[AC-1, AC-6]`）；把 `AC-x` 嵌进 `seed_key` 会与「一 profile 一 key」冲突。
-4. **Story 内唯一**：同一 DP 内 `seed_key` 不重复；跨 Story 靠前缀 `{迭代}-{序号}` 区分，避免同测试库语义撞车。
+4. **Story 内唯一**：同一 DP 内 `seed_key` 不重复；跨 Story 靠前缀 `{Epic编号}-{序号}` 区分，避免同测试库语义撞车。
 5. **长度 ≤ 64**：受 `VARCHAR(64)` 列约束；profile_id 起名用短 slug（`smoke-main` 而非 `smoke-main-with-extra-attr`）。
 
 **与 `profile_id` 的关系**：
@@ -75,7 +75,7 @@ INSERT INTO {table_root} (id, name, ..., seed_key) VALUES (...);
 | 字段 | 层级 | 作用 |
 |------|------|------|
 | `profile_id` | DP / CI / 环境变量 | 选哪套画像跑 seed：`--profile smoke-main` |
-| `seed_key` | 数据库行 | 清理与幂等 DELETE；通常 = `{迭代}-{序号}-{profile_id}` |
+| `seed_key` | 数据库行 | 清理与幂等 DELETE；通常 = `{Epic编号}-{序号}-{profile_id}` |
 
 `profile_id` 改名时，DP 里 `seed_key` 与 seed 脚本必须同步改，避免清理对不上。
 

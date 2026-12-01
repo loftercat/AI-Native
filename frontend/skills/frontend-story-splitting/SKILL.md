@@ -16,7 +16,7 @@ description: >-
 ## 2. 何时触发
 
 - 新 Epic / 迭代规划 / 从 PRD 或后端 Story 拆前端卡
-- 用户要求写 `docs/requirements/{迭代}/STORY-FE-*.md`
+- 用户要求写 `docs/requirements/{Epic编号}/STORY-FE-*.md`
 
 **不触发**：页面详设、组件代码、OpenAPI 设计。
 
@@ -24,7 +24,7 @@ description: >-
 
 | # | 资产 | 路径 | 缺失时 |
 |---|------|------|--------|
-| 1 | 迭代 | `config/current-sprint` | 询问用户 |
+| 1 | Epic 编号 | 后端 `docs/handoff/stories-index.md` 中的 `STORY-E{nn}-*` / 输入 Epic 卡 | 询问用户 |
 | 2 | 系统画像 | `architecture/system-landscape.md` | **阻断** |
 | 3 | AGENTS.md | 做什么 / 不做什么 | 必须读 |
 | 4 | 后端 OpenAPI | `docs/handoff/openapi/{后端BFF服务标识}.yaml`（见画像 §四） | **阻断**（仅含集成层的 Story；纯 UI 卡豁免） |
@@ -79,7 +79,7 @@ description: >-
 ## 7. AC 追溯格式
 
 ```markdown
-- **后端 Story**：STORY-{迭代}-{序号}（摘要：§1 + §2.3 + 相关 AC/BR；完整文件见后端仓）
+- **后端 Story**：STORY-{Epic编号}-{序号}（摘要：§1 + §2.3 + 相关 AC/BR；完整文件见后端仓）
 - **OpenAPI**：operationId `{operationId}`（{METHOD} `{baseUrl}/{path}`）
 - **契约版本**：{后端BFF服务标识} @ `{VERSION}`
 - **Given/When/Then**：…（视觉项引用 §设计稿 锚点；无稿才标 `UI: TBD`）

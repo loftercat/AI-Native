@@ -109,7 +109,7 @@ static void wireMockProperties(DynamicPropertyRegistry registry) {
 
 ```java
 @Test
-@DisplayName("STORY-{迭代}-{序号} AC-0x：下游业务错误码按画像 P-4 正确处理")
+@DisplayName("STORY-{Epic编号}-{序号} AC-0x：下游业务错误码按画像 P-4 正确处理")
 void execute_handlesDownstreamBizError() {
     wireMockServer.stubFor(post("/internal/v1/{service}/{resources}/reserve")
             .willReturn(okJson("{\"code\":{下游错误码},\"message\":\"{预期错误文案}\"}")));

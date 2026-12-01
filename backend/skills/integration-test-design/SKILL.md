@@ -40,8 +40,8 @@ description: >-
 | 4 | Mock 策略指南 | `references/mock-strategy.md` | **阻断** |
 | 5 | 种子数据指南 | `references/seeding-guide.md` | **阻断** |
 | 6 | 系统画像（通信矩阵、外部系统与 §5.4 选型） | `architecture/system-landscape.md` §3.6 / §四 / §5.4 | 第一档（P-1~P-6）或本阶段命中的 E-1 / E-5 仍为 `[TBD]` 时 **阻断** |
-| 7 | 当前 Story 详设时序/§9 | `docs/design/{迭代}/DD-STORY-*.md` | **阻断**（AC-09） |
-| 8 | 测试规格 TS（若存在） | `docs/test-spec/{迭代}/TS-STORY-*.md` | 不存在则跳过 |
+| 7 | 当前 Story 详设时序/§9 | `docs/design/{Epic编号}/DD-STORY-*.md` | **阻断**（AC-09） |
+| 8 | 测试规格 TS（若存在） | `docs/test-spec/{Epic编号}/TS-STORY-*.md` | 不存在则跳过 |
 
 > **缺失阻断提示**：Rule 或任一配套指南（1~5）缺失 → **阻断**，输出「缺集成测试 Rule/指南，无法确定入口形态与 Mock 边界」，不写 `*IT`。
 > **无详设阻断**：第 7 项缺失（无详设时序图且无 §9）→ **阻断**，输出「缺详设时序图/§9，无法确定集成链路与服务归属」，不输出空 `*IT`。
@@ -83,9 +83,9 @@ description: >-
    - DB：查本服务真实容器库断言落库结果（状态、金额，以及「项目实现」删除分支规定的列；仅软删支断言 `deleted`）
    - 下游交互：必要时断言 WireMock/Stub 收到符合契约的请求路径、透传头（P-5）与入参
    - 禁止只 assert 未抛异常
-6. 命名：{Scenario}IT / {链路}ScenarioIT；@DisplayName 标 STORY-{迭代}-{序号} AC-n
+6. 命名：{Scenario}IT / {链路}ScenarioIT；@DisplayName 标 STORY-{Epic编号}-{序号} AC-n
 7. 运行本服务集成测试（单仓库多服务用 `mvn test -pl {service-module} -am`，多仓用 `mvn test`）；核对单条 < 10s、单服务全量 < 3min
-8. 代码审查（合入前）：按 [code-review.md](../../rules/code-review.md) §二 定档（通常 L1/L2；核心链路/契约 → L3）；报告落 docs/reviews/{迭代}/REVIEW-CODE-IT-{Story编号}-{slug}.md
+8. 代码审查（合入前）：按 [code-review.md](../../rules/code-review.md) §二 定档（通常 L1/L2；核心链路/契约 → L3）；报告落 docs/reviews/{Epic编号}/REVIEW-CODE-IT-{Story编号}-{slug}.md
 ```
 
 ## 7. 边界

@@ -123,7 +123,7 @@ style: |
 | 内容 | 维护位置 |
 |------|----------|
 | 用例正文（步骤、预期、P0/P1/P2） | 测试平台（禅道） |
-| 追溯矩阵（TC ↔ 方法 ↔ 层 ↔ status） | Git：`docs/qa/{迭代}/tc-traceability-*.csv` |
+| 追溯矩阵（TC ↔ 方法 ↔ 层 ↔ status） | Git：`docs/qa/{Epic编号}/tc-traceability-*.csv` |
 | Story / TS / 代码 / 自动化 | Git |
 | 执行证据 | CI Pipeline + 平台手工记录 |
 

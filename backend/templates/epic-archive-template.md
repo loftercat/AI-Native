@@ -1,10 +1,10 @@
-# {迭代} 归档摘要
+# {Epic编号} 归档摘要
 
-> 复制到 `docs/archive/ARCHIVE-{迭代}-summary.md` 后填写。由 AI 从迭代工件（`docs/{requirements,design,test-spec,qa,reviews}/{迭代}/`、`docs/api/`、画像变更记录）聚合生成、人确认；文件已存在时先问是否覆盖，不静默重写。归档目录即索引，无共享清单文件。
+> 复制到 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 后填写。由 AI 从迭代工件（`docs/{requirements,design,test-spec,qa,reviews}/{Epic编号}/`、`docs/api/`、画像变更记录）聚合生成、人确认；文件已存在时先问是否覆盖，不静默重写。归档目录即索引，无共享清单文件。
 
 | 项 | 值 |
 |----|-----|
-| 迭代 | {迭代} |
+| Epic | {Epic编号} |
 | 起止 | {start} ~ {end} |
 | 关闭日期 | {YYYY-MM-DD} |
 | 交付 Story | {N} 张（已确认 {N} / 遗留 {N}） |
