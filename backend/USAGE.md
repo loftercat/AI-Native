@@ -78,29 +78,29 @@ QA 专员另有一条专线（同源 Story，非上下游）：Story + OpenAPI �
    - **想先做后面的内容**：编号只代表身份、不代表执行顺序——先把中间的 Epic 建卡置「规划中」占位（编号必须连续），再建要做的 Epic 置「进行中」。
 2. 手上是**原始需求**（PRD 草稿 / 口头 / 原型）→ 对 Agent 说：*「用 journey-scenario-design 把 <需求线索> 展开成 JSD」*；**Epic §4 旅程已详尽**（主路径完整且异常/备选场景已列）→ 跳过 JSD，直接下一步；仅有轻量文字描述 → 先跑 journey-scenario-design。
 3. 对 Agent 说：*「用 high-level-design 基于 EPIC-xxx 出 HLD」*。
-4. 对 Agent 说：*「用 story-splitting 按 HLD-EPIC-xxx 拆本迭代卡」* → **人工确认 Story 列表后**落盘，同时产出交付计划（依赖拓扑决定开发顺序，W0 基础卡最先）。
-   - **送审（推荐）**：对另一个独立 Agent 会话说「用 [rules/story-review.md](rules/story-review.md) 的清单审查 STORY-xxx」→ 报告落 `docs/reviews/{Epic编号}/`，结论通过才把状态改「已确认」。不送审也能跑，但状态填了「已确认」校验器会强制要求报告——跳过必须显式。
+4. 对 Agent 说：*「用 story-splitting 按 HLD-EPIC-xxx 拆本 Epic 卡」* → **人工确认 Story 列表后**落盘，同时产出交付计划（依赖拓扑决定开发顺序，W0 基础卡最先）。
+   - **Story 门禁审查（对话闭环，不落盘）**：派独立只读审查子代理按 [rules/story-review.md](rules/story-review.md) 的 10 条清单审查（多卡可分批并行），在消息内返回结论，Blocker=0 后将 Story 表头状态改为「已确认」（**严禁落盘 `docs/reviews/` 报告文件**）。
 
 ### 每张 Story
 
-5. 对 Agent 说：*「用 detail-design 做 STORY-E01-001」* → 产出 DD + OpenAPI + schema。
-6. 对 Agent 说：*「用 test-spec-alignment 给 STORY-E01-001 出 TS」*。
-7. 对 Agent 说：*「用 feature-coding 实现 STORY-E01-001」*（单仓库卡内迭代先上游 `install -DskipTests`，目标模块跑 `mvn test/verify -pl <service-module>` **不带 `-am`**，见 [java-project.md](rules/java-project.md)「构建命令约定」；DD 与 TS 可写完后并行送审）。
-8. **代码审查**：独立审查人按 [rules/code-review.md](rules/code-review.md) 审本次 diff（各实现 Skill 验证通过后会提示触发；档位与闭环见规则）。
-9. 涉及本服务持久化/事务/下游契约保真的卡，追加：*「用 integration-test-design 给这张卡补单服务集成测试」*；IT 合入前的审查由该 Skill 按 [rules/code-review.md](rules/code-review.md) 提示触发。
+5. 对 Agent 说：*「用 detail-design 做 STORY-E01-001」* → 产出精简 DD（目标 300–450 行）+ OpenAPI + schema。
+6. 对 Agent 说：*「用 test-spec-alignment 给 STORY-E01-001 出 TS」* → 两份写完后并行派只读审查人审 DD/TS（对话闭环、不落盘）。
+7. 对 Agent 说：*「用 feature-coding 实现 STORY-E01-001」*（单仓库卡内迭代：纯单测 `*-api` 模块 `install` 不跳单测，含容器 IT 上游 `install -DskipTests`；目标模块跑 `-pl <service-module>` + 定点 `-Dtest`/`-Dit.test` **不带 `-am`**，见 [java-project.md](rules/java-project.md)「构建命令约定」）。
+8. **代码审查（对话闭环，不落盘）**：派独立只读审查人按 [rules/code-review.md](rules/code-review.md) 审本次 diff（首轮按分组清单批量并行读文件）→ 主会话用 `send_message` 转发给原实现代理修复 → 若触发 L3 R2 差量复审，**与收尾全仓 `mvn clean verify` 同步并行**。
+9. 涉及本服务持久化/事务/下游契约保真的卡，追加：*「用 integration-test-design 给这张卡补单服务集成测试」* → 独立只读审查（对话闭环、不落盘）→ 全量门禁通过后将 Story 表头状态改为「已完成」。
 10. 单卡完成后，提测前 QA 线三件（均以 Story 编号为入口）：*「用 qa-acceptance-case-design 为 STORY-E01-001 出验收用例」* → 部署后 *「用 api-blackbox-test 为 STORY-E01-001 生成黑盒脚本」* → 需要环境数据时 *「用 test-data-design 为 STORY-E01-001 造数」*。
 11. 前后端分离时，前端准备开工前（或 operation 语义变更后）：*「用 api-handoff 把 {service} 的契约发一版给前端，tag 用 v0.y.0」*（前端尚未开发时无需提前发 handoff）。发布前契约必须已提交——有未提交改动会阻断；无 tag 时 VERSION 标「未打 tag」，自检会给 WARN。
 
 ### 随时
 
-- **出 bug**：*「用 bugfix 处理这个缺陷：现象 <…> / 预期 <…> / 实际 <…> / 复现步骤 <…> / 环境版本 <…>」*（输入不完整时 Skill 会先做五要素澄清，超 2 轮阻断）。
+- **出 bug**：*「用 bugfix 处理这个缺陷：现象 <…> / 预期 <…> / 实际 <…> / 复现步骤 <…> / 环境版本 <…>」*（含独立只读代码审查，对话闭环不落盘；输入不完整时 Skill 会先做五要素澄清，超 2 轮阻断）。
 - **存量用例迁移**：*「用 legacy-test-migration 迁移 <用例导出文件>，目标模块 <module>」*。
 
 > **触发格式**：*「用 <skill 名> <动作> <卡号或路径>」*——点名 skill 最稳，描述场景也能自动匹配（「给 STORY-xxx 写详设」）。关键是给出**卡号或路径**，Skill 会自己按「前置加载」清单去读上游工件；各 Skill 的触发示例见其 `SKILL.md` 文件头。
 
 ### Epic 收尾与发布（一次提交、无二次返工）
 
-> 最后一张 Story 过审后，`validate-skills.sh` 会自动提醒可收尾；随时运行 `python AI-Native/backend/scripts/epic_registry.py --status` 也可查看精确命令。
+> 最后一张 Story 标为「已完成」后，`validate-skills.sh` 会自动提醒可收尾；随时运行 `python AI-Native/backend/scripts/epic_registry.py --status` 也可查看精确命令。
 
 1. 将 Epic 卡「交付状态」改为「已完成」，运行 `python AI-Native/backend/scripts/epic_registry.py --write` 刷新版本总览（归档摘要 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 为**可选**，需要阶段复盘时再生成）。
 2. 全量构建测试 + `bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick` 全绿。
@@ -110,18 +110,35 @@ QA 专员另有一条专线（同源 Story，非上下游）：Story + OpenAPI �
 
 ## 执行节奏（提速约定）
 
-> 在不削减任何门禁的前提下，去掉空等与重复动作：
+> 在不削减独立审查深度的前提下，去掉审查报告落盘、串行空等、过度构建与重复读文件：
 
 | # | 约定 | 要点 |
 | --- | --- | --- |
-| 1 | **不空等** | 审查人或后台构建运行期间，继续推进不依赖其结论的工作（写报告、下一张卡的 DD / TS，审查结论回来后再按需修订） |
-| 2 | **构建分层** | 卡内 `-pl` 不带 `-am`；全量 `clean verify` 每张 Story 收尾 1 次、Epic 收尾 1 次（[java-project.md](rules/java-project.md)「构建命令约定」） |
-| 3 | **复审按例外** | 文档审查修完写闭环记录即通过；L3 仅 P0 或触及核心逻辑的 P1 修复才复审且只看 diff（[artifact-review.md](rules/artifact-review.md) §四、[code-review.md](rules/code-review.md) §五） |
-| 4 | **DD / TS 并行送审** | 同一 Story 的 DD 与 TS 写完后同时派两个审查人；同一波次多张卡的 Story / L3 审查可并行派发 |
-| 5 | **每张 Story 用新上下文** | 主会话做调度与审查，每张 Story 派一个全新上下文子代理跑完「DD → TS → 编码 → L3 → 收尾」，避免长会话反复压缩后重读全部文档 |
-| 6 | **校验器每卡 1 次** | `validate-skills.sh` 在 Story 收尾（落报告后）跑 1 次；静态守卫已覆盖的检查不手工重复 grep |
-| 7 | **常规阶段不进计划模式** | 仅 Epic 级规划（JSD / HLD / 拆卡）或方案分歧时进入计划模式；单卡按 Skill 步骤直接执行 |
+| 1 | **不空等（安全重叠）** | ① 审查 R1 期间严禁改本卡源码，可并行起草下一张无依赖卡的 DD/TS 或跑只读验证；② **L3 R2 差量复审与收尾全仓 `mvn clean verify` 强制同步并行**（只读复审与编译构建零冲突，直接吞掉全量构建等待） |
+| 2 | **构建分层（保 Cache TTL）** | 卡内 `-pl` 不带 `-am`，纯单测 `*-api` 模块 `install` 不跳单测，**编码期必须用 `-Dtest`/`-Dit.test` 精准跑本卡新增及直接受影响 IT（单次 30–90s）**，严禁编码期无过滤跑全量存量 IT 或整套端到端测试（省时且防超 5 分钟 Prompt Cache 失效）；全量 `clean verify` 每张 Story 收尾 1 次、Epic 收尾 1 次（[java-project.md](rules/java-project.md)「构建命令约定」） |
+| 3 | **复审按例外** | 文档审查修完在对话回复闭环记录即通过；L3 仅 P0 或触及核心逻辑的 P1 修复才复审且只看 diff（[artifact-review.md](rules/artifact-review.md) §四、[code-review.md](rules/code-review.md) §五） |
+| 4 | **DD / TS 并行送审 + 批量读** | 两份写完同时派只读审查人；送审附精确分组文件清单，要求审查代理首 2–3 轮每批并行 6–10 个 `read_file`（大文件按行号局部读），把审查压缩至 4–6 min（均在消息内闭环，不落盘报告） |
+| 5 | **主会话薄调度 + 动态 1/2 段** | 主会话只做 Epic 编排、派发与汇总；**默认 1 代理全程**（新建独立模块/少改存量，吃满 95% 缓存）；**仅高侵入大卡拆 2 段**（设计段 `DD+TS` 定稿即销毁 → 实现段全新上下文编码/IT）；审查意见经 `send_message` **复用原执行子代理**修复；**写串读并**（详见下方「子代理调度规范」） |
+| 6 | **校验器每卡 1 次** | `validate-skills.sh` 在 Story 收尾跑 1 次；静态守卫已覆盖的检查不手工重复 grep |
+| 7 | **常规阶段不进计划模式** | 仅 Epic 级规划（JSD / HLD / 拆卡）或方案分歧时进入计划模式；单卡 DD / TS / 编码按 Skill 步骤直接执行 |
 | 8 | **一次授权到底** | 启动 Epic 时可一次性授权「阻断与问题最后汇总」，避免每个阶段末尾停下等确认 |
+
+### 子代理调度规范（防上下文爆炸、写冲突与缓存失效）
+
+1. **按「存量侵入度」动态分两档，最多拆 2 段**：
+   - **默认首选：1 个子代理全程**（适用于新建独立模块/组件为主、改动存量代码少、无大型 OpenAPI/多表 DDL 改造的 Story）：由单个子代理跑完 `DD → TS → 编码 → 定点验证 → L3 续修 → 收尾`，吃满 ~95% Prompt Cache 且少交接。
+   - **高侵入大卡：拆 2 个子代理**（适用于强侵入既有核心业务模块 + 改 OpenAPI/DDL + 改多套既有 IT 夹具，或设计段定稿上下文已超 ~60% 水位的 Story）：**设计子代理**（`DD + TS` 起草，接评审意见定稿后销毁）→ **实现子代理**（空白上下文，只读定稿 `Story + DD + TS`，跑完编码、定点单测/IT 与 L3 续修）。**禁止机械拆成 3~4 段**（冷启动与缓存失效代价大于收益；单卡内偶尔触发 1 次自动压缩可接受）。
+   - **DD 精简去冗余（目标 300–450 行）**：聚焦改动文件清单、精确类/方法签名、错误码、关键分支、轻量 ADR、SQL/OpenAPI 增量片段与 §9 测试映射；**严禁删减关键签名与契约**，只去掉大段样板方法体实现与重复抄录的 Story/既有源码。
+2. **审查修复复用原子代理（`send_message`），不换新人**：
+   - DD/TS 审查期间保留设计子代理，L3 审查期间保留实现子代理；只读审查代理在消息中返回 findings 后（**不写文件**），主会话用 `send_message` 直接转发给**同一个子代理**定向修复，保留完整代码与排障记忆、防止引入回归。
+3. **写串读并 + 写调度单层化**：
+   - **可并行**：所有只读审查子代理（Story / DD / TS / 代码 / IT）、互不修改共享文件的独立文档起草、以及 **L3 R2 差量复审与收尾全仓 `mvn clean verify`**。
+   - **必须串行**：同一时刻只允许运行 **1 个**修改代码/共享契约（`openapi.yaml`/`pom.xml`/DDL）或运行构建/容器测试的实现子代理，防止共享工作区互踩与多套容器打爆本机内存。
+   - **写子代理严禁套娃**：执行子代理不得再派生任何写操作子代理；单代理全程模式允许内部派只读审查子代理，两段式大卡由主会话在设计/实现交界处派独立审查子代理。
+4. **标准化派发简报（执行与审查双规范）**：
+   - **派发执行子代理（4 项必填）**：① 目标 Story / DD / TS 与护栏文档路径；② 前序 Story 刚落地的关联接口/公共类/约定摘要；③ 允许修改范围与禁止触碰边界（及编码期定点 `-Dit.test`、新增路由同步查全量路由 IT 约束）；④ 固定回传摘要（按 3 组列出的精确变更文件清单、测试计数、自检结论、遗留/阻塞点）。
+   - **派发只读审查子代理（防几十轮串行 I/O）**：必须附精确变更文件分组清单（核心生产类 / 配置与 SQL / 测试类），明确要求**首 2–3 轮每批并行 6–10 个 `read_file`**，大文件（如 `openapi.yaml`、基础 DDL）按行号局部读取，严禁全仓漫游或单文件串行读取。
+5. **跨 Epic 开新主会话**：一个 Epic 收尾提交后，下一个 Epic 开启全新主对话，首步运行 `python AI-Native/backend/scripts/epic_registry.py --status` 重建现场。
 
 ---
 

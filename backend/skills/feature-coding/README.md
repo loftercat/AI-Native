@@ -11,8 +11,7 @@
 | [../detail-design/bff-domain-boundary-guide.md](../detail-design/references/bff-domain-boundary-guide.md) | BFF guard vs 域规则 | 含 BFF + 域 **必读** |
 | [layer-guides.md](references/layer-guides.md) | Mapper/Service/BFF/Client 编码指引 | 降级 |
 | [test-quality.md](references/test-quality.md) | 单元测试质量（对应公司级 unit-test-quality） | 降级 |
-| [rules/code-review.md](../../rules/code-review.md) | 代码审查规则（步骤 8） | 步骤 8 前必读 |
-| [code-review-report.md](../../templates/code-review-report.md) | 代码审查报告模板 | 步骤 8 前必读 |
+| [rules/code-review.md](../../rules/code-review.md) | 代码审查规则（步骤 8，对话内闭环不落盘） | 步骤 8 前必读 |
 | [docs/design/summaries/](../../docs/design/summaries/) | 实现汇总可选落盘目录 | — |
 
 ## 本仓库要点（微服务架构）
@@ -20,7 +19,7 @@
 - **服务独立**：API 网关 + 独立 BFF（对外 HTTP）+ 独立领域微服务（每服务独立启动与独立数据库）
 - **契约与实现分离**：`*-api` 远程契约 + `*-impl`（内部远程入口 → Facade → Service → 持久化）；默认 **贫血 + 条件 UPDATE**，见 [layer-guides.md](references/layer-guides.md) 与 [domain-model-guide.md](../detail-design/references/domain-model-guide.md)
 - **跨服务调用与技术选型**：同步调用协议（P-2）、ORM（P-3）、响应/错误码（P-4）、内部防护（P-5）等一律读 `architecture/system-landscape.md` §5.4，未拍板则阻断
-- **验证**：单仓库多服务用 `mvn test -pl {service-module} -am`；独立仓库直接 `mvn test`
+- **验证**：对齐 `rules/java-project.md`「构建命令约定」——单仓库多服务上游纯单测 `*-api` `install` 不跳单测（含容器 IT 上游 `install -DskipTests`），目标服务卡内 `-pl {service-module}` 定点 `-Dtest`/`-Dit.test` **不带 `-am`**（保 Cache TTL），收尾跑 1 次全仓 `mvn -B -o clean verify`；独立仓库直接 `mvn -B -o test`
 - **异常与响应**：通用异常纪律见 `rules/exception-and-result.md`，具体封装以画像 §3.7（P-4）为准
 
 ## 前置加载（按序）
@@ -35,7 +34,7 @@
 | 6 | OpenAPI | `docs/api/{服务标识}/` |
 | 7 | schema | `docs/schema/{服务}/schema.md` |
 | 8 | 系统画像 | `architecture/system-landscape.md` |
-| 9 | 代码审查 | [rules/code-review.md](../../rules/code-review.md)、[code-review-report.md](../../templates/code-review-report.md) |
+| 9 | 代码审查 | [rules/code-review.md](../../rules/code-review.md)（独立只读，对话闭环不落盘） |
 
 ## 九步流程摘要
 

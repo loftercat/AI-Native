@@ -108,7 +108,7 @@ images/            静态资源
 
 工件主键：Epic 编号（格式 `E{nn}`，与后端一致）。
 
-| 工件 | 路径模式（前端 Story/详设/审查报告相对前端工程根 `docs/`；handoff 快照与词表相对线根 `AI-Native/frontend/`） |
+| 工件 | 路径模式（前端 Story/详设相对前端工程根 `docs/`，代码审查在对话内闭环不落盘；handoff 快照与词表相对线根 `AI-Native/frontend/`） |
 |------|----------|
 | 前端 Story | `docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md` |
 | 前端详设 | `docs/design/{Epic编号}/DD-FE-{Epic编号}-{序号}-{slug}.md` |

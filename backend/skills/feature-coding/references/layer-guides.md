@@ -7,7 +7,7 @@
 - 编码权威：**详设 §8** + 对外/对内接口契约（按画像 §5.4 **P-2**）
 - 依赖方向见 `rules/java-project.md`：对外 HTTP 仅在 BFF；领域微服务按画像 **P-2** 暴露内部远程入口（HTTP 内部 Controller 或 RPC Provider），严禁跨服务依赖对方 `*-impl`
 - **领域厚度**：按详设 §4.4 / §8 标注；默认 **贫血 + 条件更新**，见 [domain-model-guide.md](../../detail-design/references/domain-model-guide.md)
-- 每层完成后跑单服务测试子集（单仓库多服务用 `mvn test -pl {service-module} -am`，一服务一仓用 `mvn test`）
+- 每层完成后按 `rules/java-project.md`「构建命令约定」跑单服务局部快测（单仓库多服务：上游纯单测 `*-api` 改后先 `mvn -B -o install -pl {api-module}` 不跳单测，含容器 IT 上游 `install -DskipTests`；目标服务跑 `mvn -B -o test -pl {service-module} -Dtest={受影响单测}` **不带 `-am`**；一服务一仓用 `mvn -B -o test`）
 
 ---
 

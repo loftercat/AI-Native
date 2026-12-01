@@ -34,7 +34,7 @@ frontend-detail-design      →  DD-FE-*.md（页面状态机、组件树、AC�
         ↓
 frontend-feature-coding     →  pages/ components/ services/ + 测试
         ↓
-代码审查（rules/code-review.md）→ REVIEW-CODE-FE-*（联调/提测前）
+独立只读代码审查（rules/code-review.md，对话 / 消息内闭环，不落盘）
 ```
 
 | Skill | 做什么 | 产出 | 不做什么 |
@@ -229,7 +229,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 | **契约版本** | ✅ 必须 | `docs/handoff/VERSION` | 与 Story/详设一致 |
 | **系统画像** | ✅ 必读 | `architecture/system-landscape.md` | 分层/集成边界/成功判据 |
 | **Rule** | ✅ 必读 | `rules/miniprogram-project.md`、`rules/miniprogram-performance.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md` | 目录/性能/请求/错误 |
-| **代码审查规则** | ✅ 必读 | `rules/code-review.md` | 步骤 7 的档位/分级/报告 |
+| **代码审查规则** | ✅ 必读 | `rules/code-review.md` | 步骤 7 的档位/分级/批量读与对话闭环 |
 | **实现范围** | ◯ 可选 | 提示词指定 | 全 Story / 指定页 / 指定层 / 指定 AC |
 | **领域词表** | ◯ 降级 | `glossary/domain-glossary.md` | 术语一致 |
 
@@ -242,7 +242,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 4. 实现：pages 调 services，不直接 wx.request
 5. 性能自检：setData 合并、onUnload 清理
 6. 验证：npm test 全绿 + 开发者工具预览 + AC 逐条对照
-7. 代码审查：按 rules/code-review.md 审 diff + STORY-FE/DD-FE/OpenAPI（含设计稿还原）；报告 docs/reviews/{Epic编号}/REVIEW-CODE-FE-*；L0 跳过并说明
+7. 代码审查：按 rules/code-review.md 派独立只读审查人（首轮每批并行 6–10 个 read_file）审分组变更清单 + STORY-FE/DD-FE/OpenAPI（含设计稿还原），在对话 / 子代理消息内闭环（严禁落盘 docs/reviews/ 报告）；L0 跳过并说明
 ```
 
 ---
@@ -322,7 +322,6 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 | 后端 OpenAPI 副本 | `docs/handoff/openapi/{后端BFF服务标识}.yaml` |
 | 契约版本 | `docs/handoff/VERSION` |
 | 设计稿 | `docs/prototype/…`（位置登记在 STORY-FE「设计稿」节） |
-| 代码审查报告 | `docs/reviews/{Epic编号}/REVIEW-CODE-FE-STORY-FE-{Epic编号}-{序号}-{slug}.md` |
 | 页面代码 | `pages/{page}/{page}.{js,wxml,wxss,json}` |
 | 组件代码 | `components/{comp}/{comp}.{js,wxml,wxss,json}` |
 | 业务封装 | `services/{domain}.js` |

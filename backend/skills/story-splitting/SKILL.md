@@ -37,7 +37,7 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 | 6b | HLD（可选） | `docs/design/epics/HLD-EPIC-*.md` | 降级 |
 | 7 | 词表 | `glossary/domain-glossary.md` | 降级 |
 | 8 | 原型（若有） | Epic 来源路径；Axure 导出 HTML（如 `{主页面}.html`） | 降级；C 端旅程 **建议必读** |
-| 9 | Rule | `rules/story-ac-conventions.md`、`rules/card-naming-conventions.md` | 必须读 |
+| 9 | Rule | `rules/story-ac-conventions.md`、`rules/card-naming-conventions.md`、`rules/story-review.md` | 必须读 |
 | 10 | Golden Story | `docs/requirements/_golden/STORY-GOLDEN-001-query-allocate-space.md` | 降级 |
 
 ---
@@ -191,7 +191,8 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 7. 生成完整需求卡（元数据含 **实现波次**；§5 含阻塞依赖与消费方）  
 8. 落盘 `docs/requirements/{Epic编号}/STORY-*.md`（不静默覆盖）  
 8.5. 落盘 `docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md`（Epic 级拆卡 **阻断**；单卡增量可跳过）  
-9. 产出汇总（含 **拓扑校验结果**、AC 完备性缺口、推断项、原型未映射项）→ 提示对每张 Story 运行 `detail-design`
+8.8. **Story 独立只读审查**：派独立只读审查人（多卡可按波次分批并行；首轮批量并行读文件）按 [rules/story-review.md](../../rules/story-review.md) 10 条清单审查，在对话 / 子代理消息内闭环（**严禁创建或落盘 `docs/reviews/` 报告文件**）；Blocker=0 后将 Story 表头 `状态` 改为「已确认」  
+9. 产出汇总（含 **拓扑校验结果**、Story 审查结论、AC 完备性缺口、推断项、原型未映射项）→ 对已「已确认」的 Story 提示运行 `detail-design`
 
 ---
 

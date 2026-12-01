@@ -20,7 +20,7 @@ description: >-
 - **不做**：发布前端 handoff 包（归 `api-handoff`）；本 Skill 只保证代码与契约一致
 - **不做**：全库存量测试审计（本仓库无 `test-quality-audit` Skill）、禅道 Bug 单（走 `bugfix` Skill，见下文区分）
 - **不做**：各微服务关键链路白盒集成/场景测试（`*IT`/`*ScenarioIT`，归 `integration-test-design` Skill）；本 Skill 仅写单元 / 入口 API / 持久化单测
-- **不做**：独立「需求变更」Skill；默认不改 Story 卡
+- **不做**：独立「需求变更」Skill；禁止修改 Story 需求正文（仅在最终代码审查通过、收尾全仓 `clean verify` 与 `validate-skills.sh --quiet-tick` 全绿且无后续 `integration-test-design` 阶段时，将当前 Story 表头 `状态` 更新为「已完成」）
 - **不做**：改 Rule、`docs/*/_golden/`；改**非当前 Story** 的详设/OpenAPI operation 业务定义
 - **条件允许**：**当前 Story** 详设/OpenAPI 的 URL/路径同步
 
@@ -190,7 +190,7 @@ description: >-
 6. 网关路由 / 本服务配置（仅 Story 明确要求时；单服务测试 profile 须关闭服务发现，按 E-1）
 ```
 
-每层：**先测试（按缺口）→ 实现 → 单服务范围 `mvn test -pl {service-module} -am`（多仓直接 `mvn test`）**。
+每层：**先测试（按缺口）→ 实现 → 按 `rules/java-project.md`「构建命令约定」跑局部快测**（单仓库多服务：上游纯单测 `*-api` 模块改后先 `mvn -B -o install -pl {api-module}` 不跳单测，含容器 IT 上游用 `mvn -B -o -q install -DskipTests -pl {upstream} -am`；目标服务跑 `mvn -B -o test -pl {service-module} -Dtest={受影响单测}` **不带 `-am`**；一服务一仓直接 `mvn -B -o test -Dtest={受影响单测}`）。
 
 **持久化未就绪快捷路径**：可先写 Service 测试（Mock 持久化层与下游远程客户端），不得 Service 测直连 DB。
 
@@ -218,26 +218,26 @@ description: >-
 
 按 `implementation-checklist.md` 每层完成后自检。
 
-### 步骤 7：Story 范围 mvn test 验收
+### 步骤 7：Story 范围局部验收（对齐 `rules/java-project.md`「构建命令约定」）
 
-工作目录：仓库根（含根 `{project}/pom.xml`）。
-
-```bash
-# 单模块（推荐）
-mvn test -pl {project}-{domain-a}/{domain-a}-impl -am
-mvn test -pl {project}-bff-app -am
-
-# 多模块 Story
-mvn test -pl {project}-bff-app,{project}-{domain-a}/{domain-a}-impl -am
-```
-
-**验收标准**：Story 关联测试**全部通过**。
-
-可选全库快照（**不阻塞**交付）：
+工作目录：仓库根（含根 `{project}/pom.xml`）。卡内迭代 `-pl` **严禁带 `-am`**，且编码/送审前只跑受影响模块全量单测 + 本卡新增及直接受影响的定点 IT（控在 30–90s 内保 Prompt Cache TTL）：
 
 ```bash
-mvn test
+# 1. 上游模块有改动时先安装到本地仓库：
+#    - 纯单测/契约模块（如 *-api、*-common）：不加 -DskipTests，数秒拦下枚举/契约计数回归
+mvn -B -o install -pl {project}-{domain-a}/{domain-a}-api
+#    - 含容器 IT 的上游模块：跳过测试快速安装
+mvn -B -o -q install -DskipTests -pl {upstream-module} -am
+
+# 2. 目标服务模块验证（不带 -am；涉及 IT 时按类定点过滤 -Dit.test）
+mvn -B -o test -pl {project}-{domain-a}/{domain-a}-impl
+mvn -B -o test -pl {project}-bff-app
+#    若含受影响定点 IT（如新增 HTTP 路由 / DDL / 权限种子，须同步检索并更新仓库已有全量路由或权限种子断言 IT 一并纳入）：
+mvn -B -o verify -pl {target-module} -Dtest={受影响单测} -Dit.test={本卡新增/受影响IT} \
+  -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false
 ```
+
+**验收标准**：Story 关联单测与定点受影响 IT **全部通过**（严禁送审前无过滤跑全量存量 IT 或整套 E2E）。全量构建验证 `mvn -B -o clean verify` 在步骤 8 收尾阶段每张 Story 跑 1 次（若触发 L3 R2 差量复审，与 R2 复审同步并行启动）。
 
 **禁止** `@Disabled` / 删测 / 注释断言使 Story 范围变绿。
 
@@ -252,15 +252,15 @@ mvn test
 
 ### 步骤 8：独立代码审查（commit 前）
 
-**触发**：Step 7 `mvn test` 全部通过后、实现汇总/commit 前。规则见 [code-review.md](../../rules/code-review.md)，报告模板见 [code-review-report.md](../../templates/code-review-report.md)。
+**触发**：Step 7 `mvn test` 全部通过后、实现汇总/commit 前。规则见 [code-review.md](../../rules/code-review.md)。
 
 **动作**：
 
 1. **定档**：按规则 §二（L0 文档/路径/机械改动不派 agent；L1 ≤3 文件；L2 一般功能；L3 核心链路/DDL/跨模块契约；机械改动不因文件数升档）。
-2. **提交审查**：独立审查人（新开的 AI 会话 / 审查 agent / 人），按规则 §三给全输入——档位、改动背景（Story/AC）、审查范围（`git diff HEAD` + `git status` 本次相关新增文件）、上游工件路径、`mvn test` 结果、关注点。
-3. **落盘**：审查人只读；实现者（主流程）把结论写入 `docs/reviews/{Epic编号}/REVIEW-CODE-IMPL-{Story编号}-{slug}.md`（模板见上）。
-4. **闭环**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；P3 记录；不默认复审，连续 2 轮不通过交还人工。
-5. **放行**：结论「通过」且该档位闭环门槛满足，才允许 commit / 进入 `integration-test-design` / 提测。
+2. **提交审查**：独立只读审查人（新开的 AI 会话 / 只读审查子代理 / 人），按规则 §三给全输入——档位、改动背景（Story/AC）、分组变更文件清单（核心生产类 / 配置与 SQL / 测试类）、上游工件路径、自动门禁结果、关注点；要求审查代理首 2–3 轮每批并行 6–10 个 `read_file`。
+3. **对话内闭环（严禁落盘）**：审查人只读并在消息中直接返回 findings 与结论；**严禁创建或落盘 `docs/reviews/` 下的任何 `REVIEW-CODE-*.md` 文件**。主会话将 findings 通过 `send_message` 交由原实现代理定向修复。
+4. **闭环与复审**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；P3 记录；不默认复审，仅 L3 且第 1 轮有 P0 或触及核心逻辑的 P1 修复时差量复审一次（与收尾全仓 `clean verify` 并行）；连续 2 轮不通过交还人工。
+5. **放行与 Story 状态收尾**：结论「通过」且该档位闭环门槛满足，才允许进入 `integration-test-design` / commit / 提测。若本卡**无后续 `integration-test-design` 阶段**，在收尾全仓 `mvn -B -o clean verify`（若触发 L3 R2 差量复审则同步并行）与 `bash scripts/validate-skills.sh --quiet-tick` 全绿后，**必须将当前 Story 表头 `状态` 更新为「已完成」**（仅改表头不改需求正文）。
 
 **约束**：
 
@@ -294,10 +294,10 @@ mvn test
 - 全库（可选）：...
 
 ### 8. 共享 OpenAPI 遗留项（若有）
-### 9. 代码审查
-- 报告：docs/reviews/{Epic编号}/REVIEW-CODE-IMPL-{Story编号}-{slug}.md
+### 9. 代码审查（对话内闭环，不落盘）
 - 档位/结论：{L1/L2/L3} / {通过/不通过}
 - 未闭环项：{无 / P0-P3 清单 / L0 跳过}
+- Story 状态收尾：{若无后续 integration-test-design 且全仓 clean verify + validate-skills 全绿，已更新当前 Story 表头状态为「已完成」}
 
 ### 10. 建议后续
 - detail-design 补 {缺口}
@@ -365,7 +365,8 @@ Story 未更新但用户要求改实现 → **拒绝**，提示先更新 Story�
 | `*/src/test/java/` | ✅ |
 | `{project}-gateway/`（路由/安全配置） | ✅（Story 需要时） |
 | 当前 Story `DD-*.md`、`docs/api/**/openapi.yaml`（URL/路径同步） | ✅ |
-| `docs/requirements/**`、`_golden/`、`rules/` | ❌ |
+| 当前 Story 表头 `状态`（仅收尾放行改为「已完成」，禁止修改需求正文） | ✅（放行后） |
+| `docs/requirements/**` 正文、`_golden/`、`rules/` | ❌ |
 | 其他模块实现、非当前 Story 详设/OpenAPI 业务定义 | ❌（须用户显式授权） |
 
 ---
@@ -397,7 +398,7 @@ Story 未更新但用户要求改实现 → **拒绝**，提示先更新 Story�
 | 步骤 6 大文件 IO | `rules/memory-safe-io.md`、[memory-safe-io-guide.md](../../reference/memory-safe-io-guide.md) |
 | 步骤 6 BFF API | layer-guides §5 / **§5.1**（中文 JavaDoc + `@Tag`/`@Operation`/`@Schema`）、[openapi-conventions.md](../detail-design/references/openapi-conventions.md) §6 |
 | 步骤 6 Client | layer-guides §6、详设时序图 |
-| 步骤 8 代码审查 | [code-review.md](../../rules/code-review.md)、[code-review-report.md](../../templates/code-review-report.md) |
+| 步骤 8 代码审查 | [code-review.md](../../rules/code-review.md)（独立只读，对话闭环不落盘） |
 
 冲突时：**规范听 Rule，流程听 Skill**。
 

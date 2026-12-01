@@ -44,14 +44,6 @@ DIR_PATTERNS = {
         rf"tc-traceability-STORY-{{E}}-\d{{3}}\.csv",
         rf"FIX-{{E}}-\d{{3}}-{SLUG}\.md",
     ],
-    "reviews": [
-        rf"REVIEW-(?:(?:DD|TS|CODE-IMPL|CODE-IT|CODE-BB|CODE-SEED)-)?STORY-{{E}}-\d{{3}}-{SLUG}\.md",
-        rf"REVIEW-(?:JSD|HLD)-{{E}}-{SLUG}\.md",
-        r"REVIEW-CODE-FIX-.+\.md",
-        r"REVIEW-CODE-FE-.+\.md",
-        r"REVIEW-ONBOARD-\d{4}-\d{2}-\d{2}\.md",
-        rf"FIX-{{E}}-\d{{3}}-{SLUG}\.md",
-    ],
 }
 DP_PATTERN = rf"^DP-STORY-{{E}}-\d{{3}}-{SLUG}\.ya?ml$"
 SKIP_DIR_NAMES = {"epics", "_golden", "legacy", ".gitkeep"}
@@ -171,37 +163,24 @@ def git_has_changes(repo: pathlib.Path) -> bool:
     return bool(out and out.strip())
 
 
-def code_review_passed(report_path: pathlib.Path) -> bool:
-    """判断一份 REVIEW-CODE-* 报告最终结论是否为「通过」。"""
-    text = report_path.read_text(encoding="utf-8", errors="replace")
-    verdicts = []
-    for line in text.splitlines():
-        if re.search(r"结论|审查结果|Round\s*\d|第\s*\d+\s*轮", line):
-            verdicts.extend(re.findall(r"不通过|退回整改|通过", line))
-    if verdicts:
-        return verdicts[-1] == "通过"
-    return "通过" in text and "不通过" not in text and "退回整改" not in text
-
-
 def epic_story_progress(docs: pathlib.Path, eid: str) -> tuple[list[str], list[str]]:
-    """返回 (所有后端 Story 编号列表, 已有通过代码审查报告的 Story 编号列表)。"""
+    """返回 (所有后端 Story 编号列表, 表头状态为「已完成」的 Story 编号列表)。"""
     req_dir = docs / "requirements" / eid
     if not req_dir.is_dir():
         return [], []
     story_ids = []
+    done = []
     for p in sorted(req_dir.glob(f"STORY-{eid}-*.md")):
         m = re.match(rf"^(STORY-{eid}-\d{{3}})-", p.name)
-        if m:
-            story_ids.append(m.group(1))
-    rev_dir = docs / "reviews" / eid
-    passed = []
-    for sid in story_ids:
-        if not rev_dir.is_dir():
+        if not m:
             continue
-        reports = sorted(rev_dir.glob(f"REVIEW-CODE-*-{sid}-*.md"))
-        if reports and any(code_review_passed(r) for r in reports):
-            passed.append(sid)
-    return story_ids, passed
+        sid = m.group(1)
+        story_ids.append(sid)
+        head = p.read_text(encoding="utf-8", errors="replace").split("\n## ", 1)[0]
+        ms = re.search(r"^\|\s*状态\s*\|\s*([^|]+)\|", head, re.M)
+        if ms and clean(ms.group(1)).startswith("已完成"):
+            done.append(sid)
+    return story_ids, done
 
 
 def merged_into_other_release(epic: Epic) -> bool:
@@ -297,7 +276,7 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
         all_stories, passed_stories = epic_story_progress(docs, eid)
         if all_stories and len(passed_stories) == len(all_stories):
             warns.append(
-                f"  [WARN] {eid} 全部 {len(all_stories)} 张 Story 均已有通过的代码审查报告，可收尾："
+                f"  [WARN] {eid} 全部 {len(all_stories)} 张 Story 均已完成，可收尾："
                 f"将交付状态改为「已完成」→ epic_registry.py --write → 提交并打 tag v{cur_epic.get('目标版本')}"
             )
 
@@ -341,6 +320,13 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
             elif not any(e.file_id == m.group(1) and e.file_slug == m.group(2) for e in epics):
                 errs.append(f"  [FAIL] {rel(p)} 找不到同编号同 slug 的 Epic 卡")
 
+    # 3b) 禁止在 docs/reviews/ 落盘任何审查报告文件（审查全部在对话/消息内闭环）
+    rev_root = docs / "reviews"
+    if rev_root.is_dir():
+        for f in sorted(rev_root.rglob("*")):
+            if f.is_file() and f.name != ".gitkeep" and "_golden" not in f.parts:
+                errs.append(f"  [FAIL] {rel(f)} 禁止落盘审查报告（审查已在对话/消息内闭环，请删除 docs/reviews/ 下的文件）")
+
     # 4) 工件目录 / 文件命名 / Story 表头
     stories = set()
     req = docs / "requirements"
@@ -348,7 +334,7 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
         if d.is_dir() and re.fullmatch(EPIC_ID, d.name):
             stories.update(m.group(1) for p in d.glob("STORY-*.md")
                            if (m := re.match(rf"^(STORY-{EPIC_ID}-\d{{3}})-", p.name)))
-    for area in ("requirements", "design", "test-spec", "reviews", "qa"):
+    for area in ("requirements", "design", "test-spec", "qa"):
         base = docs / area
         if not base.is_dir():
             continue
@@ -373,8 +359,8 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
                 if ref and area != "requirements" and ref.group(1) not in stories:
                     errs.append(f"  [FAIL] {rel(f)} 引用的 {ref.group(1)} 在 docs/requirements/{d.name}/ 中不存在")
                 if area == "requirements" and f.name.startswith("STORY-") and not f.name.startswith("STORY-FE-"):
-                    text = f.read_text(encoding="utf-8", errors="replace")
-                    m = re.search(r"^\|\s*Epic\s*\|\s*([^|]+)\|", text, re.M)
+                    head = f.read_text(encoding="utf-8", errors="replace").split("\n## ", 1)[0]
+                    m = re.search(r"^\|\s*Epic\s*\|\s*([^|]+)\|", head, re.M)
                     if not m:
                         errs.append(f"  [FAIL] {rel(f)} 表头缺「| Epic | E{{nn}} |」")
                     elif clean(m.group(1)) != d.name:
@@ -434,7 +420,7 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path) -> str:
         ver = e.get("目标版本")
         tag = f"v{ver}"
         all_s, passed_s = epic_story_progress(docs, e.file_id)
-        story_txt = f"Story {len(passed_s)}/{len(all_s)} 过审" if all_s else "未拆 Story"
+        story_txt = f"Story {len(passed_s)}/{len(all_s)} 已完成" if all_s else "未拆 Story"
         if tag in tags:
             rel_txt = f"已打 tag {tag}"
         elif merged_into_other_release(e):
@@ -454,9 +440,9 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path) -> str:
             lines.append(f"- {e.file_id} 进行中，尚未拆 Story：按需跑 JSD → HLD → story-splitting。")
         elif len(passed_s) < len(all_s):
             todo = [s for s in all_s if s not in passed_s]
-            lines.append(f"- {e.file_id} 进行中（{len(passed_s)}/{len(all_s)} 已过代码审查），下一张待推进：{todo[0]}。")
+            lines.append(f"- {e.file_id} 进行中（{len(passed_s)}/{len(all_s)} 已完成），下一张待推进：{todo[0]}。")
         else:
-            lines.append(f"- {e.file_id} 全部 {len(all_s)} 张 Story 已通过代码审查，可以收尾发版（一次提交即可完成）：")
+            lines.append(f"- {e.file_id} 全部 {len(all_s)} 张 Story 已完成，可以收尾发版（一次提交即可完成）：")
             lines.append(f"  1) 将 {e.path.name} 的「交付状态」改为「已完成」，运行：python AI-Native/backend/scripts/epic_registry.py --write")
             lines.append("  2) 确认全量构建/测试与 bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick 全绿")
             lines.append(f"  3) 人工确认后一次提交并打 tag：git commit -m \"feat({e.file_id.lower()}): ...\" ; git tag v{ver} ; git push origin {branch} --tags")
@@ -467,7 +453,7 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path) -> str:
             e = untagged[-1]
             ver = e.get("目标版本")
             lines.append(f"- {e.file_id} 已完成，但 git tag v{ver} 尚未创建" + ("（工作区有未提交改动）" if dirty else "") + "：")
-            lines.append(f"  1) 确认门禁全绿后提交：git add -A ; git commit -m \"feat({e.file_id.lower()}): complete {e.file_slug}\"")
+            lines.append(f"  1) 确认门禁全绿后提交：git add -A ; git commit -m \"feat({e.file_id.lower()}): 完成 {e.get('名称') or e.file_slug}\"")
             lines.append(f"  2) 打 tag 并推送（触发发版 {ver}）：git tag v{ver} ; git push origin {branch} --tags")
             lines.append(f"  3) 若涉及前端 OpenAPI 契约且前端已接入工作流，推送后按需重发 api-handoff（VERSION 填 v{ver}）；无需再回改本仓文档。")
         else:
@@ -499,6 +485,7 @@ def main(argv):
     if "--write" in argv:
         epics = load_epics(docs)
         out = docs / "requirements" / "epics" / INDEX_NAME
+        out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(render_index(epics), encoding="utf-8", newline="\n")
         print(f"written {out.relative_to(repo)} ({len(epics)} epics)")
         return 0

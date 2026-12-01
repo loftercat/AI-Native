@@ -3,7 +3,7 @@
 ## 技术栈
 
 - Java + JUnit 5 + Mockito + Spring Boot Test（具体版本、ORM 与调用协议见 [system-landscape.md](../architecture/system-landscape.md) §5.1 / §5.4）
-- 构建：Maven（单仓库多服务用 `mvn test -pl {service-module} -am`；独立仓库直接 `mvn test`）
+- 构建：Maven（对齐 `rules/java-project.md`「构建命令约定」：单仓库多服务上游纯单测 `*-api` `install` 不跳单测，含容器 IT 上游 `install -DskipTests`，卡内目标服务 `-pl {service-module}` 定点 `-Dtest`/`-Dit.test` **不带 `-am`**；独立仓库直接 `mvn -B -o test`）
 
 ## 流程
 

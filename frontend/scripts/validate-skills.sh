@@ -5,7 +5,7 @@
 #   3. 未闭合方括号坏链检测（[text(url) 形态，防批量替换丢 ] 回归）
 # 用法：bash scripts/validate-skills.sh [--quiet-tick]   （退出码非 0 = 存在错误）
 #   --quiet-tick：WARN 仅报计数，不逐条列出
-# 扫描范围：skills/ rules/ templates/ reference/ architecture/ glossary/ docs/methodology/
+# 扫描范围：skills/ rules/ architecture/ glossary/ docs/methodology/
 # （docs/**/_golden 为样例目录、docs/training 为课件，正文链接已按样例约定豁免，不扫）
 # 与源项目的差异：无 symlink 镜像检查、无 docs/skills 历史残留检查（模板无迁移历史）。
 set -uo pipefail
@@ -35,8 +35,7 @@ import pathlib, re, sys
 
 ROOT = pathlib.Path(".").resolve()
 SCAN_ROOTS = [ROOT / d for d in
-              ("skills", "rules", "templates", "reference", "architecture", "glossary",
-               "docs/methodology")]
+              ("skills", "rules", "architecture", "glossary", "docs/methodology")]
 EXT = r"\.(md|mdc|ya?ml|csv|sql|py|java|sh|ts|xml|json|txt)$"
 errors, warnings = [], []
 
@@ -103,6 +102,31 @@ for scan_root in SCAN_ROOTS:
 
 if (ROOT / "config" / "current-sprint").exists():
     errors.append("  [FAIL] config/current-sprint 已废弃（前端工件编号取自后端 handoff 的 Epic 编号），请删除")
+
+# 禁止在前端线根或前端工程根 docs/reviews/ 落盘审查报告（审查全部在对话/消息内闭环）
+def _fe_project_root():
+    cand = (ROOT.parent.parent).resolve()
+    try:
+        import subprocess
+        out = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", timeout=5)
+        if out.returncode == 0 and out.stdout.strip():
+            top = pathlib.Path(out.stdout.strip()).resolve()
+            try:
+                cand.relative_to(top)
+            except ValueError:
+                return None
+    except Exception:
+        pass
+    return cand
+
+_fe_proj = _fe_project_root()
+for rev_base in [ROOT / "docs" / "reviews"] + ([_fe_proj / "docs" / "reviews"] if _fe_proj else []):
+    if rev_base.is_dir():
+        for f in sorted(rev_base.rglob("*")):
+            if f.is_file() and f.name != ".gitkeep" and "_golden" not in f.parts:
+                errors.append(f"  [FAIL] {f} 禁止落盘审查报告（审查已在对话/消息内闭环，请删除 docs/reviews/ 下的文件）")
 
 import os
 if errors:

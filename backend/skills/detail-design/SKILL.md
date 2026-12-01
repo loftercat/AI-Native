@@ -205,7 +205,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 
 ### 步骤 10：组装设计文档与落盘
 
-1. 按 `design-template.md` 组装；按复杂度裁剪章节
+1. 按 `design-template.md` 组装；按复杂度裁剪章节，**DD 精简目标控制在 300–450 行**：聚焦接口契约、方法签名与 `@Transactional` 边界、轻量 ADR、增量 DDL 与 OpenAPI 映射，不贴大段样板方法体或重复展开已有基础表结构
 2. **§4.3 可读性** + **§4.4 领域厚度**（含状态/写操作时 **必过** [domain-model-guide.md](references/domain-model-guide.md)）：
    - §4.3 主标题白话；技术信息在 `> **技术**：…`
    - §4.4 填 **代码落点（§8）** + **薄/中/厚**；写操作 §6.2 用条件 `UPDATE`，非默认全量 save
@@ -214,7 +214,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 5. **OpenAPI**：diff 摘要 → **用户确认** → 合并到 `docs/api/{服务标识}/openapi.yaml`
 6. **同名 DD**：不静默覆盖，提示覆盖/重命名
 7. **安全边界**：仅写详设、OpenAPI、schema 约定路径
-8. **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 DD 三项必查派独立审查人，报告落 `docs/reviews/{Epic编号}/REVIEW-DD-STORY-{Epic编号}-{序号}-{slug}.md`，通过后状态改「已确认」
+8. **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 DD 三项必查派独立只读审查人（可与 TS 并行送审；要求首轮每批并行 6–10 个 `read_file`），在对话 / 子代理消息内闭环（**严禁落盘 `docs/reviews/` 报告文件**），通过后状态改「已确认」
 
 ### 步骤 11：产出汇总（对话输出，默认不落盘）
 
@@ -229,7 +229,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 ### 6. 轻量 ADR（§1.3，若有）
 ### 7. 降级提示（缺失资产）
 ### 8. OpenAPI diff 摘要（若有）
-### 9. 建议后续 → feature-coding
+### 9. 建议后续 → test-spec-alignment → feature-coding
 ```
 
 ---

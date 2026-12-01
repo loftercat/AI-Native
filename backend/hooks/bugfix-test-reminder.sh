@@ -23,20 +23,20 @@ changed_modules=$(git diff --name-only -- '*.java' | sed 's|/src/.*||' | sort -u
 # 会话历史中的 mvn test 命令（按 create-hook 约定，输入含 session_commands）
 input=$(cat)
 if command -v jq >/dev/null 2>&1; then
-  ran_test=$(printf '%s' "$input" | jq -r '.session_commands[]? // empty' 2>/dev/null | grep -E 'mvn.*test' || true)
+  ran_test=$(printf '%s' "$input" | jq -r '.session_commands[]? // empty' 2>/dev/null | grep -E 'mvn.*\b(test|verify)\b' || true)
 else
-  ran_test=$(printf '%s' "$input" | "$PY" -c "import json,sys; d=json.load(sys.stdin); cmds=d.get('session_commands') or []; print('\n'.join(c for c in cmds if isinstance(c, str)))" | grep -E 'mvn.*test' || true)
+  ran_test=$(printf '%s' "$input" | "$PY" -c "import json,sys; d=json.load(sys.stdin); cmds=d.get('session_commands') or []; print('\n'.join(c for c in cmds if isinstance(c, str)))" | grep -E 'mvn.*\b(test|verify)\b' || true)
 fi
 
-# 全量 mvn test 视为覆盖所有模块
-if echo "$ran_test" | grep -qE 'mvn\s+test($|\s)'; then
+# 全量 mvn test / verify 视为覆盖所有模块
+if echo "$ran_test" | grep -qE 'mvn\s+.*\b(test|verify)($|\s)' && ! echo "$ran_test" | grep -qE 'mvn.*-pl[[:space:]]'; then
   exit 0
 fi
 
-# 检查每个改动模块是否有 mvn -pl <模块> test
+# 检查每个改动模块是否有 mvn -pl <模块> test/verify
 uncovered=""
 for m in $changed_modules; do
-  if ! echo "$ran_test" | grep -qE "mvn.*-pl[[:space:]]+$m"; then
+  if ! echo "$ran_test" | grep -qE "mvn.*-pl[[:space:]]+[^[:space:]]*$m"; then
     uncovered="$uncovered $m"
   fi
 done
@@ -44,7 +44,7 @@ done
 if [[ -n "$uncovered" ]]; then
   cat <<EOF
 {
-  "followup_message": "Hook 提示：以下模块有 .java 改动但未跑对应 mvn test：${uncovered}。按 bugfix SKILL.md Step 6，改完代码须跑受影响测试。"
+  "followup_message": "Hook 提示：以下模块有 .java 改动但未跑对应 mvn test/verify：${uncovered}。按 bugfix SKILL.md Step 6，改完代码须跑受影响测试。"
 }
 EOF
 fi

@@ -161,7 +161,7 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 - 修复 diff（最小修改）
 - 自述影响三段（改了什么/为什么/影响范围）
 - 修复报告（对话输出；试点 + 线上 bug 落盘 `docs/qa/{Epic编号}/FIX-{Epic编号}-{序号}-{slug}.md`）
-- 代码审查报告（Step 6.5）：`docs/reviews/{Epic编号}/REVIEW-CODE-FIX-{Bug编号}-{slug}.md`（L0 除外）
+- 独立只读代码审查（Step 6.5）：对话 / 子代理消息内闭环，**严禁落盘 `docs/reviews/` 报告文件**（L0 除外）
 - **不产生**：业务功能新增、Story/OpenAPI 正文改动、非最小修改的重构
 
 ## 标准流程（七步闭环）
@@ -286,12 +286,12 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 
 **动作**：按改动位置决定跑哪些测试（详见 `impact-scope-guide.md` 决策树）
 
-**分级规则摘要**（分级看**改动符号与服务契约边界**，构建命令按画像 §5.4 P-1 单仓/多仓适配）：
-- 改本服务 `*-impl` 内部逻辑或内部签名（未改 `*-api` / 内部接口契约）→ 仅跑本服务测试（单仓 `mvn -pl <service>/<impl> -am test`，多仓 `mvn test`）
-- 改 `*-api` 远程契约接口 / DTO / 内部 OpenAPI 或 `.proto`（跨服务契约变）→ 跑本服务 + 所有消费服务（单仓 `mvn -pl ... -am test`；多仓须发布契约制品/同步契约后在受影响服务仓验证）
-- 改 `{project}-common`（公共横切库，按画像 §5.4 P-6）→ 单仓跑全量 `mvn test`，多仓触发消费服务回归
+**分级规则摘要**（分级看**改动符号与服务契约边界**，构建命令按画像 §5.4 P-1 与 `rules/java-project.md`「构建命令约定」执行，卡内 `-pl` **不带 `-am`**）：
+- 改本服务 `*-impl` 内部逻辑或内部签名（未改 `*-api` / 内部接口契约）→ 仅跑本服务测试（单仓 `mvn -B -o test -pl <service>/<impl>`，多仓 `mvn -B -o test`）
+- 改 `*-api` 远程契约接口 / DTO / 内部 OpenAPI 或 `.proto`（跨服务契约变）→ 单仓先 `mvn -B -o install -pl <service>/<api>`（纯单测契约模块**不跳单测**），再跑本服务与消费服务 `mvn -B -o test -pl <本服务>,<消费服务1>,<消费服务2>`（**不带 `-am`**）；多仓须发布契约制品/同步契约后在受影响服务仓验证
+- 改 `{project}-common`（公共横切库，按画像 §5.4 P-6）→ 单仓先 `mvn -B -o install -pl {project}-common`（不跳单测），再跑受影响模块或全量 `mvn -B -o test`，多仓触发消费服务回归
 - 改外部公司级公共基础库（画像 §3.7 公共基础库）→ 停下来，不归当前项目仓，交还人工
-- 改持久化查询（如 MyBatis XML / JPA Query）→ 跑本服务 + 对应持久化测试类
+- 改持久化查询（如 MyBatis XML / JPA Query）→ 跑本服务 + 对应持久化测试类（单仓 `mvn -B -o test -pl <service>/<impl> -Dtest=<PersistenceTestClass>`，不带 `-am`）
 - 改对外/对内接口契约（`docs/api/`）→ 额外跑 `tests/blackbox` 相关黑盒脚本
 
 **失败回退**：
@@ -308,15 +308,15 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 
 > 本步是七步闭环之外的交付闸门，不改变 Step 1–7 的计数与回退规则。
 
-**触发**：Step 6 验证通过后、Step 7 修复报告/合并前。规则见 [code-review.md](../../rules/code-review.md)，报告模板见 [code-review-report.md](../../templates/code-review-report.md)。
+**触发**：Step 6 验证通过后、Step 7 修复报告/合并前。规则见 [code-review.md](../../rules/code-review.md)。
 
 **动作**：
 
 1. **定档**：按规则 §二（L0 机械改动不派；L1 ≤3 文件；L2 一般；L3 核心链路/DDL/跨模块契约；公共代码/契约变更不得 L1）。
-2. **提交审查**：独立审查人（新开的 AI 会话 / 审查 agent / 人），按规则 §三给全——档位、Bug 五要素、审查范围（`git diff HEAD` + `git status` 本次相关新增文件）、相关 Story/DD/OpenAPI、Step 6 测试结果、关注点（最小 diff、根因、回归、公共代码）。
-3. **落盘**：实现者（主流程）写 `docs/reviews/{Epic编号}/REVIEW-CODE-FIX-{Bug编号}-{slug}.md`。
-4. **闭环**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；P3 记录；不默认复审，连续 2 轮不通过交还人工。
-5. **放行**：结论「通过」才允许合并/提交；Step 7 修复报告须记录审查结论。
+2. **提交审查**：独立只读审查人（新开的 AI 会话 / 只读审查子代理 / 人），按规则 §三给全——档位、Bug 五要素、分组变更文件清单（核心生产类 / 配置与 SQL / 测试类）、相关 Story/DD/OpenAPI、Step 6 测试结果、关注点（最小 diff、根因、回归、公共代码）；要求首 2–3 轮每批并行 6–10 个 `read_file`。
+3. **对话内闭环（严禁落盘）**：审查人只读并在消息中直接返回 findings 与结论；**严禁创建或落盘 `docs/reviews/` 下的任何 `REVIEW-CODE-*.md` 文件**。主会话将 findings 通过 `send_message` 交由原修复代理定向处理。
+4. **闭环与复审**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；P3 记录；不默认复审，仅 L3 且第 1 轮有 P0 或触及核心逻辑的 P1 修复时差量复审一次（**与收尾全量验证 `mvn -B -o clean verify` 同步并行**）；连续 2 轮不通过交还人工。
+5. **放行**：结论「通过」才允许合并/提交；Step 7 修复报告须记录审查档位与结论。
 
 **约束**：
 
@@ -344,7 +344,7 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 - 复现测试：{测试方法名}（RED→GREEN）
 - 影响范围：{Step 5"影响范围"摘要}
 - 验证：{Step 6 测试命令与结果}
-- 代码审查：{报告路径} / {L1/L2/L3} / {通过/不通过}
+- 代码审查：{L1/L2/L3} / {通过/不通过}（对话闭环，不落盘）
 - 未覆盖风险：{Step 5"未覆盖风险"，无则"无"}
 - 建议跟进：{是否需补测试/补 OpenAPI/补文档}
 - 循环轮次：{Step 6 实际循环轮次}
@@ -420,15 +420,14 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 - [ ] 改 MyBatis XML 已同步检查 Mapper 方法
 - [ ] 改错误码已同步 OpenAPI
 - [ ] 改 DTO 字段已同步序列化测试
-- [ ] 代码审查报告存在且结论通过（`docs/reviews/{Epic编号}/REVIEW-CODE-FIX-*`；L0 除外，需说明跳过原因）
+- [ ] 独立只读代码审查已在对话内闭环且结论通过（L0 除外，需说明跳过原因；严禁落盘 `docs/reviews/` 报告）
 - [ ] 已输出修复报告
 
 ## 配套资产
 
 - `references/impact-scope-guide.md` — 受影响测试范围分级规则（本 Story 产出物）
 - `templates/fix-report-template.md` — 修复报告模板（本 Story 产出物）
-- [rules/code-review.md](../../rules/code-review.md) — 代码审查规则（Step 6.5）
-- [code-review-report.md](../../templates/code-review-report.md) — 代码审查报告模板
+- [rules/code-review.md](../../rules/code-review.md) — 代码审查规则（Step 6.5，对话内闭环不落盘）
 - `rules/bugfix-conventions.md` — 配套 Rule（建议，落地另卡）
 - `hooks` on_agent_save 跑测试 + 循环上限 — 配套 Hook（建议，用 `create-hook` Skill 落地另卡）
 

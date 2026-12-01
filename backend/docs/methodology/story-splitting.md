@@ -106,7 +106,8 @@ Epic → Story（本 Skill）→ 详设 → Task / 编码（feature-coding）
 7. 生成完整需求卡（含实现波次、阻塞依赖/消费方）
 8. 落盘 STORY-*.md
 8.5 落盘 README-{Epic编号}-交付计划.md（Epic 级拆卡阻断）
-9. 产出汇总（含拓扑校验、AC 缺口、推断项、原型未映射项）
+8.8 Story 独立只读审查（按 rules/story-review.md 10 条清单，首轮批量并行读文件，对话内闭环严禁落盘 docs/reviews/，Blocker=0 后改表头状态为「已确认」）
+9. 产出汇总（含拓扑校验、Story 审查结论、AC 缺口、推断项、原型未映射项）→ 对「已确认」Story 提示进入 detail-design
 ```
 
 **人机协作点**：步骤 4 拆解概览须用户确认，且**按实现波次展示**；落盘前 PO 评审卡点；Skill **不**做工时估算、不 sync 外部系统。

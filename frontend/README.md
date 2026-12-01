@@ -21,7 +21,7 @@ Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/）
   → frontend-story-splitting   → STORY-FE-*.md（AC + 本卡 operationId 范围）
   → frontend-detail-design     → DD-FE-*.md（页面状态机、组件树、AC→operationId 映射）
   → frontend-feature-coding    → pages/components/services + 测试（TDD）
-  → 代码审查（rules/code-review.md）→ REVIEW-CODE-FE-*（联调/提测前）
+  → 独立只读代码审查（rules/code-review.md，对话 / 消息内闭环，不落盘）
 ```
 
 ---
@@ -36,8 +36,6 @@ Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/）
 | `glossary/domain-glossary.md` | 前端词表（与后端仓对齐的子集） |
 | `docs/handoff/` | 前后端契约交接区（openapi 快照 + VERSION pin + stories-index） |
 | `docs/methodology/` | 前端方法论（与后端方法论的差异、两条主线） |
-| `templates/` | 代码审查报告模板（`code-review-report.md`） |
-| `docs/reviews/` | 前端代码审查报告落点（`REVIEW-CODE-FE-*`）；接入后在前端工程根 `docs/reviews/` |
 | `docs/{requirements,design}/_golden/` | STORY-FE / DD-FE 标准样例（接入时按本项目重写） |
 | `scripts/validate-skills.sh` | 前端资产完整性校验 |
 

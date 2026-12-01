@@ -1,5 +1,7 @@
 # 详设：DD-STORY-{Epic编号}-{序号}-{slug}
 
+> **精简目标**：DD 精简目标 300–450 行，聚焦契约/签名/ADR/增量 DDL 与 OpenAPI，不贴大段样板方法体。
+
 | 字段 | 值 |
 |------|-----|
 | Story | [STORY-{Epic编号}-{序号}-{slug}](../requirements/{Epic编号}/STORY-{Epic编号}-{序号}-{slug}.md) |

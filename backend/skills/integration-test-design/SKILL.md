@@ -14,7 +14,7 @@ description: >-
 
 - **输入**：已实现业务 Story + 详设（含时序图或 §9）+ 可选 TS（含或不含集成段）
 - **输出**：归属微服务 `*-impl/src/test/java/`（或 BFF `src/test/java/`）下 `*IT` / `*ScenarioIT`（继承本服务 `AbstractIntegrationTest`）
-- **不做**：单元测试 / `@WebMvcTest` MockMvc 测试（归 `feature-coding`）；多微服务真实联调主链路验证（部署后归 `api-blackbox-test`）；存量测试审计（`test-quality-audit`）；Bug 修复（`bugfix`）；改业务实现代码；改 Story/详设正文
+- **不做**：单元测试 / `@WebMvcTest` MockMvc 测试（归 `feature-coding`）；多微服务真实联调主链路验证（部署后归 `api-blackbox-test`）；存量测试审计（`test-quality-audit`）；Bug 修复（`bugfix`）；改业务实现代码；改 Story/详设正文（仅在最终审查通过、收尾全仓 `clean verify` 与 `validate-skills.sh --quiet-tick` 全绿后将当前 Story 表头 `状态` 更新为「已完成」）
 - **触发时机**：需验证「本服务真实入口 + SQL + 本地事务 + 落库 + 下游远程调用契约」时
 
 **与 `feature-coding`、`api-blackbox-test` 的边界**：
@@ -55,7 +55,7 @@ description: >-
 
 - 归属微服务 `src/test/java/` 下 `*IT` / `*ScenarioIT`（继承本服务 `AbstractIntegrationTest`）
 - 必要时增量补本服务 `TestDataFactory` 方法、本服务共享种子 SQL（`src/test/resources/db/test-data/`）
-- **不产生业务功能代码；不改 Story/详设正文**
+- **不产生业务功能代码；不改 Story/详设正文**（仅在最终审查通过且全量门禁全绿后更新当前 Story 表头 `状态` 为「已完成」）
 
 ## 6. 标准流程
 
@@ -84,8 +84,10 @@ description: >-
    - 下游交互：必要时断言 WireMock/Stub 收到符合契约的请求路径、透传头（P-5）与入参
    - 禁止只 assert 未抛异常
 6. 命名：{Scenario}IT / {链路}ScenarioIT；@DisplayName 标 STORY-{Epic编号}-{序号} AC-n
-7. 运行本服务集成测试（单仓库多服务用 `mvn test -pl {service-module} -am`，多仓用 `mvn test`）；核对单条 < 10s、单服务全量 < 3min
-8. 代码审查（合入前）：按 [code-review.md](../../rules/code-review.md) §二 定档（通常 L1/L2；核心链路/契约 → L3）；报告落 docs/reviews/{Epic编号}/REVIEW-CODE-IT-{Story编号}-{slug}.md
+7. 运行本服务集成测试（对齐 `rules/java-project.md`「构建命令约定」，注意 `mvn test` 不跑 `*IT`）：
+   - 单仓库多服务：上游纯单测 `*-api` 改后先 `mvn -B -o install -pl {api-module}`（不跳单测），目标服务用 `mvn -B -o verify -pl {service-module} -Dit.test={本卡新增/受影响IT} -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false`（**不带 `-am`**）；多仓用 `mvn -B -o verify -Dit.test={本卡新增/受影响IT} -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false`
+   - 若本卡新增 HTTP 路由 / DDL / 权限种子，须检索并同步更新仓库已有全量路由数或权限种子断言 IT 并纳入 `-Dit.test`；核对单条 < 10s、单服务全量 < 3min
+8. 代码审查与 Story 收尾（合入前）：按 [code-review.md](../../rules/code-review.md) §二 定档（通常 L1/L2；核心链路/契约 → L3），派独立只读审查人（首轮批量并行读文件）在对话 / 子代理消息内闭环，**严禁创建或落盘 `docs/reviews/` 报告文件**；审查通过（若触发 L3 R2 差量复审，与收尾全仓 `mvn -B -o clean verify` 同步并行）且 `bash scripts/validate-skills.sh --quiet-tick` 全绿后，将当前 Story 表头 `状态` 更新为「已完成」（仅改表头不改正文）
 ```
 
 ## 7. 边界

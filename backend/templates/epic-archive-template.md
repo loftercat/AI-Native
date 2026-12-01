@@ -1,18 +1,18 @@
 # {Epic编号} 归档摘要
 
-> 复制到 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 后填写。由 AI 从迭代工件（`docs/{requirements,design,test-spec,qa,reviews}/{Epic编号}/`、`docs/api/`、画像变更记录）聚合生成、人确认；文件已存在时先问是否覆盖，不静默重写。归档目录即索引，无共享清单文件。
+> 复制到 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 后填写。由 AI 从迭代工件（`docs/{requirements,design,test-spec,qa}/{Epic编号}/`、`docs/api/`、画像变更记录）与对话审查记录聚合生成、人确认；文件已存在时先问是否覆盖，不静默重写。归档目录即索引，无共享清单文件。
 
 | 项 | 值 |
 |----|-----|
 | Epic | {Epic编号} |
 | 起止 | {start} ~ {end} |
 | 关闭日期 | {YYYY-MM-DD} |
-| 交付 Story | {N} 张（已确认 {N} / 遗留 {N}） |
-| 代码审查 | {N} 份（通过 {N} / 不通过 {N}） |
+| 交付 Story | {N} 张（已完成 {N} / 遗留 {N}） |
+| 独立代码审查 | 全部在对话内闭环（通过 {N} / L0 跳过 {N}） |
 
 ## 1. 交付清单
 
-| Story | 标题 | 状态 | 审查报告 |
+| Story | 标题 | 状态 | 审查结论 |
 |-------|------|------|---------|
 | | | | |
 
@@ -22,7 +22,7 @@
 
 ## 3. 审查结论汇总
 
-（REVIEW-STORY / REVIEW-DD / REVIEW-CODE 的数量与结论；未通过项的去向）
+（各阶段独立只读审查——Story / DD / TS / 代码——在对话内的闭环摘要与未通过项去向）
 
 ## 4. 遗留项
 

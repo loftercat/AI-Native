@@ -85,18 +85,19 @@
 - **跨端 / 协议契约模块**：若项目存在无框架协议模块，按需禁止引入 Lombok。
 - **机器校验**：`validate-skills.sh` §6 扫描全仓 Java 源码，命中禁止的 Lombok 注解即 FAIL（Lombok 为 SOURCE 级注解，ArchUnit 无法检查）。
 
-## 构建命令约定（多模块提速）
+## 构建命令约定（多模块提速与保缓存）
 
 | 场景 | 命令 | 说明 |
 | --- | --- | --- |
-| 上游模块有改动，下游要用 | `mvn -o -q install -DskipTests -pl <上游模块> -am` | 只编译打包，不跑测试 |
-| 卡内迭代（编码 / 修复后自测） | `mvn -o verify -pl <目标模块>`（或 `mvn -o test -pl <目标模块>`） | **不带 `-am`**；定点可加 `-Dtest=... -Dit.test=... -Dsurefire.failIfNoSpecifiedTests=false` |
-| 送审前（代码审查自动门禁） | 同上：受影响模块全绿即可 | 见 [code-review.md](code-review.md) §一 |
-| Story 收尾 | `mvn clean verify`（全量） | **每张 Story 1 次**：审查修复后、落报告前 |
-| Epic 收尾 / 发布前 | `mvn clean verify`（全量） | 1 次 |
+| 上游模块有改动，下游要用 | 纯单测/契约模块（如 `*-api`、`*-common`）：`mvn -B -o install -pl <上游模块>`（**不加 `-DskipTests`**，数秒即可拦下枚举/契约计数回归）；含容器 IT 的上游模块：`mvn -B -o -q install -DskipTests -pl <上游模块> -am` | 兼顾零契约漏测与编译提速 |
+| 卡内迭代（编码 / L3 修复自测） | `mvn -B -o verify -pl <目标模块> -Dtest=<受影响单测> -Dit.test=<本卡新增/受影响IT> -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false` | **不带 `-am`，且必须按类定点过滤 IT（单次控在 30–90s 内）**；若新增 HTTP 路由/DDL/权限种子，须检索仓库已有全量路由数或菜单种子断言 IT 一并同步更新并纳入定点 `-Dit.test` |
+| 送审前（代码审查自动门禁） | 受影响模块全量单测 + 本卡新增及直接受影响的定点 IT 全绿即可 | **严禁编码/送审前无过滤跑整个模块全量存量 IT 或整套端到端 E2E**（既与收尾全仓重复，又易超 5 分钟导致 Prompt Cache 过期重算）；见 [code-review.md](code-review.md) §一 |
+| Story 收尾 | `mvn -B -o clean verify`（全量） | **每张 Story 1 次**：L3 修复完局部快测后发起、标「已完成」前；**若触发 L3 R2 差量复审，与 R2 复审同步并行启动** |
+| Epic 收尾 / 发布前 | `mvn -B -o clean verify`（全量） | 1 次 |
 
 - **避免** `-am` 搭配 `test` / `verify` 且不加过滤：会把全部上游模块的单测与容器 IT 重跑一遍。
-- 后台运行构建或等待独立审查时，并行推进不依赖其结论的工作（写报告、下一张卡的 DD / TS），不要空等。
+- **避免** 编码期提前跑全量存量 IT 与整套 E2E：容易诱发多次 >3 分钟长等导致 Cache 过期重算。
+- 后台运行构建或等待独立审查时，并行推进不依赖其结论的工作（如 L3 R2 差量复审或下一张无依赖卡的 DD / TS），不要空等。
 
 ## 严禁事项
 

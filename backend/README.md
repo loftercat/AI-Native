@@ -17,12 +17,12 @@
 
 ---
 
-## 质量门禁
+## 质量门禁（全部在对话 / 子代理消息内独立只读审查闭环，严禁落盘 `docs/reviews/` 报告）
 
 | 对象 | 规则 | 执行要求 |
 |------|------|----------|
-| 文档工件（JSD / HLD / DD / TS） | [rules/artifact-review.md](rules/artifact-review.md) | 进入下一环前独立审查；P0/P1 必修 |
-| Story（拆卡后、进详设前） | [rules/story-review.md](rules/story-review.md) | 报告模板 [templates/stage-review-report.md](templates/stage-review-report.md)；「已确认」= 有通过报告，校验器强制 |
-| 代码（编码后 / 合并前） | [rules/code-review.md](rules/code-review.md) | 报告模板 [templates/code-review-report.md](templates/code-review-report.md)；L1/L2/L3 闭环 P0–P3 |
+| 文档工件（JSD / HLD / DD / TS） | [rules/artifact-review.md](rules/artifact-review.md) | 进入下一环前独立只读审查；P0/P1 必修，对话闭环即通过，不落盘报告 |
+| Story（拆卡后、进详设前） | [rules/story-review.md](rules/story-review.md) | 独立只读审查 10 条清单；Blocker=0 后改 Story 状态为「已确认」，不落盘报告 |
+| 代码（编码后 / 合并前） | [rules/code-review.md](rules/code-review.md) | 独立只读审查（首轮批量并行读文件）；L1/L2/L3 闭环 P0–P3，不落盘报告 |
 
-**自动校验**：`bash scripts/validate-skills.sh`（扫本线 skills/rules/templates/reference/architecture/glossary/docs-methodology + Story 审查门禁）。
+**自动校验**：`bash scripts/validate-skills.sh`（扫本线 skills/rules/templates/reference/architecture/glossary/docs-methodology + Epic 编号门禁 + 禁落盘 `docs/reviews/` 校验）。

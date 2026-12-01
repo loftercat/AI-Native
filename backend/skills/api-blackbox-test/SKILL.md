@@ -45,7 +45,6 @@ description: >-
 | 8 | 系统画像 | `architecture/system-landscape.md` | 降级 |
 | 9 | Epic 编号 | Story / AC 所在目录名（无全局指针） | 询问用户 |
 | 10 | 代码审查规则 | `rules/code-review.md` | **阻断**（步骤 7） |
-| 11 | 代码审查报告模板 | `templates/code-review-report.md` | **阻断**（步骤 7） |
 
 > **缺失阻断提示**：「缺黑盒范围指引/manifest 模板，无法确定去重规则与选集结构」
 
@@ -66,7 +65,7 @@ description: >-
 
 - `tests/blackbox/test_*.py`（pytest 脚本，含 `@pytest.mark.story/ac/legacy_tc`）
 - `tests/blackbox/smoke-manifest.yaml`（或独立 manifest，按 Story/迭代组织）
-- 代码审查报告（步骤 7）：`docs/reviews/{Epic编号}/REVIEW-CODE-BB-{Story编号}-{slug}.md`
+- 独立只读代码审查（步骤 7）：在对话 / 子代理消息内闭环，**严禁落盘 `docs/reviews/` 报告文件**
 - **不产生** Java 代码；**不改** Story/TS/OpenAPI/Rule
 
 ## 标准流程
@@ -123,14 +122,13 @@ description: >-
 ### 5. [AI推断] 清单
 ### 6. 阻断问题清单（若有）
 ### 7. 建议后续 → 部署后执行 pytest
-### 8. 代码审查
-- 报告：docs/reviews/{Epic编号}/REVIEW-CODE-BB-{Story编号}-{slug}.md
+### 8. 代码审查（对话内闭环，不落盘）
 - 档位/结论：{L1/L2/L3} / {通过/不通过}
 ```
 
 ### 步骤 7：独立代码审查（合入前）
 
-按 [code-review.md](../../rules/code-review.md) §二 定档（脚本改动通常 L1/L2；契约/跨模块 → L3），按 §三 给全输入（档位、Story/AC、diff + 本次新增脚本、AC-STORY/OpenAPI、pytest 结果、关注点）；审查人只读，实现者落盘 `docs/reviews/{Epic编号}/REVIEW-CODE-BB-{Story编号}-{slug}.md`；按 §五 档位闭环。重点：Token/URL 不硬编码、不接生产、断言粗粒度、去重、失败输出可定位。L0 例外：文档/路径/重命名/机械移动不送审，回复说明跳过原因；审查完成后回填步骤 6 汇总的「代码审查」节，再输出最终汇总。
+按 [code-review.md](../../rules/code-review.md) §二 定档（脚本改动通常 L1/L2；契约/跨模块 → L3），按 §三 给全输入（档位、Story/AC、分组变更文件清单、AC-STORY/OpenAPI、pytest 结果、关注点）；独立只读审查人（首轮批量并行读文件）在对话 / 子代理消息内输出 findings 与结论，主会话转发实现代理修复闭环，**严禁创建或落盘 `docs/reviews/` 下的任何审查报告文件**；按 §五 档位闭环。重点：Token/URL 不硬编码、不接生产、断言粗粒度、去重、失败输出可定位。L0 例外：文档/路径/重命名/机械移动不送审，回复说明跳过原因；审查完成后回填步骤 6 汇总的「代码审查」节，再输出最终汇总。
 
 ## 降级策略
 
@@ -140,7 +138,7 @@ description: >-
 | IT Skill（去重参照） | 仅按 TS 去重；无 TS 则不跳过（可能重复，汇总提示） |
 | TS | 跳过去重；仅按 `AC-STORY` blackbox 行生成 |
 | 系统画像 | 按 OpenAPI `servers` 推断 base URL |
-| 代码审查规则/模板 | 步骤 7 **阻断**，不能跳过审查 |
+| 代码审查规则 | 步骤 7 **阻断**，不能跳过审查 |
 
 ## 边界
 

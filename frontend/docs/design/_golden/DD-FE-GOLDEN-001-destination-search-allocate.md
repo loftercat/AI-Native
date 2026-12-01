@@ -4,7 +4,7 @@
 
 | 字段 | 值 |
 |------|-----|
-| Epic | 2026-S01 |
+| Epic | E01 |
 | 状态 | 草稿 |
 | 对应 Story | [STORY-FE-GOLDEN-001-destination-search-allocate](../../requirements/_golden/STORY-FE-GOLDEN-001-destination-search-allocate.md) |
 | 契约 | `docs/handoff/openapi/booking-bff-app.yaml` @ `9f3673b` |

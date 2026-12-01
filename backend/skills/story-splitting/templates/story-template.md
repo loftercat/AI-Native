@@ -3,7 +3,7 @@
 | 字段 | 值 |
 |------|-----|
 | Epic | {Epic编号} |
-| 状态 | 草稿 / 评审中 / 已确认（= 已通过审查，须有 `docs/reviews/{Epic编号}/REVIEW-*` 报告，见 [rules/story-review.md](../../../rules/story-review.md)） |
+| 状态 | 草稿 / 评审中 / 已确认 / 已完成（「已确认」= 独立只读审查 Blocker=0 且对话闭环通过，见 [rules/story-review.md](../../../rules/story-review.md)；「已完成」= 代码与 IT 经独立审查闭环且全量门禁全绿；严禁落盘 `docs/reviews/` 报告） |
 | 实现波次 | W0 Foundation / W1 主链路 / W2 扩展 / W3 低耦合 |
 | 来源 | {Epic / PRD} · {HLD 建议 Story 若有} · 原型「{工程名}」`{主 HTML 路径}`（如 `{主页面}.html`） |
 | 复杂度 | 简单 / 中等 / 高复杂 |

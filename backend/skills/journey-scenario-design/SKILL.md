@@ -106,7 +106,7 @@ description: >-
 6. 非目标 + 开放问题 + `[AI推断]` 汇总
 7. 落盘 `docs/requirements/epics/JSD-EPIC-{Epic编号}-{slug}.md`（**同名不覆盖**；更新走 §7 变更记录并列明受影响场景编号）
 8. **Epic 卡补齐（条件步骤）**：检查 `docs/requirements/epics/EPIC-*-{slug}.md`——已存在（Epic 先行路径）则跳过；不存在时用 [epic-input-template.md](../high-level-design/templates/epic-input-template.md) 以 JSD 为输入起草 Epic 卡草案（§2 核心能力、§3 核心实体从场景矩阵提炼；§4 旅程直接引用 JSD 旅程编号 `J*.*`，勿重复展开），**提交人确认后再落盘**——Epic 的范围与优先级是人的决策。**Epic 卡落盘后同步做三件事**：① 运行 `python AI-Native/backend/scripts/epic_registry.py --write` 刷新版本总览；② 若项目使用 Maven `${revision}` 且交付状态为「进行中」，同步把 `<revision>` 推进到 `{目标版本}-SNAPSHOT`；③ 若前置 Epic 尚未打 `v{目标版本}` tag，在产出汇总中提醒用户先提交并打 tag（校验器对 ①② 为 FAIL、③ 为 WARN）
-9. 产出汇总（角色数、旅程数、场景数及分型、覆盖度缺口、开放问题、Epic 卡补齐情况）→ **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 JSD 三项必查派独立审查人，报告落 `docs/reviews/{Epic编号}/REVIEW-JSD-{Epic编号}-{slug}.md`，通过后状态改「已确认」→ **提示下游**：
+9. 产出汇总（角色数、旅程数、场景数及分型、覆盖度缺口、开放问题、Epic 卡补齐情况）→ **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 JSD 三项必查派独立只读审查人（首轮批量并行读文件），在对话 / 子代理消息内闭环（**严禁落盘 `docs/reviews/` 报告文件**），通过后状态改「已确认」→ **提示下游**：
    - 下一步运行 `high-level-design`（HLD §5 关键流程引用 JSD 旅程编号）
 
 ---

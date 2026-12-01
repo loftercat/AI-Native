@@ -45,7 +45,7 @@
               feature-coding ──► TDD 实现（mvn test）
                          │
                          ▼
-              代码审查 ──► REVIEW-CODE-IMPL-*
+              独立只读代码审查（对话 / 消息内闭环，不落盘）
                          │
                          ▼
               integration-test-design ──► *IT / *ScenarioIT

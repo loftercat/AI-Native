@@ -19,14 +19,10 @@
 | QA 验收清单 / 追溯 CSV | `docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-{slug}.md`、`tc-traceability-STORY-{Epic编号}-{序号}.csv` |
 | 数据画像（DP） | `docs/qa/data-profiles/{Epic编号}/DP-STORY-{Epic编号}-{序号}-{slug}.yaml` |
 | 修复报告（FIX） | `docs/qa/{Epic编号}/FIX-{Epic编号}-{序号}-{slug}.md` |
-| Story 审查报告 | `docs/reviews/{Epic编号}/REVIEW-STORY-{Epic编号}-{序号}-{slug}.md` |
-| DD / TS / 代码审查报告 | `docs/reviews/{Epic编号}/REVIEW-{DD\|TS\|CODE-IMPL\|CODE-IT\|CODE-BB\|CODE-SEED}-STORY-{Epic编号}-{序号}-{slug}.md` |
-| 缺陷代码审查报告 | `docs/reviews/{Epic编号}/REVIEW-CODE-FIX-{Bug编号}-{slug}.md` |
-| JSD / HLD 审查报告 | `docs/reviews/{Epic编号}/REVIEW-{JSD\|HLD}-{Epic编号}-{slug}.md` |
-| 接入审查 | `docs/reviews/{Epic编号}/REVIEW-ONBOARD-{YYYY-MM-DD}.md` |
 | 归档摘要（可选） | `docs/archive/ARCHIVE-{Epic编号}-summary.md` |
 
-> 前端线 Story / DD / 代码审查报告落点在前端工程根 `docs/{requirements,design,reviews}/{Epic编号}/`（编号取自后端 `docs/handoff/stories-index.md` 或对应 Epic）。
+> **无审查报告落盘**：接入 / JSD·HLD·DD·TS / Story / 前后端代码 4 道独立只读审查均在对话 / 子代理消息内闭环，**严禁创建 `docs/reviews/` 目录或任何审查报告文件**（Story 交付状态直接以表头「已确认 / 已完成」为准）。  
+> 前端线 Story / DD 落点在前端工程根 `docs/{requirements,design}/{Epic编号}/`（编号取自后端 `docs/handoff/stories-index.md` 或对应 Epic）。
 
 ## 命名规则
 
@@ -59,6 +55,6 @@ Epic 卡表头必含：`编号`、`状态`（文档评审：草稿 / 评审中 /
 - **目标版本不得重复**（FAIL）；应随编号递增（不递增 WARN，允许「规划中」Epic 调整顺序）。
 - **Maven `<revision>` 自适应校验**（FAIL）：若项目使用 Maven `${revision}`（如 `0.x.0-SNAPSHOT`），`<revision>` 须等于「进行中」Epic（无则取编号最大的「已完成」Epic）的 `{目标版本}-SNAPSHOT`；不使用 `${revision}` 的项目自动跳过。
 - **OpenAPI `info.version` 校验**（FAIL）：`docs/api/*/openapi.yaml` 的 `info.version` 须为干净的 `x.y.z`（禁止 `-Snn` 等后缀），且不高于当前最大 Epic 目标版本。
-- **收尾 / 前置未打 tag 提醒**（WARN）：进行中 Epic 全部 Story 已过代码审查时提醒可收尾；前置 Epic 未「已完成」或未打 `v{目标版本}` tag 时提醒。
+- **收尾 / 前置未打 tag 提醒**（WARN）：进行中 Epic 全部 Story 表头状态为「已完成」时提醒可收尾；前置 Epic 未「已完成」或未打 `v{目标版本}` tag 时提醒。
 - **编号连续、不跳号**（FAIL）：要先做后面的内容，就把中间的 Epic 建卡置「规划中」占位。
 - **进度与总览**：随时运行 `python AI-Native/backend/scripts/epic_registry.py --status` 查看实时进度、git tag 与下一步命令；修改 Epic 卡后运行 `--write` 刷新 `docs/requirements/epics/README.md`（禁止手改，校验器比对不一致即 FAIL）。

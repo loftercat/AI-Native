@@ -113,16 +113,21 @@
 
 ---
 
-## 7. Story 范围验收
+## 7. Story 范围验收（对齐 `rules/java-project.md`「构建命令约定」）
 
 ```bash
-# 单仓库多服务（画像 P-1）
-mvn test -pl {目标服务模块路径} -am
+# 单仓库多服务（画像 P-1）：
+# 1) 上游纯单测/契约模块（*-api / *-common）先 install（不跳单测）；含容器 IT 上游 install -DskipTests
+mvn -B -o install -pl {上游纯单测模块路径}
+# 2) 目标服务局部验收（-pl 不带 -am；含受影响 IT 时用 -Dit.test 定点过滤保 Cache TTL）
+mvn -B -o verify -pl {目标服务模块路径} -Dtest={受影响单测} -Dit.test={本卡新增/受影响IT} \
+  -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false
 # 一服务一独立仓库（画像 P-1）
-mvn test
+mvn -B -o test
 ```
 
-- [ ] Story 关联测试全部通过
+- [ ] 若新增 HTTP 路由 / DDL / 权限种子，已检索并同步更新仓库已有全量路由数或权限种子断言 IT 且纳入定点 `-Dit.test`
+- [ ] Story 关联测试全部通过（收尾阶段再跑 1 次全仓 `mvn -B -o clean verify`，若触发 L3 R2 复审则同步并行）
 - [ ] 无新增 `@Disabled` / 删断言 / skip
 - [ ] 实现汇总含 AC → 测试 → 实现追溯表
 - [ ] 按 [test-quality.md](./test-quality.md) 命名与断言

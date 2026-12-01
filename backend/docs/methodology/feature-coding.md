@@ -68,8 +68,8 @@ DO/持久化 + 本服务迁移脚本 → *-api（远程契约）→ Service → 
 
 - **触发**：`mvn test` 全绿后、commit / IT / 提测前；规则见 `rules/code-review.md`
 - **档位**：L0 机械改动不派；L1 ≤3 文件；L2 一般；L3 核心链路/DDL/跨模块契约
-- **报告**：`docs/reviews/{Epic编号}/REVIEW-CODE-IMPL-{Story编号}-{slug}.md`；审查人只读，实现者（主流程）落盘
-- **放行**：按档位闭环（L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2）后才允许 commit / 进入 IT
+- **闭环方式**：独立只读审查代理首轮批量并行读文件（每批 6–10 个 `read_file`），在对话 / 子代理消息内输出 findings 并由主会话转发给原实现代理定向修复，**严禁创建或落盘 `docs/reviews/` 下的任何审查报告文件**
+- **放行**：按档位闭环（L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2）后才允许 commit / 进入 IT（若触发 L3 R2 差量复审，与收尾全仓 `clean verify` 并行）
 
 ---
 
@@ -94,7 +94,7 @@ DO/持久化 + 本服务迁移脚本 → *-api（远程契约）→ Service → 
 | 谁 | 管什么 |
 |----|--------|
 | **feature-coding Skill** | 九步流程、缺口、增量 TDD、授权边界 |
-| **rules/code-review.md** | 代码审查触发、档位、P0–P3、报告与闭环 |
+| **rules/code-review.md** | 代码审查触发、档位、P0–P3、批量读与对话闭环 |
 | **rules/java-project.md** | 双 BFF、api/impl、依赖方向、URL 前缀 |
 | **rules/tdd-project-conventions.md** | JUnit 5、测试分层、断言约定 |
 | **rules/exception-and-result.md** | `Result`、`BizException`、错误码号段 |

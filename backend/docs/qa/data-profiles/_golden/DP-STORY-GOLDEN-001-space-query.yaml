@@ -6,7 +6,7 @@
 | Epic | GOLDEN（范本） |
 | 来源 | AC-STORY-GOLDEN-001 中 **execution=blackbox** 行（AC-01、AC-03）+ App OpenAPI |
 | 黑盒对照 | `tests/blackbox/test_smoke_golden_space_query.py`（POST `/lots/search` + `/spaces/recommend`） |
-| 业务表 DDL | `docs/schema/booking-inventory/ddl/V1__STORY-2026-S02-004-add-master-data.sql` + V5（project 经纬度） |
+| 业务表 DDL | `docs/schema/booking-inventory/ddl/V1__STORY-E01-004-add-master-data.sql` + V5（project 经纬度） |
 
 > **范本说明**：演示 `test-data-design` 产出结构与粒度。仅对 **blackbox** 行造数；`ci_covered` 行归入 `smoke-empty` 占位。**勿**将 `_golden` 路径当作真实迭代落盘位置。  
 > 主键 id 使用 `8001xxx` 段，与真实试点 S02-007（`9001xxx`）及 `seed_key` 前缀 `g001-` 区分，避免同测试库与 `s02-007-*` 冲突。  

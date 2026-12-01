@@ -24,19 +24,19 @@
 
 **规范听 Rule（`rules/`），流程听 Skill（`skills/`）**：Rule 管跨阶段的编码与文档规范（分层、异常、测试、布局、审查），Skill 管端到端流程（触发时机、产出物、何时阻断）。冲突时对「怎么写代码」听 Rule，对「先做什么后做什么」听 Skill。项目布局见 [backend/rules/project-layout.md](backend/rules/project-layout.md)。
 
-## 代码审查
+## 代码与工件审查（对话内闭环，不落盘报告）
 
-代码与文档工件都必须独立审查；规则以三份 Rule 为准（接入项目后按实际分发布局调整链接）：
+> **无文件落盘约定**：以下 4 道独立只读审查**过程全部保留、不可跳过**，但**严禁创建或落盘 `docs/reviews/` 下的任何 `REVIEW-*.md` 文件**；审查结论与修复闭环全部在对话 / 子代理消息内完成，Story 交付进度以 Story 表头「已完成」为准。
 
-| 对象 | 规则 | 报告落点 |
+| 对象 | 规则 | 闭环方式 |
 |------|------|----------|
-| 代码：`feature-coding` / `bugfix` / `frontend-feature-coding` / IT / 黑盒 / 造数脚本 | [backend/rules/code-review.md](backend/rules/code-review.md) | `docs/reviews/{Epic编号}/REVIEW-CODE-{阶段}-*`（IMPL/IT/FIX/FE/BB/SEED） |
-| Story：拆卡后、进详设前 | [backend/rules/story-review.md](backend/rules/story-review.md) | `docs/reviews/{Epic编号}/REVIEW-STORY-{Epic编号}-{序号}-{slug}.md`；「已确认」须有通过报告 |
-| 阶段工件：JSD / HLD / DD / TS | [backend/rules/artifact-review.md](backend/rules/artifact-review.md) | `docs/reviews/{Epic编号}/REVIEW-{JSD\|HLD}-{Epic编号}-{slug}`、`REVIEW-{DD\|TS}-STORY-{Epic编号}-{序号}-{slug}.md` |
-| 接入审查：接入完成、§二 验收前 | [backend/MIGRATION.md](backend/MIGRATION.md) §一.5（前端见 [frontend/MIGRATION.md](frontend/MIGRATION.md) §一.5） | `docs/reviews/{Epic编号}/REVIEW-ONBOARD-{日期}.md`；结论=通过 |
+| 代码：`feature-coding` / `bugfix` / `frontend-feature-coding` / IT / 黑盒 / 造数脚本 | [backend/rules/code-review.md](backend/rules/code-review.md)（前端见 [frontend/rules/code-review.md](frontend/rules/code-review.md)） | 对话/消息内输出 findings，`send_message` 交原实现代理修复闭环，通过后标 Story「已完成」 |
+| Story：拆卡后、进详设前 | [backend/rules/story-review.md](backend/rules/story-review.md) | 独立只读审查 10 条清单，Blocker=0 后将 Story 表头状态改为「已确认」 |
+| 阶段工件：JSD / HLD / DD / TS | [backend/rules/artifact-review.md](backend/rules/artifact-review.md) | 独立只读审查（DD/TS 可并行），修完回复闭环记录后置「已确认」，仅例外情形复审 |
+| 接入审查：接入完成、§二 验收前 | [backend/MIGRATION.md](backend/MIGRATION.md) §一.5（前端见 [frontend/MIGRATION.md](frontend/MIGRATION.md) §一.5） | 独立只读核对，结论=通过并在对话输出一行结论 + 修复摘要 |
 
-- 先跑自动门禁（`mvn test` / 前端测试 / 校验器 / 链接检查），不过不送审。
-- 档位 L0–L3、P0–P3 闭环、审查时限与复审策略以 `code-review.md` 为准；L0 文档/路径/机械改动不派 agent，在回复或提交说明写自动门禁结果。
+- 先跑自动门禁（受影响模块单测与定点 IT / 前端测试 / 校验器 / 链接检查），不过不送审。
+- 档位 L0–L3、P0–P3 闭环、审查首轮批量并行读文件与例外复审策略以 `code-review.md` 为准；L0 文档/路径/机械改动不派 agent，在回复或提交说明写自动门禁结果。
 - 审查通过前禁止 commit/push；审查人只读，可为独立 AI 会话 / 审查 agent / 人，不绑定具体 Agent。
 - 接入项目时用 `templates/AGENTS.template.md` 生成项目 `AGENTS.md`，不要直接复制本文件。
 

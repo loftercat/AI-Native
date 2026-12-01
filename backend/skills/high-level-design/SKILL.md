@@ -114,7 +114,7 @@ description: >-
 7. 1～3 条主旅程 Mermaid  
 8. 数据主权 + NFR + ADR  
 9. 建议 Story 列表 + 落盘  
-10. **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 HLD 三项必查派独立审查人，报告落 `docs/reviews/{Epic编号}/REVIEW-HLD-{Epic编号}-{slug}.md`；通过后状态改「已确认」  
+10. **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 HLD 三项必查派独立只读审查人（首轮批量并行读文件），在对话 / 子代理消息内闭环（**严禁落盘 `docs/reviews/` 报告文件**）；通过后状态改「已确认」  
 11. 产出汇总 → 提示 `story-splitting`
 
 ---

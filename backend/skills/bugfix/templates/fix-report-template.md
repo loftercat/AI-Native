@@ -16,7 +16,7 @@
 | 复现测试 | {测试方法名}（RED→GREEN） |
 | 影响范围 | {Step 5"影响范围"摘要} |
 | 验证 | {Step 6 测试命令与结果} |
-| 代码审查 | {报告路径} / {L1/L2/L3} / {通过/不通过} |
+| 代码审查 | {L1/L2/L3} / {通过/不通过}（对话闭环，不落盘） |
 | 未覆盖风险 | {Step 5"未覆盖风险"，无则"无"} |
 | 建议跟进 | {是否需补测试/补 OpenAPI/补文档} |
 | 循环轮次 | {Step 6 实际循环轮次} |
@@ -49,8 +49,8 @@
 | 改动文件 | {domain-a}-impl/.../{Entity}QueryService.java:45 |
 | 复现测试 | test_bugfix_bug_001_search_return_empty（RED→GREEN） |
 | 影响范围 | 直接影响：App {实体}搜索接口；间接影响：核心业务流程首步；已有测试覆盖：{Entity}QueryServiceTest 5 条；未覆盖风险：无 |
-| 验证 | mvn -pl {project}-{domain-a}/{domain-a}-impl -am test → 通过（12 条） |
-| 代码审查 | docs/reviews/{Epic编号}/REVIEW-CODE-FIX-BUG-{YYYY}-001-search-empty.md / L1 / 通过 |
+| 验证 | mvn -B -o test -pl {project}-{domain-a}/{domain-a}-impl → 通过（12 条） |
+| 代码审查 | L1 / 通过（对话内独立只读审查闭环，不落盘） |
 | 未覆盖风险 | 无 |
 | 建议跟进 | 无 |
 | 循环轮次 | 1 |

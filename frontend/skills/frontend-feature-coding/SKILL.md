@@ -15,7 +15,7 @@ description: >-
 
 - **做什么**：Story 范围内页面/组件/services/api + 测试一体化 TDD
 - **不做**：需求拆解（`frontend-story-splitting`）、详设从零编写（`frontend-detail-design`）
-- **不做**：改 OpenAPI、改 Story 卡、直连后端域、改 Rule
+- **不做**：改 OpenAPI、改 Story 需求正文（仅完成放行时更新当前 `STORY-FE` 表头 `状态` 为「已完成」）、直连后端域、改 Rule
 - **不做**：改**非当前 Story** 的详设
 
 ## 2. 输入
@@ -82,11 +82,11 @@ api/generated/       OpenAPI client（可选）
 ### 步骤 7：独立代码审查（联调/提测前）
 
 - **触发**：步骤 6 验证通过后、联调/提测前；审查通过前禁止 commit/push。
-- **规则**：[code-review.md](../../rules/code-review.md)（前端线专用）；报告模板 [code-review-report.md](../../templates/code-review-report.md)。
-- **动作**：按规则 §三 给全输入（档位、STORY-FE/AC、diff + 本次相关新增文件、DD-FE/OpenAPI/VERSION、npm test/手测结果、关注点）；独立审查人（新会话 / 审查 agent / 人）只读审查；实现者（主流程）落盘。
-- **闭环**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；不默认复审，连续 2 轮交还人工。
+- **规则**：[code-review.md](../../rules/code-review.md)（前端线专用）。
+- **动作**：按规则 §三 给全输入（档位、STORY-FE/AC、分组变更文件清单、DD-FE/OpenAPI/VERSION、npm test/手测结果、关注点）；独立只读审查人（新会话 / 只读审查子代理 / 人，首 2–3 轮每批并行 6–10 个 `read_file`）在对话 / 子代理消息内返回 findings 与结论，主会话转发原实现代理修复闭环，**严禁创建或落盘 `docs/reviews/` 下的任何审查报告文件**。
+- **闭环**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；不默认复审，仅 L3 且第 1 轮有 P0 或触及核心逻辑/契约的 P1 修复时差量复审一次；连续 2 轮交还人工。
 - **审查重点**：operationId 范围、字段只认 OpenAPI、页面不直接发请求、请求层/错误码、页面状态机、错误展示、`setData`/性能、`onUnload` 清理、设计稿还原（对照 STORY-FE「设计稿」节；纯 UI 卡为重点项）。
-- **报告**：`docs/reviews/{Epic编号}/REVIEW-CODE-FE-{Story编号}-{slug}.md`；结论「通过」才可联调/提测。
+- **放行与 Story 状态收尾**：对话内审查结论「通过」、达到该档位闭环门槛且自动门禁（lint + `npm test`）全绿后，将当前 `STORY-FE` 表头 `状态` 更新为「已完成」（仅改表头不改需求正文），才可联调/提测。
 - **L0 例外**：文档/路径/重命名/机械移动不送审，回复说明自动门禁结果。
 
 ## 4. 验收
@@ -96,7 +96,7 @@ api/generated/       OpenAPI client（可选）
 - 未发明 API 字段
 - `onUnload` 清理完整
 - diff 小，未改非本 Story 文件
-- 代码审查报告存在且结论通过（`REVIEW-CODE-FE-*`；L0 除外，需说明跳过原因）
+- 独立只读代码审查已在对话内闭环且结论通过（L0 除外，需说明跳过原因；严禁落盘 `docs/reviews/` 报告），且当前 `STORY-FE` 表头 `状态` 已更新为「已完成」
 
 ## 5. 需求变更
 

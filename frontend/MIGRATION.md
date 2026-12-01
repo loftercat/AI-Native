@@ -60,7 +60,7 @@
 
 ### 4. 分发到 Agent 与工作流裁剪
 
-1. **分发到 Agent**：同后端模式——AI 探测运行环境确定所用 Agent 与目标目录，按该 Agent 的技能 / 规则目录约定完成分发与格式适配（前端线 = `skills/` + `rules/` + `templates/`，不依赖 `backend/` 路径；不用 symlink），跑 `bash AI-Native/frontend/scripts/validate-skills.sh --quiet-tick` 验证。
+1. **分发到 Agent**：同后端模式——AI 探测运行环境确定所用 Agent 与目标目录，按该 Agent 的技能 / 规则目录约定完成分发与格式适配（前端线 = `skills/` + `rules/`，不依赖 `backend/` 路径；不用 symlink），跑 `bash AI-Native/frontend/scripts/validate-skills.sh --quiet-tick` 验证。
 2. **工作流裁剪**：模板未含 e2e 与 frontend-test-spec-alignment（规划中）；如需精简按实际删 Skill 并清引用、重跑校验器。换 Vue / React / uni-app 需自行重写 `rules/` 与 Skill 正文的栈相关步骤。
 
 ---
@@ -77,7 +77,7 @@
 
 - **`[机械]`**（占位残留、命名、路径断裂）：P0/P1 由主流程 AI 修复 → 审查人确认消除 → 重跑校验器。
 - **`[映射]`**（页面结构 / 契约对齐的语义决策）：**不自动修**——回 §一.2 画像人审定稿 或 §一.1 handoff；改后回本节复审。
-- P2 记录；P3 不报；报告由主流程落 `docs/reviews/{Epic编号}/REVIEW-ONBOARD-{日期}.md`；连续 2 轮不通过交人裁定。
+- P2 记录；P3 不报；审查结论与修复闭环全部在对话 / 子代理消息内完成（**严禁创建或落盘 `docs/reviews/` 下的任何审查报告文件**）；连续 2 轮不通过交人裁定。
 
 > 前端线无 Story 门禁；画像小节编号检查（§N.N）仅在**后端线**校验器执行——前端文档引用后端画像编号（如 §3.7 号段）时跨线不校验。
 
@@ -86,5 +86,5 @@
 ## 二、接入后验收
 
 1. 本线校验器 **PASSED**：`bash AI-Native/frontend/scripts/validate-skills.sh --quiet-tick`。
-2. 接入审查报告存在且结论为通过：`docs/reviews/{Epic编号}/REVIEW-ONBOARD-*.md`（§一.5）。
+2. 独立只读接入审查（§一.5）在对话内完成且结论为通过（不落盘报告）。
 3. 拿到真实 handoff 包走通三段：`frontend-story-splitting → frontend-detail-design → frontend-feature-coding`（handoff 待补时本条延后至补齐后执行）。

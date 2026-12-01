@@ -9,27 +9,28 @@
 改动的符号是什么？是否改变了对外/对内服务契约或公共库？
 │
 ├─ 改本服务 *-impl 内部逻辑或内部类签名（未改变 *-api 远程契约 / 内部接口路径与报文）
-│  → 仅跑本服务测试：
-│    · 单仓库多服务（画像 P-1）：mvn -pl <service>/<impl> -am test
-│    · 一服务一独立仓库（画像 P-1）：本仓执行 mvn test
+│  → 仅跑本服务测试（对齐 rules/java-project.md「构建命令约定」，卡内 -pl 不带 -am）：
+│    · 单仓库多服务（画像 P-1）：mvn -B -o test -pl <service>/<impl>
+│    · 一服务一独立仓库（画像 P-1）：本仓执行 mvn -B -o test
 │
 ├─ 改 *-api 远程契约接口 / DTO / 内部 OpenAPI 或 .proto（跨服务契约变）
 │  → 跑本服务 + 所有消费该契约的下游/上游服务测试：
-│    · 单仓库多服务：mvn -pl <本服务>,<消费服务1>,<消费服务2> -am test
-│    · 一服务一独立仓库：先在本仓跑通 mvn test 并发布新契约制品/同步契约文档，
-│      再在受影响服务仓逐个拉取并执行 mvn test（或触发 CI 验证）
+│    · 单仓库多服务：先 mvn -B -o install -pl <service>/<api>（纯单测契约模块不跳单测），
+│      再 mvn -B -o test -pl <本服务>,<消费服务1>,<消费服务2>（不带 -am）
+│    · 一服务一独立仓库：先在本仓跑通 mvn -B -o test 并发布新契约制品/同步契约文档，
+│      再在受影响服务仓逐个拉取并执行 mvn -B -o test（或触发 CI 验证）
 │
 ├─ 改 {project}-common（公共横切库，按画像 §5.4 P-6）
-│  → · 单仓库多服务：跑全量 mvn test
+│  → · 单仓库多服务：先 mvn -B -o install -pl {project}-common（不跳单测），再跑受影响服务或全量 mvn -B -o test
 │    · 一服务一独立仓库：发版后触发所有消费服务仓回归测试
 │
 ├─ 改外部公司级公共基础库（画像 §3.7 公共基础库）
 │  → 停下来，不归当前项目仓，交还人工
 │
 ├─ 改持久化查询（如画像 §5.4 P-3 选 MyBatis 时的 Mapper XML，或 JPA Query/SQL）
-│  → 跑本服务测试 + 显式跑对应持久化测试类：
-│    · 单仓库多服务：mvn -pl <service>/<impl> -am test -Dtest=<PersistenceTestClass>
-│    · 一服务一独立仓库：mvn test -Dtest=<PersistenceTestClass>
+│  → 跑本服务测试 + 显式跑对应持久化测试类（不带 -am）：
+│    · 单仓库多服务：mvn -B -o test -pl <service>/<impl> -Dtest=<PersistenceTestClass>
+│    · 一服务一独立仓库：mvn -B -o test -Dtest=<PersistenceTestClass>
 │
 └─ 改对外/对内接口契约（docs/api/）或跨服务联动逻辑
    → 额外跑 tests/blackbox 下相关黑盒脚本：

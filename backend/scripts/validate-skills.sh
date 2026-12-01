@@ -170,9 +170,9 @@ def check_landscape_refs():
 
 errors.extend(check_landscape_refs())
 
-# ── 3) Story 审查门禁（rules/story-review.md §五）─────────────
-# FAIL：状态=已确认 但无报告 / 报告结论行缺失或不通过 / Blocker≠0 而通过
-# WARN：存在 DD/TS 而 Story 状态≠已确认（流程跳跃提示）；线根出现非样例工件（应迁项目根）
+# ── 3) Story 布局与流程跳跃提示（rules/story-review.md §五）─────────────
+# FAIL：线根 docs/reviews/ 存在非样例落盘审查文件（项目根 docs/reviews/ 由 §4 epic_gate 拦截）
+# WARN：存在 DD/TS 而 Story 状态既非「已确认」也非「已完成」（流程跳跃提示）；线根出现非样例工件（应迁项目根）
 # 工件根：线根 docs（模板仓自检）+ 项目根 docs（接入后工件），存在的合并扫描
 # 项目根判定：候选 = AI-Native/{线}/../..；无 git（未 init）直接用候选；
 # 有 git 时候选须位于仓库根内（monorepo 子目录接入时 top 高于候选；AI-Native 自带 .git 时候选在 top 外，不扫项目根）
@@ -208,7 +208,7 @@ def artifact_roots():
             continue
         if cand in roots:
             continue
-        if any((cand / d).exists() for d in ("requirements", "design", "test-spec", "reviews")):
+        if any((cand / d).exists() for d in ("requirements", "design", "test-spec")):
             roots.append(cand)
     return roots
 
@@ -233,7 +233,7 @@ def story_gate():
         warns.append("  [WARN] 项目根 docs 存在但被跳过——AI-Native/ 可能自带 .git（或位于仓库外）；请移除 AI-Native/.git 后重跑（见 README 快速开始），否则 story 门禁只看线根")
     # 线根出现非 _golden 工件 → 提示迁移（不要求项目根 docs 已存在；排除 .gitkeep 脚手架）
     if PROJ_DOCS and LINE_DOCS.exists() and PROJ_DOCS != LINE_DOCS:
-        for pat in ("requirements", "design", "test-spec", "qa", "api", "schema", "reviews"):
+        for pat in ("requirements", "design", "test-spec", "qa", "api", "schema"):
             d = LINE_DOCS / pat
             if not d.exists():
                 continue
@@ -248,6 +248,13 @@ def story_gate():
             n = sum(1 for f in d.rglob("*") if f.is_file() and f.name != ".gitkeep")
             if n:
                 warns.append(f"  [WARN] [线根] tests/{pat}/ 有 {n} 个文件；接入后可执行测试应落项目根 tests/（布局唯一）")
+    # 线根 docs/reviews/ 同样禁止落盘任何审查报告文件
+    line_rev = LINE_DOCS / "reviews"
+    if line_rev.is_dir():
+        for f in sorted(line_rev.rglob("*")):
+            if f.is_file() and f.name != ".gitkeep" and "_golden" not in f.parts:
+                errs.append(f"  [FAIL] {disp(f)} 禁止落盘审查报告（审查已在对话/消息内闭环，请删除）")
+    from epic_registry import clean as clean_md
     stories = {}  # 卡号基名 -> (path, status)
     for art in art_roots:
         req_dir = art / "requirements"
@@ -258,39 +265,12 @@ def story_gate():
             if "_golden" in s:
                 continue
             if it.stem.startswith("STORY-FE-"):
-                continue  # 前端卡归前端线（前端线不设 Story 审查门禁），后端门禁不判
-            m = re.search(r"\|\s*状态\s*\|\s*([^|]+)\|", it.read_text(encoding="utf-8", errors="replace"))
-            status = m.group(1).strip() if m else ""
+                continue  # 前端卡归前端线，后端门禁不判
+            head = it.read_text(encoding="utf-8", errors="replace").split("\n## ", 1)[0]
+            m = re.search(r"^\|\s*状态\s*\|\s*([^|]+)\|", head, re.M)
+            status = clean_md(m.group(1)) if m else ""
             stories[it.stem] = (it, status)
-    reports = {}
-    for art in art_roots:
-        rev_dir = art / "reviews"
-        if not rev_dir.exists():
-            continue
-        for it in rev_dir.rglob("REVIEW-*.md"):
-            s = str(it)
-            if "_golden" in s:
-                continue
-            key = it.stem.replace("REVIEW-", "", 1)
-            reports.setdefault(key, []).append(it)
-    for stem, (path, status) in stories.items():
-        if not status.lstrip().startswith("已确认"):
-            continue
-        rs = reports.get(stem, [])
-        if not rs:
-            errs.append(f"  [FAIL] {disp(path)} 状态=已确认 但无审查报告（docs/reviews/**/REVIEW-{stem}.md）")
-            continue
-        latest = max(rs, key=lambda x: x.stat().st_mtime)
-        rtext = latest.read_text(encoding="utf-8", errors="replace")
-        m = re.search(r"^-\s*结论[：:]\s*(通过|不通过)\s*$", rtext, re.M)
-        mb = re.search(r"^-\s*Blocker[：:]\s*(\d+)\s*$", rtext, re.M)
-        if not m:
-            errs.append(f"  [FAIL] {disp(latest)} 缺结论行（应为「- 结论：通过」或「- 结论：不通过」，整词一行）")
-        elif m.group(1) != "通过":
-            errs.append(f"  [FAIL] {disp(path)} 状态=已确认 但报告结论=不通过")
-        elif mb and int(mb.group(1)) != 0:
-            errs.append(f"  [FAIL] {disp(latest)} 结论=通过 但 Blocker≠0")
-    # 下游工件（DD/TS）存在而 Story 未过审 → 流程跳跃提示；按去 slug 前缀匹配，容忍 slug 漂移
+    # 下游工件（DD/TS）存在而 Story 状态既非已确认也非已完成 → 流程跳跃提示；按去 slug 前缀匹配，容忍 slug 漂移
     def stem_prefix(stem):
         m = re.match(r"^(STORY-E\d{2}-\d{3})(?:-|$)", stem)
         return m.group(1) if m else stem
@@ -308,17 +288,17 @@ def story_gate():
                     continue
                 stem = it.stem.replace(sub[1], "", 1)
                 cands = prefix_map.get(stem_prefix(stem), [])
-                if len(cands) == 1 and not cands[0][1][1].lstrip().startswith("已确认"):
+                if len(cands) == 1 and not cands[0][1][1].lstrip().startswith(("已确认", "已完成")):
                     kind = "详设" if sub[1] == "DD-" else "测试规格"
-                    warns.append(f"  [WARN] {disp(it)} 存在{kind}，但 {cands[0][1][0].name} 状态≠已确认（流程跳跃提示，见 rules/story-review.md）")
+                    warns.append(f"  [WARN] {disp(it)} 存在{kind}，但 {cands[0][1][0].name} 状态既非已确认也非已完成（流程跳跃提示）")
     return errs, warns
 
 # ── 4) Epic 编号门禁（rules/card-naming-conventions.md）─────────────
 # Epic 卡是工件编号 / 目标版本的唯一事实源，是否已发布以 git tag 为准；逻辑在 scripts/epic_registry.py（--status / --check / --write）。
-# FAIL：current-sprint / sprint-registry 复活；Epic 编号不连续或重复；表头缺字段 / 编号或 slug 与文件名不符；
+# FAIL：current-sprint / sprint-registry 复活；docs/reviews 下落盘 REVIEW-*.md；Epic 编号不连续或重复；表头缺字段 / 编号或 slug 与文件名不符；
 #       交付状态不在 3 态（规划中/进行中/已完成）或「进行中」>1；目标版本重复；Maven <revision> 与当前 Epic 不一致；
 #       OpenAPI info.version 非干净 x.y.z；工件目录 / 文件命名不符；Story 表头 Epic≠目录；README 与 Epic 卡不一致
-# WARN：目标版本未递增；前置 Epic 未完成或未打 tag；进行中 Epic 全部 Story 已过代码审查提醒收尾；正文含旧迭代号
+# WARN：目标版本未递增；前置 Epic 未完成或未打 tag；进行中 Epic 全部 Story 已完成提醒收尾；正文含旧迭代号
 def epic_gate():
     from epic_registry import gate
     # 线根 docs/ 只放方法论与样例（_golden 等），接入后真实工件只在项目根 docs/
@@ -413,21 +393,26 @@ errors.extend(h_errs)
 warnings.extend(h_warns)
 
 # ── 6) Lombok 白名单（rules/java-project.md「Lombok 使用约定」）─────────────
-# Lombok 注解为 SOURCE 级，ArchUnit 无法检查；扫描项目根全部 Java 源码（无 Java 项目静默跳过）。
+# Lombok 注解为 SOURCE 级，ArchUnit 无法检查；扫描项目根全部 Java 源码（含多模块与单模块仓；无 Java 项目静默跳过）。
 LOMBOK_BANNED = ("Data", "Value", "EqualsAndHashCode", "SneakyThrows", "Cleanup", "Synchronized", "val", "var")
+def _strip_java_comments(text):
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
 def lombok_gate():
     errs = []
     if _PROJECT_ROOT is None:
         return errs
-    banned_import = re.compile(r"^\s*import\s+lombok\.(?:(" + "|".join(LOMBOK_BANNED) + r")|experimental\.\w+|\*)\s*;", re.M)
-    banned_fqn = re.compile(r"@lombok\.(?:" + "|".join(LOMBOK_BANNED) + r")\b")
-    for src in _PROJECT_ROOT.glob("*/**/src/**/*.java"):
+    banned_import = re.compile(r"^\s*import\s+lombok\.(?:(" + "|".join(LOMBOK_BANNED) + r")|experimental\.(?:\w+|\*)|\*)\s*;", re.M)
+    banned_fqn = re.compile(r"(?:@lombok\.(?:(?:" + "|".join(LOMBOK_BANNED) + r")|experimental\.\w+)|\blombok\.(?:val|var))\b")
+    for src in _PROJECT_ROOT.rglob("*.java"):
         parts = src.relative_to(_PROJECT_ROOT).parts
-        if "target" in parts or parts[0] == "AI-Native":
+        if "src" not in parts or "target" in parts or parts[0] == "AI-Native":
             continue
-        text = src.read_text(encoding="utf-8", errors="replace")
-        if "lombok" not in text:
+        raw = src.read_text(encoding="utf-8", errors="replace")
+        if "lombok" not in raw:
             continue
+        text = _strip_java_comments(raw)
         m = banned_import.search(text) or banned_fqn.search(text)
         if m:
             errs.append(f"  [FAIL] {'/'.join(parts)} 使用了禁止的 Lombok 特性：{m.group(0).strip()}（白名单见 rules/java-project.md）")
@@ -456,7 +441,7 @@ if warnings and os.environ.get("QUIET_TICK") == "1":
 else:
     for w in warnings:
         print(w)
-print("  all hard links resolved + story review + epic gate + handoff + lombok checked"
+print("  all hard links resolved + story layout + epic gate + handoff + lombok checked"
       + (f"（{len(warnings)} 个提示）" if warnings else ""))
 PYEOF
 if [ $? -ne 0 ]; then FAIL=1; fi

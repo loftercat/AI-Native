@@ -8,8 +8,6 @@ description: >-
   只发布不改契约——契约定义归 detail-design。
 ---
 
-> **模板版说明**：本 Skill 自源项目抽取为通用模板。文中服务标识 `booking-bff-app`、路径、Story 号均为**示例**，接入项目时按 [MIGRATION.md](../../MIGRATION.md) 替换；「本仓库」指接入后的目标项目。
-
 # API handoff 发布（OpenAPI → 前端交接包）
 
 把后端**已定稿**的 OpenAPI 冻结成一份快照包，让前端在没有后端仓库访问权的情况下，
@@ -40,16 +38,16 @@ description: >-
 
 ## 输入
 
-- **必备**：服务标识（如 `booking-bff-app`、`love-app`）
+- **必备**：服务标识（如 `{project}-bff-app`、`{service}`）
 - **可选**：目标目录（默认从前端线根解析：`<项目根>/AI-Native/frontend/docs/handoff`）
 - **可选**：版本标签（不提供时由步骤 5 从 git 推导；`TBD` 或推导失败时阻断）
 
 ### 触发示例
 
 ```text
-/api-handoff 把 love-app 的契约发一版给前端，tag 用 v0.1.0-rc1
+/api-handoff 把 {service} 的契约发一版给前端，tag 用 v0.1.0-rc1
 前端说建议接口对不上，重新发个 handoff
-/api-handoff booking-bff-app --target ../frontend/docs/handoff
+/api-handoff {project}-bff-app --target ../frontend/docs/handoff
 ```
 
 ---
@@ -104,13 +102,13 @@ bash scripts/gen-stories-index.sh {target}/stories-index.md {target}/openapi/*.y
 
 > 由 `scripts/gen-stories-index.sh` 从 OpenAPI 的 `x-stories` 自动生成，不要手工编辑。
 
-## love-app
+## {project}-bff-app
 
 ### STORY-E01-011
 | operationId | Method | Path | 说明 |
 |---|---|---|---|
-| listObservations | GET | /api/v1/love/app/profiles/{id}/observations | 查看观察集 |
-| correctObservation | PATCH | /api/v1/love/app/profiles/{id}/observations/{oid} | 用户修正 |
+| listItems | GET | /api/v1/{project}/app/{resources} | 查询资源列表 |
+| updateItem | PATCH | /api/v1/{project}/app/{resources}/{id} | 更新资源 |
 ```
 
 > 契约里出现脚本不支持的 HTTP 方法、或 `x-stories` 缺失，脚本会非 0 退出并列出具体 operation——不要绕过，回 `detail-design` 补契约。
@@ -124,7 +122,7 @@ bash scripts/gen-stories-index.sh {target}/stories-index.md {target}/openapi/*.y
    先提交或打 tag 再发；不要用「反正是本地文件」绕过。
 2. **git 不可用（不在仓 / 未 init / 没装 git）→ 阻断**，要求用户显式提供版本标签。
    没有可追溯的锚点，VERSION 就是一句空话。
-3. **无 tag 时用短 SHA，并标注「未打 tag」**：`love-app @ 633c09a（未打 tag）`。
+3. **无 tag 时用短 SHA，并标注「未打 tag」**：`{service} @ {short-sha}（未打 tag）`。
    让前端知道这是临时版本，不是正式发布；同时提醒后续补 tag。
 
 ```text

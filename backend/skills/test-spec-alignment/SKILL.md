@@ -104,7 +104,7 @@ description: >-
 
 ### 步骤 9：送审与产出汇总
 
-- **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 TS 三项必查派独立审查人，报告落 `docs/reviews/{Epic编号}/REVIEW-TS-STORY-{Epic编号}-{序号}-{slug}.md`；通过后状态改「已确认」
+- **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 TS 三项必查派独立只读审查人（可与 DD 并行送审；要求首轮每批并行 6–10 个 `read_file`），在对话 / 子代理消息内闭环（**严禁落盘 `docs/reviews/` 报告文件**）；通过后状态改「已确认」
 - TS 落盘路径 + AC 覆盖统计（N 条 AC → N 行映射）
 - 缺口与阻断项清单
 - 下游提示：`feature-coding` 以本 TS 为用例来源；含集成层用例时提示 `integration-test-design`

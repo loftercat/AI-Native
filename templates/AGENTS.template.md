@@ -82,7 +82,7 @@
 8. **公共库边界**：严格遵守画像 §5.4 P-6，禁止向 `{common}` 塞入业务 DTO/DO 或业务代码。
 9. **文档与 Git 提交说明中文，代码标识符英文**；保持 diff 小。
 10. **工件编号 = Epic 编号 `E{nn}`**（`rules/card-naming-conventions.md`）：Epic 卡表头「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是唯一事实源，是否已发布以 `git tag v{目标版本}` 为准（不设全局迭代指针）。
-11. **执行节奏**（`AI-Native/backend/USAGE.md`「执行节奏」）：不空等审查与构建、卡内 `-pl` 不带 `-am`、全量验证每张 Story 收尾 1 次、复审按例外、DD/TS 并行送审、每张 Story 用新上下文子代理。
+11. **执行节奏**（`AI-Native/backend/USAGE.md`「执行节奏」）：不空等（L3 差量复审与全量 `clean verify` 并行）、卡内 `-pl` 不带 `-am` 且编码期仅跑定点 `-Dit.test` 保 Cache TTL（纯单测 `*-api` 模块不跳单测）、全量验证每张 Story 收尾 1 次、复审按例外、审查首轮批量并行读文件、主会话薄调度（默认 1 代理 / 仅高侵入大卡 2 段 + `send_message` 复用修 L3 + 写串读并）。
 
 ---
 
@@ -115,12 +115,14 @@
 
 ---
 
-## 审查与门禁
+## 审查与门禁（4 道独立只读审查，对话内闭环、不落盘报告）
 
-- **代码审查**：`AI-Native/backend/rules/code-review.md`（L0–L3；P0–P3 按档位闭环；审查通过前禁止 commit/push）。
-- **Story 审查**：`AI-Native/backend/rules/story-review.md`（拆卡后、进详设前；「已确认」须有通过报告）。
-- **阶段工件审查**：`AI-Native/backend/rules/artifact-review.md`（JSD / HLD / DD / TS 进入下一环前）。
-- **自动门禁**：`mvn verify`（或等价）、`bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick`（含 §4 Epic 编号门禁、§6 Lombok 白名单扫描）、相对链接 0 断链。
+> **无文件落盘约定**：以下独立只读审查**过程全部保留、不可跳过**，但**严禁创建或落盘 `docs/reviews/` 下的任何 `REVIEW-*.md` 文件**；审查结论与修复均在对话 / 子代理消息内完成闭环，Story 交付进度以 Story 表头「已完成」为准。
+
+- **代码审查**：`AI-Native/backend/rules/code-review.md`（L0–L3；P0–P3 按档位闭环；审查通过前禁止 commit/push，仅消息内闭环不落盘）。
+- **Story 审查**：`AI-Native/backend/rules/story-review.md`（拆卡后、进详设前；Blocker=0 后将 Story 状态改「已确认」，仅消息内闭环不落盘）。
+- **阶段工件审查**：`AI-Native/backend/rules/artifact-review.md`（JSD / HLD / DD / TS 进入下一环前；P0/P1 必修，修完回复闭环记录即通过，仅例外情形复审，不落盘）。
+- **自动门禁**：`mvn verify`（或等价）、`bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick`（含 §4 Epic 编号门禁、§5 handoff 一致性、§6 Lombok 白名单扫描）、相对链接 0 断链。
 
 ---
 

@@ -27,6 +27,6 @@ g001-{profile_id}
 
 | 维度 | Golden 范本 | 真实试点（S02-007） |
 |------|-------------|---------------------|
-| DP | `docs/qa/data-profiles/_golden/DP-STORY-GOLDEN-001-space-query.yaml` | `docs/qa/data-profiles/2026-S02/DP-STORY-2026-S02-007-space-query.yaml` |
-| seed | —（结构示范） | `tests/data/seed_s02_007_space_query.py` |
-| blackbox | `tests/blackbox/test_smoke_golden_space_query.py` | `tests/blackbox/test_smoke_2026_s02_007_space_query.py`（若已生成） |
+| DP | `docs/qa/data-profiles/_golden/DP-STORY-GOLDEN-001-space-query.yaml` | `docs/qa/data-profiles/E01/DP-STORY-E01-007-space-query.yaml` |
+| seed | —（结构示范） | `tests/data/seed_e01_007_space_query.py` |
+| blackbox | `tests/blackbox/test_smoke_golden_space_query.py` | `tests/blackbox/test_smoke_e01_007_space_query.py`（若已生成） |

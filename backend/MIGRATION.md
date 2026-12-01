@@ -88,7 +88,7 @@
 
 > 部分 Agent 的技能目录在**会话启动时扫描**——分发的技能当次会话不可见属预期，用新会话验证，或当前会话按路径直呼 `SKILL.md`。
 
-1. **分发资产（按线）**：后端线 = `skills/` + `rules/` + `templates/`（至少含 `code-review-report.md`、`stage-review-report.md`、`artifact-review-report.md`）+ 可选 `hooks/`。
+1. **分发资产（按线）**：后端线 = `skills/` + `rules/` + `templates/` + 可选 `hooks/`（4 道独立只读审查均在对话内闭环，不再分发审查报告模板）。
 2. **格式适配**：技能放技能目录、规则放规则目录；如 Cursor 需转 `.mdc` 并补 frontmatter（description + globs/alwaysApply），纯 markdown 可直接读的 Agent 原样落位。
 3. **不变约束**：不用 symlink 做多 Agent 镜像（Windows 检出会物化失效，多 Agent 用复制/CI 同步）；代码审查不绑定具体 Agent。
 4. **验证**：分发后按目标布局调整 `AGENTS.md` 相对链接，跑 `bash scripts/validate-skills.sh --quiet-tick`。
@@ -114,13 +114,13 @@
 
 - **`[机械]`**（占位残留、链接、命名、配对断裂）：P0/P1 由**主流程 AI** 修复 → 审查人确认消除 → 重跑校验器。
 - **`[映射]`**（涉及服务切分、§5.4 选型拍板或画像事实的语义决策）：**不自动修**——回 §一.2 人审定稿；改后回本节复审。
-- P2 记录；P3 不报；报告复用 [templates/artifact-review-report.md](templates/artifact-review-report.md)，由主流程落 `docs/reviews/{Epic编号}/REVIEW-ONBOARD-{日期}.md`；连续 2 轮不通过交人裁定。
+- P2 记录；P3 不报；审查结论与修复闭环全部在对话 / 子代理消息内完成（**严禁创建或落盘 `docs/reviews/` 下的任何审查报告文件**）；连续 2 轮不通过交人裁定。
 
 ---
 
 ## 二、接入后验收
 
 1. 本线校验器 **PASSED**：`bash scripts/validate-skills.sh --quiet-tick`（前端线见 [frontend/MIGRATION.md](../frontend/MIGRATION.md)）。
-2. 接入审查报告存在且结论为通过：`docs/reviews/{Epic编号}/REVIEW-ONBOARD-*.md`（§一.5c）。
-3. 用一张真实小需求走通 `story-splitting → detail-design → test-spec-alignment → feature-coding`；产出路径/命名符合线根 `docs/agile/card-naming-conventions.md`，工件落在**项目根** `docs/{requirements,design,...}/{Epic编号}/`，并至少有一份代码审查报告落盘。
+2. 独立只读接入审查（§一.5c）在对话内完成且结论为通过（不落盘报告）。
+3. 用一张真实小需求走通 `story-splitting → detail-design → test-spec-alignment → feature-coding`；产出路径/命名符合线根 `docs/agile/card-naming-conventions.md`，工件落在**项目根** `docs/{requirements,design,...}/{Epic编号}/`，并完成一次独立只读代码审查（对话闭环，不落盘）后将 Story 表头状态更新为「已完成」。
 4. 在干净目录/新克隆中确认不依赖本机缓存、未提交文件或旧镜像。
