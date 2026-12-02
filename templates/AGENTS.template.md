@@ -82,7 +82,7 @@
 8. **公共库边界**：严格遵守画像 §5.4 P-6，禁止向 `{common}` 塞入业务 DTO/DO 或业务代码。
 9. **文档与 Git 提交说明中文，代码标识符英文**；保持 diff 小。
 10. **工件编号 = Epic 编号 `E{nn}`**（`rules/card-naming-conventions.md`）：Epic 卡表头「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是唯一事实源，是否已发布以 `git tag v{目标版本}` 为准（不设全局迭代指针）。
-11. **执行节奏**（`AI-Native/backend/USAGE.md`「执行节奏」）：不空等（L3 差量复审与全量 `clean verify` 并行）、卡内 `-pl` 不带 `-am` 且编码期仅跑定点 `-Dit.test` 保 Cache TTL（纯单测 `*-api` 模块不跳单测）、全量验证每张 Story 收尾 1 次、复审按例外、审查首轮批量并行读文件、主会话薄调度（默认 1 代理 / 仅高侵入大卡 2 段 + `send_message` 复用修 L3 + 写串读并）。
+11. **执行节奏**（`AI-Native/backend/USAGE.md`「执行节奏」）：不空等（L3 差量复审与全量 `clean verify` 并行）、卡内 `-pl` 不带 `-am` 且纯单测走 `mvn test`、编码与 L3 修复期含 IT 仅跑定点 `-Dit.test` 保 Cache TTL（纯单测 `*-api` 不跳单测；改共享装配/可选依赖须做下游烟雾验证）、全量验证每张 Story 收尾 1 次、复审按例外、审查首轮批量并行读文件、主会话薄调度（默认 1 代理 / 仅高侵入大卡 2 段 + `send_message` 复用修 L3 + 写串读并）。
 
 ---
 

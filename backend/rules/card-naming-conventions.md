@@ -10,6 +10,7 @@
 | 交付计划 | `README-{Epic编号}-交付计划.md` | `README-E01-交付计划.md` |
 | Story | `STORY-{Epic编号}-{序号}-{slug}.md` | `STORY-E01-001-{slug}.md` |
 | 详设 | `DD-STORY-{Epic编号}-{序号}-{slug}.md` | `DD-STORY-E01-001-{slug}.md` |
+| 实现汇总（可选） | `SUMMARY-STORY-{Epic编号}-{序号}-{slug}.md` | `SUMMARY-STORY-E01-001-{slug}.md`（默认仅对话输出，用户要求落盘时放 `docs/design/summaries/`） |
 | 测试规格（TS） | `TS-STORY-{Epic编号}-{序号}-{slug}.md` | `TS-STORY-E01-001-{slug}.md` |
 | 验收清单（QA） | `AC-STORY-{Epic编号}-{序号}-{slug}.md` | `AC-STORY-E01-001-{slug}.md` |
 | 数据画像（QA） | `DP-STORY-{Epic编号}-{序号}-{slug}.yaml` | `DP-STORY-E01-001-{slug}.yaml` |

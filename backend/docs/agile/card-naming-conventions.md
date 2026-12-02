@@ -15,6 +15,7 @@
 | 交付计划 | `docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md` |
 | Story | `docs/requirements/{Epic编号}/STORY-{Epic编号}-{序号}-{slug}.md` |
 | 详设 | `docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-{slug}.md` |
+| 实现汇总（可选） | `docs/design/summaries/SUMMARY-STORY-{Epic编号}-{序号}-{slug}.md`（默认仅对话输出，按需落盘） |
 | 测试规格（TS） | `docs/test-spec/{Epic编号}/TS-STORY-{Epic编号}-{序号}-{slug}.md` |
 | QA 验收清单 / 追溯 CSV | `docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-{slug}.md`、`tc-traceability-STORY-{Epic编号}-{序号}.csv` |
 | 数据画像（DP） | `docs/qa/data-profiles/{Epic编号}/DP-STORY-{Epic编号}-{序号}-{slug}.yaml` |

@@ -128,6 +128,7 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
 | HLD | 概要设计 | 这件事拆进哪些模块、模块之间怎么配合、对外大体有哪些接口 | `docs/design/epics/` | high-level-design |
 | STORY | 需求卡 | 一张卡要交付什么、怎样算做完、卡与卡之间谁先谁后 | `docs/requirements/{Epic编号}/` | story-splitting |
 | DD | 详细设计 | 接口字段级定义、表结构和建表语句、类方法骨架、调用顺序 | `docs/design/{Epic编号}/` | detail-design |
+| SUMMARY | 实现汇总（可选） | Story 落地文件、AC 追溯与测试结果（默认对话输出，按需落盘） | `docs/design/summaries/` | feature-coding（可选） |
 | TS | 测试规格 | 每条验收条件由哪个测试覆盖、在哪一层测、哪些外部依赖要模拟 | `docs/test-spec/{Epic编号}/` | test-spec-alignment |
 | AC-STORY | 验收用例 | 给人照着操作的清单：点哪里、应该看到什么 | `docs/qa/{Epic编号}/` | qa-acceptance-case-design |
 | DP | 数据画像 | 测试前环境里要准备哪些数据，附造数和清理脚本 | `docs/qa/data-profiles/` | test-data-design |

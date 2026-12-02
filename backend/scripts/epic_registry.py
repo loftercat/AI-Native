@@ -46,6 +46,7 @@ DIR_PATTERNS = {
     ],
 }
 DP_PATTERN = rf"^DP-STORY-{{E}}-\d{{3}}-{SLUG}\.ya?ml$"
+SUMMARY_PATTERN = re.compile(rf"^SUMMARY-STORY-({EPIC_ID})-\d{{3}}-{SLUG}\.md$")
 SKIP_DIR_NAMES = {"epics", "_golden", "legacy", ".gitkeep"}
 
 
@@ -339,7 +340,12 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
         if not base.is_dir():
             continue
         for d in sorted(base.iterdir()):
-            if not d.is_dir() or d.name in SKIP_DIR_NAMES or (area == "qa" and d.name == "data-profiles"):
+            if (
+                not d.is_dir()
+                or d.name in SKIP_DIR_NAMES
+                or (area == "qa" and d.name == "data-profiles")
+                or (area == "design" and d.name == "summaries")
+            ):
                 continue
             if not re.fullmatch(EPIC_ID, d.name):
                 errs.append(f"  [FAIL] {rel(d)}/ 目录名应为 Epic 编号 E{{nn}}")
@@ -384,6 +390,28 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
             for f in sorted(d.rglob("*")):
                 if f.is_file() and f.name != ".gitkeep" and not dp_re.match(f.name):
                     errs.append(f"  [FAIL] {rel(f)} 命名不符合 qa/data-profiles/{d.name}/ 约定")
+    # 4c) docs/design/summaries/（可选实现汇总：仅允许 SUMMARY-STORY-E{nn}-xxx-{slug}.md，严禁塞入 DD/REVIEW/杂项）
+    sum_root = docs / "design" / "summaries"
+    if sum_root.is_dir():
+        for p in sorted(sum_root.rglob("*")):
+            if p.is_dir():
+                errs.append(f"  [FAIL] {rel(p)}/ docs/design/summaries/ 下不允许子目录（平铺存放 SUMMARY-STORY-E{{nn}}-xxx-{{slug}}.md）")
+                continue
+            if p.name == ".gitkeep":
+                continue
+            m = SUMMARY_PATTERN.match(p.name)
+            if not m:
+                errs.append(f"  [FAIL] {rel(p)} 命名须为 SUMMARY-STORY-E{{nn}}-{{序号}}-{{slug}}.md（严禁向 summaries/ 放入 DD、审查报告或杂项文件）")
+                continue
+            eid = m.group(1)
+            if eid not in ids:
+                errs.append(f"  [FAIL] {rel(p)} 引用的 Epic {eid} 没有对应的 Epic 卡 EPIC-{eid}-*.md")
+            ref = re.match(rf"^SUMMARY-(STORY-{EPIC_ID}-\d{{3}})-", p.name)
+            if ref and ref.group(1) not in stories:
+                errs.append(f"  [FAIL] {rel(p)} 引用的 {ref.group(1)} 在 docs/requirements/{eid}/ 中不存在")
+            hit = LEGACY_ID_RE.search(p.read_text(encoding="utf-8", errors="replace"))
+            if hit:
+                warns.append(f"  [WARN] {rel(p)} 仍含旧迭代号 {hit.group(0)}（已改用 Epic 编号）")
     for p in docs.rglob("*"):
         if "_golden" not in p.parts and LEGACY_ID_RE.search(p.name):
             errs.append(f"  [FAIL] {rel(p)} 文件/目录名仍含旧迭代号（应改为 Epic 编号）")

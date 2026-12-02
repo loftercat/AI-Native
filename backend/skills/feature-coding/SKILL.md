@@ -220,7 +220,7 @@ description: >-
 
 ### 步骤 7：Story 范围局部验收（对齐 `rules/java-project.md`「构建命令约定」）
 
-工作目录：仓库根（含根 `{project}/pom.xml`）。卡内迭代 `-pl` **严禁带 `-am`**，且编码/送审前只跑受影响模块全量单测 + 本卡新增及直接受影响的定点 IT（控在 30–90s 内保 Prompt Cache TTL）：
+工作目录：仓库根（含根 `{project}/pom.xml`；一服务一独立仓库/单模块仓直接去掉 `-pl`，首次拉仓或增改 POM 依赖时去掉 `-o`）。卡内迭代 `-pl` **严禁带 `-am`**，编码与 L3 修复期严禁无过滤跑全量存量 IT 或整套 E2E（控在 30–90s 内保 Prompt Cache TTL）：
 
 ```bash
 # 1. 上游模块有改动时先安装到本地仓库：
@@ -229,15 +229,15 @@ mvn -B -o install -pl {project}-{domain-a}/{domain-a}-api
 #    - 含容器 IT 的上游模块：跳过测试快速安装
 mvn -B -o -q install -DskipTests -pl {upstream-module} -am
 
-# 2. 目标服务模块验证（不带 -am；涉及 IT 时按类定点过滤 -Dit.test）
+# 2. 送审前局部验收（受影响模块全量单测 + 本卡新增/受影响定点 IT；不带 -am；PowerShell 下含 . / , / * 参数须加双引号）：
+#    - 纯单测改动（无 IT）：走 mvn test（严禁无 -Dit.test 跑 mvn verify 导致静默全跑存量 *IT）
 mvn -B -o test -pl {project}-{domain-a}/{domain-a}-impl
 mvn -B -o test -pl {project}-bff-app
-#    若含受影响定点 IT（如新增 HTTP 路由 / DDL / 权限种子，须同步检索并更新仓库已有全量路由或权限种子断言 IT 一并纳入）：
-mvn -B -o verify -pl {target-module} -Dtest={受影响单测} -Dit.test={本卡新增/受影响IT} \
-  -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false
+#    - 含受影响定点 IT（不传 -Dtest 自动覆盖该模块全量单测；新增路由/DDL/基础种子数据须同步更新全量断言 IT 一并纳入；单模块默认不加 failIfNoSpecifiedTests=false 并核对 Tests run > 0）：
+mvn -B -o verify -pl {target-module} "-Dit.test={本卡新增/受影响IT}"
 ```
 
-**验收标准**：Story 关联单测与定点受影响 IT **全部通过**（严禁送审前无过滤跑全量存量 IT 或整套 E2E）。全量构建验证 `mvn -B -o clean verify` 在步骤 8 收尾阶段每张 Story 跑 1 次（若触发 L3 R2 差量复审，与 R2 复审同步并行启动）。
+**验收标准**：受影响模块全量单测与本卡新增/受影响定点 IT **全部通过**（严禁编码/修复/送审前无过滤跑全量存量 IT 或整套 E2E）。全量构建验证 `mvn -B -o clean verify` 每张 Story 仅跑 1 次：若本卡**无后续 `integration-test-design` 阶段**，在步骤 8 收尾触发（触发 L3 R2 差量复审时同步并行）；若需走 `integration-test-design`，统一推迟到该阶段收尾仅跑 1 次。
 
 **禁止** `@Disabled` / 删测 / 注释断言使 Story 范围变绿。
 
@@ -252,7 +252,7 @@ mvn -B -o verify -pl {target-module} -Dtest={受影响单测} -Dit.test={本卡�
 
 ### 步骤 8：独立代码审查（commit 前）
 
-**触发**：Step 7 `mvn test` 全部通过后、实现汇总/commit 前。规则见 [code-review.md](../../rules/code-review.md)。
+**触发**：Step 7 受影响模块全量单测与定点 IT 全部通过后、实现汇总/commit 前。规则见 [code-review.md](../../rules/code-review.md)。
 
 **动作**：
 
@@ -271,7 +271,7 @@ mvn -B -o verify -pl {target-module} -Dtest={受影响单测} -Dit.test={本卡�
 
 ### 步骤 9：实现汇总（仅对话输出）
 
-**默认**：在对话末尾输出结构化汇总，**不自动落盘**；用户明确要求时可写入 `docs/design/summaries/`。
+**默认**：在对话末尾输出结构化汇总，**不自动落盘**；用户明确要求时可写入 `docs/design/summaries/SUMMARY-STORY-{Epic编号}-{序号}-{slug}.md`（命名由 `epic_registry.py` 校验）。
 
 ```markdown
 ## 实现汇总 — STORY-{Epic编号}-{序号}

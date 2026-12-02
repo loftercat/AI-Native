@@ -288,10 +288,10 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 
 **分级规则摘要**（分级看**改动符号与服务契约边界**，构建命令按画像 §5.4 P-1 与 `rules/java-project.md`「构建命令约定」执行，卡内 `-pl` **不带 `-am`**）：
 - 改本服务 `*-impl` 内部逻辑或内部签名（未改 `*-api` / 内部接口契约）→ 仅跑本服务测试（单仓 `mvn -B -o test -pl <service>/<impl>`，多仓 `mvn -B -o test`）
-- 改 `*-api` 远程契约接口 / DTO / 内部 OpenAPI 或 `.proto`（跨服务契约变）→ 单仓先 `mvn -B -o install -pl <service>/<api>`（纯单测契约模块**不跳单测**），再跑本服务与消费服务 `mvn -B -o test -pl <本服务>,<消费服务1>,<消费服务2>`（**不带 `-am`**）；多仓须发布契约制品/同步契约后在受影响服务仓验证
+- 改 `*-api` 远程契约接口 / DTO / 内部 OpenAPI 或 `.proto`（跨服务契约变）→ 单仓先 `mvn -B -o install -pl <service>/<api>`（纯单测契约模块**不跳单测**），再跑本服务与消费服务 `mvn -B -o test -pl "<本服务>,<消费服务1>,<消费服务2>"`（**不带 `-am`**，含逗号参数须加双引号）；多仓须发布契约制品/同步契约后在受影响服务仓验证
 - 改 `{project}-common`（公共横切库，按画像 §5.4 P-6）→ 单仓先 `mvn -B -o install -pl {project}-common`（不跳单测），再跑受影响模块或全量 `mvn -B -o test`，多仓触发消费服务回归
 - 改外部公司级公共基础库（画像 §3.7 公共基础库）→ 停下来，不归当前项目仓，交还人工
-- 改持久化查询（如 MyBatis XML / JPA Query）→ 跑本服务 + 对应持久化测试类（单仓 `mvn -B -o test -pl <service>/<impl> -Dtest=<PersistenceTestClass>`，不带 `-am`）
+- 改持久化查询（如 MyBatis XML / JPA Query）→ 跑本服务 + 对应持久化测试类（单测：`mvn -B -o test -pl <service>/<impl> "-Dtest=<PersistenceTestClass>"`；若为 Testcontainers `*IT`，改用 `mvn -B -o verify -pl <service>/<impl> "-Dit.test=<PersistenceIT>"`，均不带 `-am`）
 - 改对外/对内接口契约（`docs/api/`）→ 额外跑 `tests/blackbox` 相关黑盒脚本
 
 **失败回退**：

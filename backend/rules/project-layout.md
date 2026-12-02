@@ -68,7 +68,7 @@
 
 - 外层聚合目录保留项目前缀（如 `meeting-room`）；内部子模块可去前缀（`room-api`、`room-impl`），避免 `meeting-room/meeting-room-api` 重复。
 - artifactId 与目录一致；依赖方向只允许 `impl → api`，其他服务与 BFF 只能依赖 `*-api`，**严禁依赖其他服务的 `*-impl`**。
-- 每个领域服务的 `{domain}-impl` 与每个 BFF 均为独立可执行服务；单仓库多服务下构建指定服务用相对路径并遵循 [java-project.md](java-project.md)「构建命令约定」：上游纯单测 `*-api` 先 `mvn -B -o install -pl {project}-{domain}/{domain}-api`（不跳单测），目标服务卡内迭代用 `mvn -B -o verify -pl {project}-{domain}/{domain}-impl -Dtest=... -Dit.test=...`（**不带 `-am`**；裸 artifactId 不会解析），每张 Story 收尾再跑 1 次全仓 `mvn -B -o clean verify`。
+- 每个领域服务的 `{domain}-impl` 与每个 BFF 均为独立可执行服务；单仓库多服务下构建指定服务用相对路径并遵循 [java-project.md](java-project.md)「构建命令约定」：上游纯单测 `*-api` 先 `mvn -B -o install -pl {project}-{domain}/{domain}-api`（不跳单测），目标服务纯单测跑 `mvn -B -o test -pl {project}-{domain}/{domain}-impl`，含 IT 跑 `mvn -B -o verify -pl {project}-{domain}/{domain}-impl "-Dit.test=..."`（**不带 `-am`**，含 `.` / `,` / `*` 参数加双引号；裸 artifactId 不会解析），每张 Story 收尾再跑 1 次全仓 `mvn -B -o clean verify`。
 - 仅单一简单服务可不设聚合目录；不要为了聚合造空模块或空 POM。
 
 详细 Java 微服务约束见 [java-project.md](java-project.md)。

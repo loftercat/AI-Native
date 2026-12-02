@@ -85,8 +85,8 @@ description: >-
    - 禁止只 assert 未抛异常
 6. 命名：{Scenario}IT / {链路}ScenarioIT；@DisplayName 标 STORY-{Epic编号}-{序号} AC-n
 7. 运行本服务集成测试（对齐 `rules/java-project.md`「构建命令约定」，注意 `mvn test` 不跑 `*IT`）：
-   - 单仓库多服务：上游纯单测 `*-api` 改后先 `mvn -B -o install -pl {api-module}`（不跳单测），目标服务用 `mvn -B -o verify -pl {service-module} -Dit.test={本卡新增/受影响IT} -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false`（**不带 `-am`**）；多仓用 `mvn -B -o verify -Dit.test={本卡新增/受影响IT} -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false`
-   - 若本卡新增 HTTP 路由 / DDL / 权限种子，须检索并同步更新仓库已有全量路由数或权限种子断言 IT 并纳入 `-Dit.test`；核对单条 < 10s、单服务全量 < 3min
+   - 单仓库多服务：上游纯单测 `*-api` 改后先 `mvn -B -o install -pl {api-module}`（不跳单测），目标服务编码与 L3 修复期均须用 `mvn -B -o verify -pl {service-module} "-Dit.test={本卡新增/受影响IT}"`（**不带 `-am`**，严禁修完局部问题无过滤反复全跑重容器模块；若仅重跑单个 IT 跳过单测，加 `"-Dtest=__none__" "-Dsurefire.failIfNoSpecifiedTests=false"`，严禁加 `-DskipTests`；单模块默认不加 `-Dfailsafe.failIfNoSpecifiedTests=false` 并核对 `Tests run > 0`）；多仓去掉 `-pl`（首次拉仓或增改 POM 依赖时去 `-o`）
+   - 若本卡新增 HTTP 路由 / DDL / 基础种子数据，须检索并同步更新仓库已有全量路由或种子数据断言 IT 并纳入 `-Dit.test`；核对单条 < 10s、单服务全量 < 3min
 8. 代码审查与 Story 收尾（合入前）：按 [code-review.md](../../rules/code-review.md) §二 定档（通常 L1/L2；核心链路/契约 → L3），派独立只读审查人（首轮批量并行读文件）在对话 / 子代理消息内闭环，**严禁创建或落盘 `docs/reviews/` 报告文件**；审查通过（若触发 L3 R2 差量复审，与收尾全仓 `mvn -B -o clean verify` 同步并行）且 `bash scripts/validate-skills.sh --quiet-tick` 全绿后，将当前 Story 表头 `状态` 更新为「已完成」（仅改表头不改正文）
 ```
 

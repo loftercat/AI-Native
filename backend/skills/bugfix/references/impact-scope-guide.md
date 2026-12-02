@@ -16,7 +16,7 @@
 ├─ 改 *-api 远程契约接口 / DTO / 内部 OpenAPI 或 .proto（跨服务契约变）
 │  → 跑本服务 + 所有消费该契约的下游/上游服务测试：
 │    · 单仓库多服务：先 mvn -B -o install -pl <service>/<api>（纯单测契约模块不跳单测），
-│      再 mvn -B -o test -pl <本服务>,<消费服务1>,<消费服务2>（不带 -am）
+│      再 mvn -B -o test -pl "<本服务>,<消费服务1>,<消费服务2>"（不带 -am，含逗号参数须加双引号）
 │    · 一服务一独立仓库：先在本仓跑通 mvn -B -o test 并发布新契约制品/同步契约文档，
 │      再在受影响服务仓逐个拉取并执行 mvn -B -o test（或触发 CI 验证）
 │
@@ -28,9 +28,10 @@
 │  → 停下来，不归当前项目仓，交还人工
 │
 ├─ 改持久化查询（如画像 §5.4 P-3 选 MyBatis 时的 Mapper XML，或 JPA Query/SQL）
-│  → 跑本服务测试 + 显式跑对应持久化测试类（不带 -am）：
-│    · 单仓库多服务：mvn -B -o test -pl <service>/<impl> -Dtest=<PersistenceTestClass>
-│    · 一服务一独立仓库：mvn -B -o test -Dtest=<PersistenceTestClass>
+│  → 跑本服务测试 + 显式跑对应持久化测试类（不带 -am；含 . / , / * 参数须加双引号）：
+│    · 单仓库多服务：mvn -B -o test -pl <service>/<impl> "-Dtest=<PersistenceTestClass>"
+│      （若持久化测试为 Testcontainers *IT，改用 mvn -B -o verify -pl <service>/<impl> "-Dit.test=<PersistenceIT>"）
+│    · 一服务一独立仓库：mvn -B -o test "-Dtest=<PersistenceTestClass>"（*IT 改用 mvn -B -o verify "-Dit.test=<PersistenceIT>"）
 │
 └─ 改对外/对内接口契约（docs/api/）或跨服务联动逻辑
    → 额外跑 tests/blackbox 下相关黑盒脚本：

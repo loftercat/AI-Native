@@ -116,18 +116,20 @@
 ## 7. Story 范围验收（对齐 `rules/java-project.md`「构建命令约定」）
 
 ```bash
-# 单仓库多服务（画像 P-1）：
+# 单仓库多服务（画像 P-1；首次拉仓或增改 POM 依赖时去掉 -o；PowerShell 下含 . / , / * 参数须加双引号）：
 # 1) 上游纯单测/契约模块（*-api / *-common）先 install（不跳单测）；含容器 IT 上游 install -DskipTests
 mvn -B -o install -pl {上游纯单测模块路径}
-# 2) 目标服务局部验收（-pl 不带 -am；含受影响 IT 时用 -Dit.test 定点过滤保 Cache TTL）
-mvn -B -o verify -pl {目标服务模块路径} -Dtest={受影响单测} -Dit.test={本卡新增/受影响IT} \
-  -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false
-# 一服务一独立仓库（画像 P-1）
+# 2) 送审前局部验收（受影响模块全量单测 + 本卡新增/受影响定点 IT；-pl 不带 -am）：
+#    - 纯单测（无 IT）：走 mvn test（严禁无 -Dit.test 跑 mvn verify 导致静默全跑存量 *IT）
+mvn -B -o test -pl {目标服务模块路径}
+#    - 含受影响 IT（不传 -Dtest 自动跑该模块全量单测；单模块默认不加 failIfNoSpecifiedTests=false 并核对 Tests run > 0）：
+mvn -B -o verify -pl {目标服务模块路径} "-Dit.test={本卡新增/受影响IT}"
+# 一服务一独立仓库（画像 P-1 模式 B / 单模块仓，直接去掉 -pl）
 mvn -B -o test
 ```
 
-- [ ] 若新增 HTTP 路由 / DDL / 权限种子，已检索并同步更新仓库已有全量路由数或权限种子断言 IT 且纳入定点 `-Dit.test`
-- [ ] Story 关联测试全部通过（收尾阶段再跑 1 次全仓 `mvn -B -o clean verify`，若触发 L3 R2 复审则同步并行）
+- [ ] 若新增 HTTP 路由 / DDL / 基础种子数据，已检索并同步更新仓库已有全量路由或种子数据断言 IT 且纳入定点 `-Dit.test`
+- [ ] 受影响模块全量单测与本卡定点 IT 全部通过（无后续 `integration-test-design` 时在收尾跑 1 次全仓 `mvn -B -o clean verify`，触发 L3 R2 复审时同步并行；含 IT 阶段则统一推迟至 IT 阶段收尾跑 1 次）
 - [ ] 无新增 `@Disabled` / 删断言 / skip
 - [ ] 实现汇总含 AC → 测试 → 实现追溯表
 - [ ] 按 [test-quality.md](./test-quality.md) 命名与断言

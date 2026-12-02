@@ -60,7 +60,7 @@
 3. 定模拟边界：本服务内部全部真实；进程外下游微服务按 P-2 用 WireMock/Stub 隔离；第三方按 mock-strategy 处理
 4. 定数据：本服务 Flyway 自动建表 + @Sql 前置 / TestDataFactory / 本服务共享种子
 5. 写断言：对齐 AC 可见结果（响应码/字段对齐画像 §3.7 + 查本服务库断言 + 校验发往下游的请求契约）
-6. 运行本服务集成测试（对齐 `rules/java-project.md`「构建命令约定」，`mvn test` 不跑 `*IT`）：上游纯单测 `*-api` 先 `mvn -B -o install -pl {api-module}`（不跳单测），单仓库目标服务跑 `mvn -B -o verify -pl {service-module} -Dit.test={本卡新增/受影响IT} -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false`（**不带 `-am`**；多仓去掉 `-pl`）；新增路由/DDL/权限种子须同步更新全量断言 IT 并纳入 `-Dit.test`；核对单条 < 10s、单服务全量 < 3min
+6. 运行本服务集成测试（对齐 `rules/java-project.md`「构建命令约定」，`mvn test` 不跑 `*IT`）：上游纯单测 `*-api` 先 `mvn -B -o install -pl {api-module}`（不跳单测），单仓库目标服务编码与 L3 修复期跑 `mvn -B -o verify -pl {service-module} "-Dit.test={本卡新增/受影响IT}"`（**不带 `-am`**；仅重跑单个 IT 跳过单测时加 `"-Dtest=__none__" "-Dsurefire.failIfNoSpecifiedTests=false"`，严禁用 `-DskipTests`；单模块默认不加 `-Dfailsafe.failIfNoSpecifiedTests=false` 并核对 `Tests run > 0`；多仓去掉 `-pl`）；新增路由/DDL/基础种子数据须同步更新全量断言 IT 并纳入 `-Dit.test`；核对单条 < 10s、单服务全量 < 3min
 ```
 
 HTTP 微服务类骨架示意（以 `{project}-{domain-a}` 调用下游 `{project}-{domain-b}` 为例）：
