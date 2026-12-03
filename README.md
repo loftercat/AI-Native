@@ -48,7 +48,7 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
 | 线 | 手册 | 包含 |
 |----|------|------|
 | 后端 | [backend/USAGE.md](backend/USAGE.md) | 前置条件、工作流环节选择、工作流 Epic 演示、执行节奏、AI 停下时怎么办 |
-| 前端 | [frontend/USAGE.md](frontend/USAGE.md) | 三段流水线、提示词 Demo、端到端示例、反模式 |
+| 前端 | [frontend/USAGE.md](frontend/USAGE.md) | 三段流水线、执行节奏与子代理调度、提示词 Demo、端到端示例、反模式 |
 
 建议接入完成后阅读，作为日常开发的操作手册。
 
@@ -76,11 +76,11 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
         │  detail-design 定稿 OpenAPI → api-handoff 发布 handoff 包
         ▼
 ── frontend/（前端线，消费后端契约）────────────────────────
-后端 OpenAPI handoff（docs/handoff/）
-  → frontend-story-splitting  → STORY-FE-*.md（AC + 本卡 operationId 范围）
-  → frontend-detail-design    → DD-FE-*.md（页面状态机、组件树、AC→operationId 映射）
-  → frontend-feature-coding   → pages/components/services + 测试（TDD）
-  → 独立代码审查（rules/code-review.md）→ 对话内闭环，不落盘报告（联调/提测前）
+后端 OpenAPI handoff（docs/handoff/，超大 YAML 按 operationId 局部读）
+  → frontend-story-splitting  → STORY-FE-*.md（AC + 本卡 operationId 范围）→ [按需] 轻量只读核对（对话闭环，不落盘）
+  → frontend-detail-design    → DD-FE-*.md（200–350 行：状态机、组件树、AC→operationId 映射）→ [按需] 轻量只读核对
+  → frontend-feature-coding   → pages/components/services + 分层测试（TDD，薄调度 + 动态 1/2 段子代理）
+  → 独立代码审查（rules/code-review.md）→ 对话内闭环，不落盘报告 → 收尾全量回归（与 L3 R2 并行）→ Story 置「已完成」
 ```
 
 ### 两个入口

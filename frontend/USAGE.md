@@ -11,6 +11,7 @@
 | 我想… | 看 |
 |--------|----|
 | 看总览 | [总览](#总览) |
+| 看执行节奏与子代理调度 | [执行节奏与子代理调度](#执行节奏与子代理调度) |
 | 确认开工前提 | [前置准备](#前置准备) |
 | 看需求拆解 | [需求拆解](#需求拆解) |
 | 看详细设计 | [详细设计](#详细设计) |
@@ -28,13 +29,13 @@
 ```text
 Epic/PRD/原型 + 后端 OpenAPI handoff
         ↓
-frontend-story-splitting   →  STORY-FE-*.md（AC + 本卡 operationId 范围）
+frontend-story-splitting   →  STORY-FE-*.md（AC + 本卡 operationId 范围）→ [按需] 轻量只读审查（对话闭环，不落盘）
         ↓
-frontend-detail-design      →  DD-FE-*.md（页面状态机、组件树、AC→operationId 映射）
+frontend-detail-design      →  DD-FE-*.md（200–350 行：状态机、组件树、AC→operationId 映射）→ [按需] 轻量只读审查（对话闭环，不落盘）
         ↓
-frontend-feature-coding     →  pages/ components/ services/ + 测试
+frontend-feature-coding     →  pages/ components/ services/ + 分层测试
         ↓
-独立只读代码审查（rules/code-review.md，对话 / 消息内闭环，不落盘）
+独立只读代码审查（rules/code-review.md，对话 / 消息内闭环，不落盘）→ Story 表头置「已完成」
 ```
 
 | Skill | 做什么 | 产出 | 不做什么 |
@@ -59,7 +60,39 @@ frontend-feature-coding     →  pages/ components/ services/ + 测试
 | detail-design | 前端 Story + 后端 OpenAPI + 设计稿（按卡登记） + Rule | DD-FE-*.md |
 | feature-coding | 前端 Story + 前端详设 + 后端 OpenAPI + Rule | pages/components/services + 测试 |
 
-> 详设输入 = 上一段产出 + OpenAPI；编码输入 = 上两段产出 + OpenAPI。OpenAPI 贯穿三段。
+> 详设输入 = 上一段产出 + OpenAPI；编码输入 = 上两段产出 + OpenAPI。OpenAPI 贯穿三段，超大 `openapi.yaml` 须先查 `stories-index.md` / grep 定位本卡 `operationId` 行号再局部 `read_file`，严禁整文件通读。
+
+---
+
+## 执行节奏与子代理调度
+
+> 与后端线同源（纯技术栈无关约定）：在不削减独立审查与测试质量的前提下，防止长会话上下文膨胀、反复全量构建与空等。具体测试/构建命令按画像或项目工程 Rule 映射（小程序或 Web 后台均适用）。
+
+| # | 约定 | 要点 |
+| --- | --- | --- |
+| 1 | **不空等（安全重叠）** | ① 审查 R1 期间严禁改本卡源码，可并行起草下一张无依赖卡的 `DD-FE` 或跑只读核查；② **L3 R2 差量复审与收尾全量 `typecheck / lint / test / build` 强制同步并行**（只读复审与构建零冲突，直接吞掉全量构建等待） |
+| 2 | **测试与构建分层（保 Cache TTL + 防共享层返工）** | ① 编码与 L3 修复期**只跑受影响单测/组件测试 + 增量 lint/typecheck**（控在 10–60s 内保 5 分钟 Prompt Cache TTL），严禁改局部问题就无过滤全跑全仓 E2E 或全量生产打包；② 改动公共请求层（`api/http`）、鉴权/权限指令、全局 Layout、共享组件或 OpenAPI 生成类型时，编码期先跑 1 次全量 `typecheck` + 1 个下游典型页面测试做烟雾自检；③ 全量 `typecheck + lint + test + build` 每张 Story 收尾跑唯一 1 次；④ Windows PowerShell 传含 `.` / `,` / `*` 的参数与路径必须加双引号 |
+| 3 | **超大 OpenAPI 局部按行读 + 精简 `DD-FE`** | 先通过 `docs/handoff/stories-index.md` 或关键字搜索定位本卡 `operationId` 行号，按行号局部 `read_file` 对应 path 与 schema（严禁每卡整读数千行 `openapi.yaml`）；`DD-FE` 控在 **200–350 行**（保路由、组件 props/事件、状态机、AC→`operationId` 映射、错误分支与权限边界，严禁贴大段模板/样板代码） |
+| 4 | **轻量化文档审查 + 代码复审按例外** | 全部审查在对话 / 子代理消息内闭环，**严禁创建或落盘 `docs/reviews/` 报告文件**；复杂/高耦合前端卡在拆卡或 `DD-FE` 后可派轻量只读审查（多卡可并行，修完回复闭环记录即置「已确认」，不默认复审）；代码审查首轮每批并行 6–10 个 `read_file`，仅 L3 且第 1 轮有 P0 或触及核心逻辑/契约的 P1 修复时差量复审一次（只看 diff） |
+| 5 | **主会话薄调度 + 动态 1/2 段子代理** | 主会话只管 Epic 级编排、派发、审查调度与汇总；**常规单页/纯组件卡用 1 个子代理全程**吃满缓存；**高侵入大卡拆 2 段**（设计子代理定稿 `DD-FE` 后销毁 → 实现子代理全新上下文编码与测试）；审查意见通过 `send_message` **复用原执行子代理**定向修复；严格**写串读并**（详见下方规范） |
+| 6 | **校验器每卡 1 次（禁审查代理重跑）** | `validate-skills.sh --quiet-tick` 在 Story 收尾跑 1 次即可；**禁止只读审查代理在审查过程中重复运行 `validate-skills.sh` 或全量构建** |
+| 7 | **跨 Epic 开新主会话 + 一次授权到底** | 一个 Epic 收尾提交后，下一个 Epic 开启全新主对话；启动 Epic 时可一次性授权「遇阻断再停，其余问题最后汇总」，避免每个阶段末停下等「继续」 |
+
+### 子代理调度规范（防上下文爆炸、写冲突与缓存失效）
+
+1. **按「存量侵入度」动态分两档，最多拆 2 段**：
+   - **默认首选：1 个子代理全程**（适用于独立新页面、常规 CRUD 页或纯组件 Story）：单个子代理跑完 `DD-FE → 编码 → 分层单测 → L3 续修`，吃满 ~95% Prompt Cache 且少交接。
+   - **高侵入大卡：拆 2 个子代理**（适用于改造全局路由/权限拦截、公共 Layout/请求层、跨多页共享状态，或设计段定稿上下文已超 ~60% 水位的 Story）：**设计子代理**（起草并闭环 `DD-FE` 后销毁）→ **实现子代理**（空白上下文，只读定稿 `STORY-FE + DD-FE` 与局部 OpenAPI，完成编码、分层测试与 L3 续修）。**禁止机械拆成 3~4 段**。
+2. **审查修复复用原子代理（`send_message`），不换新人**：
+   - 审查期间保留执行子代理；只读审查代理在消息中返回 findings 后（**不写文件**），主会话用 `send_message` 直接转发给**同一个子代理**定点修复，保留完整代码与排障记忆。
+3. **写串读并 + 写调度单层化**：
+   - **可并行**：所有只读审查子代理（多卡 `STORY-FE` / `DD-FE` / 代码审查）、互不修改共享文件的独立 `DD-FE` 起草、以及 **L3 R2 差量复审与收尾全量构建/测试**。
+   - **必须串行**：同一时刻只允许运行 **1 个**修改源码、共享路由表、`package.json`、公共组件/请求层或运行全量构建/E2E 的实现子代理，防止工作区互踩。
+   - **写子代理严禁套娃**：执行子代理不得再派生任何写操作子代理。
+4. **标准化派发简报（执行与审查双规范）**：
+   - **派发执行子代理（4 项必填）**：① 目标 `STORY-FE` / `DD-FE`、`docs/handoff/VERSION` 与项目 Rule 路径；② 前序卡已落地的公共组件/请求封装/权限约定摘要；③ 允许修改范围、禁止触碰边界与本卡 `operationId` 清单（明确局部读 OpenAPI、分层快测与共享基建烟雾验证约束）；④ 固定回传摘要（按「页面组件 / services 与请求层 / 测试」3 组列出的精确变更文件清单、测试计数、自检结论、遗留/阻塞点）。
+   - **派发只读审查子代理（防几十轮串行 I/O）**：必须附精确变更文件分组清单与本卡 `operationId` 清单，要求**首 2–3 轮每批并行 6–10 个 `read_file`**，超大 `openapi.yaml` 仅按行号局部读取，严禁全仓漫游、严禁重跑 `validate-skills.sh` 或全量构建。
+5. **跨 Epic 开新主会话**：一个 Epic 全部 `STORY-FE` 收尾后，下一 Epic 开启全新主对话并先核对 `docs/handoff/VERSION` 与 `validate-skills.sh --quiet-tick`。
 
 ---
 
@@ -236,13 +269,13 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 ### 流程
 
 ```text
-1. 加载 STORY-FE + DD-FE + OpenAPI + 画像 + Rule；按 Story「设计稿」节对照稿件（`UI: TBD` 项向用户要稿，不猜样式）
-2. 契约对齐：确认本卡 operationId，读 schema/examples
-3. TDD：先写 services/utils 单测，再写页面/组件
-4. 实现：pages 调 services，不直接 wx.request
-5. 性能自检：setData 合并、onUnload 清理
-6. 验证：npm test 全绿 + 开发者工具预览 + AC 逐条对照
-7. 代码审查：按 rules/code-review.md 派独立只读审查人（首轮每批并行 6–10 个 read_file）审分组变更清单 + STORY-FE/DD-FE/OpenAPI（含设计稿还原），在对话 / 子代理消息内闭环（严禁落盘 docs/reviews/ 报告）；L0 跳过并说明
+1. 加载 STORY-FE + DD-FE + 画像 + Rule；按 Story「设计稿」节对照稿件（`UI: TBD` 项向用户要稿，不猜样式）；超大 OpenAPI 先定位本卡 `operationId` 行号再局部读取
+2. 契约对齐：确认本卡 operationId，核对局部 schema/examples
+3. TDD：先写 services/utils 或核心状态逻辑单测，再写页面/组件
+4. 实现：页面只调 services / 统一请求层，不直接发裸请求
+5. 性能与安全自检：遵守项目性能/权限/清理 Rule（如 setData 合并、onUnload 清理或组件卸载清理）
+6. 分层验证：编码与修复期只跑受影响单测/组件测试 + 增量 lint/typecheck（改共享请求层/权限/Layout/公共组件须先跑全量 typecheck + 1 个下游页面烟雾测试）；结合预览/关键 AC 核对
+7. 代码审查与收尾：按 rules/code-review.md 派独立只读审查人（首轮每批并行 6–10 个 read_file，禁重跑校验器）审分组变更清单 + STORY-FE/DD-FE/局部 OpenAPI，在对话 / 子代理消息内闭环（严禁落盘 docs/reviews/ 报告）；通过后跑唯一 1 次全量构建测试（触发 L3 R2 复审时同步并行）+ `validate-skills.sh --quiet-tick`，全绿后将 `STORY-FE` 表头置「已完成」（L0 跳过并说明）
 ```
 
 ---

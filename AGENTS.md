@@ -31,8 +31,8 @@
 | 对象 | 规则 | 闭环方式 |
 |------|------|----------|
 | 代码：`feature-coding` / `bugfix` / `frontend-feature-coding` / IT / 黑盒 / 造数脚本 | [backend/rules/code-review.md](backend/rules/code-review.md)（前端见 [frontend/rules/code-review.md](frontend/rules/code-review.md)） | 对话/消息内输出 findings，`send_message` 交原实现代理修复闭环，通过后标 Story「已完成」 |
-| Story：拆卡后、进详设前 | [backend/rules/story-review.md](backend/rules/story-review.md) | 独立只读审查 10 条清单，Blocker=0 后将 Story 表头状态改为「已确认」 |
-| 阶段工件：JSD / HLD / DD / TS | [backend/rules/artifact-review.md](backend/rules/artifact-review.md) | 独立只读审查（DD/TS 可并行），修完回复闭环记录后置「已确认」，仅例外情形复审 |
+| Story：拆卡后、进详设前 | [backend/rules/story-review.md](backend/rules/story-review.md)（后端必选；前端 `STORY-FE` 默认轻量按需核对，见 [frontend/rules/code-review.md](frontend/rules/code-review.md) §七） | 后端 10 条清单 Blocker=0 后置「已确认」；前端简单卡人工确认、复杂卡轻量只读闭环后置「已确认」 |
+| 阶段工件：JSD / HLD / DD / TS | [backend/rules/artifact-review.md](backend/rules/artifact-review.md)（后端必选；前端 `DD-FE` 默认轻量按需核对，见 [frontend/USAGE.md](frontend/USAGE.md)） | 独立只读审查（DD/TS 可并行），修完回复闭环记录后置「已确认」，仅例外情形复审 |
 | 接入审查：接入完成、§二 验收前 | [backend/MIGRATION.md](backend/MIGRATION.md) §一.5（前端见 [frontend/MIGRATION.md](frontend/MIGRATION.md) §一.5） | 独立只读核对，结论=通过并在对话输出一行结论 + 修复摘要 |
 
 - 先跑自动门禁（受影响模块单测与定点 IT / 前端测试 / 校验器 / 链接检查），不过不送审。

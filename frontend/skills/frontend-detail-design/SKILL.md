@@ -14,7 +14,7 @@ description: >-
 
 ## 2. 何时触发
 
-- STORY-FE 已定稿，需出页面详设
+- `STORY-FE` 表头 `状态` 已置「已确认」（简单卡经人工确认、复杂卡经轻量只读核对闭环），需出页面详设
 - 用户要求写 `docs/design/{Epic编号}/DD-FE-*.md`
 
 **不触发**：Story 拆解（`frontend-story-splitting`）、页面代码（`frontend-feature-coding`）。
@@ -24,12 +24,25 @@ description: >-
 | # | 资产 | 路径 |
 |---|------|------|
 | 1 | STORY-FE | `docs/requirements/{Epic编号}/STORY-FE-*.md` |
-| 2 | OpenAPI | `docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION` |
+| 2 | OpenAPI | `docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION`（超大 YAML 仅按本卡 `operationId` 行号局部 `read_file`，严禁整文件通读） |
 | 3 | 系统画像 | `architecture/system-landscape.md` |
 | 4 | 设计稿 | 按 STORY-FE「设计稿」节登记的位置（`docs/prototype/`）或 handoff |
 | 5 | Rule | `rules/miniprogram-project.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md`、`rules/miniprogram-performance.md` |
 
 ## 4. 详设必含
+
+> **精简约定（目标 200–350 行）**：聚焦元信息、路由、组件 props/事件、页面状态机、AC→`operationId` 映射、错误分支、性能与设计稿追溯；**严禁在详设中粘贴大段完整页面模板或样板实现代码**（防撑爆上下文）。复杂/高侵入卡起草后可派 1 次独立只读审查（对话内闭环，严禁落盘 `docs/reviews/` 报告），修完回复闭环记录后将表头 `状态` 置「已确认」（不默认复审）。
+
+### 4.0 元信息表头（必含）
+
+```markdown
+| 字段 | 值 |
+|------|-----|
+| Epic | {Epic编号} |
+| 状态 | 草稿 |
+| 对应 Story | STORY-FE-{Epic编号}-{序号}-{slug}.md |
+| 契约版本 | `{tag 或 commit SHA}` |
+```
 
 ### 4.1 路由与页面
 

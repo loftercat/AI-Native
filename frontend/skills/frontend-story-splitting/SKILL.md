@@ -38,11 +38,11 @@ description: >-
 
 ```text
 1. 读 Epic/PRD/原型 → 划定页面/用户价值 → 候选 STORY-FE
-2. 在 openapi.yaml 检索本页 paths → 列出 operationId 清单
-3. 读每个 operation 的 examples → 把分支写成可验收 AC（Given/When/Then）
+2. 读 docs/handoff/stories-index.md（**只读**；由后端 `api-handoff` 生成，手工增删会在下次重发时被整文件覆盖）或按关键字检索 openapi.yaml 定位本页 paths 与 operationId 行号（**超大 openapi.yaml 仅按行号局部 read_file，严禁整文件通读**）
+3. 读每个 operation 的局部 schema / examples → 把分支写成可验收 AC（Given/When/Then）
 4. 视觉项在「设计稿」节登记稿件位置与状态（§6）；无稿的项标 `UI: TBD`；不调 API 的 Story 可不绑 operationId
-5. 产出 STORY-FE-*.md，每条 API 相关 AC 附追溯（§7 格式）
-6. 读 docs/handoff/stories-index.md 定位本页 operationId（**只读**；索引由后端 `api-handoff` 生成，手工增删会在下次重发时被整文件覆盖）
+5. 产出 STORY-FE-*.md（文首须含表头元信息：`Epic` 与 `状态`，见 §6），每条 API 相关 AC 附追溯（§7 格式）
+6. **确认放行（进入详设前）**：常规简单卡经人工确认、复杂/多卡 Epic 建议派独立只读审查人按批并行核对（`operationId` 归属、权限/状态边界、设计稿登记、不越界，对话内闭环，**严禁落盘 `docs/reviews/` 报告**），确认无误后将表头 `状态` 置为「已确认」再进入 `frontend-detail-design`
 ```
 
 ## 5. 与后端 Story 的分工
@@ -54,11 +54,18 @@ description: >-
 ## 6. 前端 Story 必含节
 
 ```markdown
+# STORY-FE-{Epic编号}-{序号}-{slug}
+
+| 字段 | 值 |
+|------|-----|
+| Epic | {Epic编号} |
+| 状态 | 草稿 |
+
 ## 契约
 | 项 | 值 |
 |----|-----|
 | OpenAPI 文件 | docs/handoff/openapi/{后端BFF服务标识}.yaml |
-| 契约版本 | tag `{VERSION}` |
+| 契约版本 | `{tag 或 commit SHA}` |
 | baseUrl | {见画像 §四} |
 
 ## 本卡 API 范围
