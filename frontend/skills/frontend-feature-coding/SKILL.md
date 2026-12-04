@@ -18,6 +18,8 @@ description: >-
 - **不做**：改 OpenAPI、改 Story 需求正文（仅完成放行时更新当前 `STORY-FE` 表头 `状态` 为「已完成」）、直连后端域、改 Rule
 - **不做**：改**非当前 Story** 的详设
 
+> **执行位置红线**：承担 **≥ 1 张 Story 编码/测试**或连续推进多卡/多 Epic 时，**主会话严禁直接编写源码或单测**，须由主会话按 [USAGE.md](../../USAGE.md)「子代理调度规范」的 **3 档粒度**派发执行子代理运行本 Skill，并用 `send_message`（或等价消息工具）复用原代理完成审查修复（豁免项见 `USAGE.md`）。
+
 ## 2. 输入
 
 - **必备**：STORY-FE 需求卡
@@ -88,7 +90,7 @@ api/generated/       OpenAPI client（可选）
 - **动作**：按规则 §三 给全输入（档位、STORY-FE/AC、分组变更文件清单、DD-FE/局部 OpenAPI/VERSION、测试与预览结果、关注点）；独立只读审查人（新会话 / 只读审查子代理 / 人，首 2–3 轮每批并行 6–10 个 `read_file`，**严禁重跑 `validate-skills.sh` 或全量构建**）在对话 / 子代理消息内返回 findings 与结论，主会话通过 `send_message` 交由原实现代理定向修复闭环，**严禁创建或落盘 `docs/reviews/` 下的任何审查报告文件**。
 - **闭环**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；不默认复审，仅 L3 且第 1 轮有 P0 或触及核心逻辑/契约的 P1 修复时差量复审一次（**与收尾全量构建/测试同步并行**）；连续 2 轮交还人工。
 - **审查重点**：operationId 范围、字段只认 OpenAPI、页面不直接发请求、请求层/错误码、页面状态机、错误展示、`setData`/性能、`onUnload` 清理、设计稿还原（对照 STORY-FE「设计稿」节；纯 UI 卡为重点项）。
-- **放行与 Story 状态收尾**：对话内审查结论「通过」、达到该档位闭环门槛，且收尾唯一 1 次全量门禁（按项目画像与工程 Rule 映射：纯 JS 小程序对应 `npm test` + lint/预览核对；TS / Web 项目对应 `typecheck + lint + test + build`）与 `validate-skills.sh --quiet-tick` 全绿后，将当前 `STORY-FE` 表头 `状态` 更新为「已完成」（仅改表头不改需求正文），才可联调/提测。
+- **放行与 Story 状态收尾**：对话内审查结论「通过」、达到该档位闭环门槛，且收尾唯一 1 次全量门禁（按项目画像与工程 Rule 映射：纯 JS 小程序对应 `npm test` + lint/预览核对；TS / Web 项目对应 `typecheck + lint + test + build`）与 `validate-skills.sh --quiet-tick` 全绿后，将当前 `STORY-FE` 表头 `状态` 更新为「已完成」（仅改表头不改需求正文；档位 A/B 合批执行时于本批收尾统一跑 1 次全量门禁与校验器，并批量更新本批 `STORY-FE` 状态），才可联调/提测。
 - **L0 例外**：文档/路径/重命名/机械移动不送审，回复说明自动门禁结果。
 
 ## 4. 验收

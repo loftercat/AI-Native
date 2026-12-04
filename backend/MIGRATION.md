@@ -98,7 +98,7 @@
 - **无 QA 团队**：`qa-acceptance-case-design` 与 `test-data-design` 可按需裁剪；**微服务架构下建议保留 `api-blackbox-test`**，用于部署后跨服务主链路验证（见 [docs/methodology/test-line.md](docs/methodology/test-line.md)）。
 - **无独立前端仓**：忽略前端协作章节。
 - **legacy-test-migration**：仅当存量项目有历史用例时保留，否则删除。
-- 裁剪后必须重跑 `bash scripts/validate-skills.sh --quiet-tick`，清掉对被裁资产的引用。
+- 裁剪后必须重跑 `bash scripts/validate-skills.sh --quiet-tick`，清掉对被裁资产的引用；改写 `USAGE.md` / `AGENTS.md` 时**严禁删减主会话薄调度硬红线与 `USAGE.md`「子代理调度规范」完整细则**。
 
 #### 5c. 接入审查（AI 自动）
 
@@ -107,7 +107,7 @@
 1. **画像完整与自洽**：服务清单无未填占位符 `{项目名}` / `{project}` / `{service}` / `{domain-*}` 残留（`§5.4` 显式 `[TBD]` 除外）；`-api`/`-impl` 配对完整；外部系统表与依据材料一致；
    - **画像 §5.4 第一档 6 项（P-1 ~ P-6）均已定稿**（或有书面豁免理由）；若 P-1 选多仓模式，3 项多仓配套约定均已填实；
    - **画像 §5.4 第二档 7 项（E-1 ~ E-7）** 已定项与规则一致，未定项均显式标注 `[TBD]`。
-2. **配置落点一致**：Epic 编号约定（无 `config/current-sprint` 残留）、项目根 `AGENTS.md`、条件 Rule（ORM / 公共库速查）与 Hook `PROTECTED` 路径均与画像一致且无 `{project}` / `{company}` 等字面量占位残留。选 MyBatis 时，`rules/mybatis-conventions.md`「项目实现」的主键与删除方式必须与画像 §5.4 P-3 为同一结论，两格都不得仍为 `[TBD]`。选 JPA / jOOQ 等时，替换后的持久化 Rule 文首必须写明与画像 P-3 相同的主键与删除方式，未写明或与画像不一致即不通过。两种情况下，必守条款都不得覆盖画像（画像为状态作废时，不得再把 `deleted = 0` 写成必守）。
+2. **配置落点一致**：Epic 编号约定（无 `config/current-sprint` 残留）、项目根 `AGENTS.md`、条件 Rule（ORM / 公共库速查）与 Hook `PROTECTED` 路径均与画像一致且无 `{project}` / `{company}` 等字面量占位残留；**`AGENTS.md` 与 [USAGE.md](USAGE.md) 完整保留主会话薄调度硬红线与「子代理调度规范」细则**（缺失标 `[机械] P1` 强制补齐）。选 MyBatis 时，`rules/mybatis-conventions.md`「项目实现」的主键与删除方式必须与画像 §5.4 P-3 为同一结论，两格都不得仍为 `[TBD]`。选 JPA / jOOQ 等时，替换后的持久化 Rule 文首必须写明与画像 P-3 相同的主键与删除方式，未写明或与画像不一致即不通过。两种情况下，必守条款都不得覆盖画像（画像为状态作废时，不得再把 `deleted = 0` 写成必守）。
 3. **Golden 抽样（若已重写）**：抽 2 份，业务场景来自本项目画像而非模板搬运。
 
 **闭环**（审查人只读，不修文件；每条 finding 打标签）：

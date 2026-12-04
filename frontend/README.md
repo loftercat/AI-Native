@@ -19,8 +19,8 @@
 ```text
 Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/，超大 YAML 按 operationId 局部读）
   → frontend-story-splitting   → STORY-FE-*.md（AC + 本卡 operationId 范围）→ [按需] 轻量只读审查（对话闭环，不落盘）
-  → frontend-detail-design     → DD-FE-*.md（200–350 行：状态机、组件树、AC→operationId 映射）→ [按需] 轻量只读审查（对话闭环，不落盘）
-  → frontend-feature-coding    → pages/components/services + 分层测试（TDD，主会话薄调度 + 动态 1/2 段子代理）
+  → frontend-detail-design     → DD-FE-*.md（200–350 行：状态机、组件树、AC→operationId 映射；主会话薄调度派执行子代理）→ [按需] 轻量只读审查（对话闭环，不落盘）
+  → frontend-feature-coding    → pages/components/services + 分层测试（TDD，主会话薄调度硬红线 + 前端 3 档子代理）
   → 独立只读代码审查（rules/code-review.md，对话 / 消息内闭环，不落盘）→ 全量构建回归（与 L3 R2 并行）→ Story 表头置「已完成」
 ```
 

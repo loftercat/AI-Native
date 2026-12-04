@@ -61,7 +61,7 @@
 ### 4. 分发到 Agent 与工作流裁剪
 
 1. **分发到 Agent**：同后端模式——AI 探测运行环境确定所用 Agent 与目标目录，按该 Agent 的技能 / 规则目录约定完成分发与格式适配（前端线 = `skills/` + `rules/`，不依赖 `backend/` 路径；不用 symlink），跑 `bash AI-Native/frontend/scripts/validate-skills.sh --quiet-tick` 验证。
-2. **工作流裁剪**：模板未含 e2e 与 frontend-test-spec-alignment（规划中）；如需精简按实际删 Skill 并清引用、重跑校验器。换 Vue / React / uni-app 需自行重写 `rules/` 与 Skill 正文的栈相关步骤。
+2. **工作流裁剪**：模板未含 e2e 与 frontend-test-spec-alignment（规划中）；如需精简按实际删 Skill 并清引用、重跑校验器。换 Vue / React / uni-app 需自行重写 `rules/` 与 Skill 正文的栈相关步骤，但**改写 `USAGE.md` / `AGENTS.md` 时严禁删减主会话薄调度硬红线与 `USAGE.md`「子代理调度规范」完整细则**。
 
 ---
 
@@ -70,7 +70,7 @@
 自验（校验器 PASSED）通过后，**自动**派独立审查人（subagent / 新会话），无需人发起。审查聚焦脚本查不出的**显性一致性**：
 
 1. **画像完整与自洽**：页面结构 / 分包 / 技术栈无未填占位符残留；契约文件路径、baseUrl、成功判据与 handoff 包一致（handoff 缺失时显式标「handoff 待补」与 `VERSION=TBD`）。
-2. **配置一致**：不存在已废弃的 `config/current-sprint`；分发后的规则与 `AGENTS.md` 链接可达。
+2. **配置一致**：不存在已废弃的 `config/current-sprint`；分发后的规则与 `AGENTS.md` 链接可达；**`AGENTS.md` 与 [USAGE.md](USAGE.md) 完整保留主会话薄调度硬红线与「子代理调度规范」细则**（缺失标 `[机械] P1` 强制补齐）。
 3. **Golden 抽样（若已重写）**：抽 2 份（STORY-FE / DD-FE），页面场景来自本项目画像而非模板搬运。
 
 **闭环**（审查人只读，不修文件；finding 打标签）：

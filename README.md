@@ -78,8 +78,8 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
 ── frontend/（前端线，消费后端契约）────────────────────────
 后端 OpenAPI handoff（docs/handoff/，超大 YAML 按 operationId 局部读）
   → frontend-story-splitting  → STORY-FE-*.md（AC + 本卡 operationId 范围）→ [按需] 轻量只读核对（对话闭环，不落盘）
-  → frontend-detail-design    → DD-FE-*.md（200–350 行：状态机、组件树、AC→operationId 映射）→ [按需] 轻量只读核对
-  → frontend-feature-coding   → pages/components/services + 分层测试（TDD，薄调度 + 动态 1/2 段子代理）
+  → frontend-detail-design    → DD-FE-*.md（200–350 行：状态机、组件树、AC→operationId 映射；主会话薄调度派执行子代理）→ [按需] 轻量只读核对
+  → frontend-feature-coding   → pages/components/services + 分层测试（TDD，主会话薄调度硬红线 + 前端 3 档子代理）
   → 独立代码审查（rules/code-review.md）→ 对话内闭环，不落盘报告 → 收尾全量回归（与 L3 R2 并行）→ Story 置「已完成」
 ```
 
