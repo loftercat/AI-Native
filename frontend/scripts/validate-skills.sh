@@ -185,7 +185,7 @@ def read_handoff_versions():
                     if default_ver is None:
                         default_ver = ver
             elif default_ver is None:
-                m_plain = re.match(r"^(?:tag\s+)?([A-Za-z0-9][A-Za-z0-9._-]{2,})(?:$|\s|[（(])", ln, re.I)
+                m_plain = re.match(r"^(?:tag\s+)?([A-Za-z0-9][A-Za-z0-9._/-]{2,})(?:$|\s|[（(])", ln, re.I)
                 if m_plain:
                     ver = clean_md(m_plain.group(1))
                     if ver and "TBD" not in ver.upper() and "{" not in ver:
@@ -199,7 +199,7 @@ def strip_paren_note(val):
 
 def version_matches(expected_ver, card_ver):
     primary = strip_paren_note(card_ver)
-    return bool(re.search(rf"(?<![A-Za-z0-9._-]){re.escape(expected_ver)}(?![A-Za-z0-9._-])", primary))
+    return bool(re.search(rf"(?<![A-Za-z0-9._/-]){re.escape(expected_ver)}(?![A-Za-z0-9._/-])", primary))
 
 def resolve_expected_ver(txt, by_svc, default_ver):
     m_api = re.search(r"docs/handoff/openapi/([^/\s`'\"]+)\.ya?ml", txt)

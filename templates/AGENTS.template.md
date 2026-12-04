@@ -81,7 +81,7 @@
 7. **数据访问（ORM）**：按画像 §5.4 P-3 选型执行（选 MyBatis 时遵守 `rules/mybatis-conventions.md`；选其他 ORM 按接入时替换的规则执行）。
 8. **公共库边界**：严格遵守画像 §5.4 P-6，禁止向 `{common}` 塞入业务 DTO/DO 或业务代码。
 9. **文档与 Git 提交说明中文，代码标识符英文**；保持 diff 小。
-10. **工件编号 = Epic 编号 `E{nn}`**（`rules/card-naming-conventions.md`）：Epic 卡表头「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是唯一事实源，是否已发布以 `git tag v{目标版本}` 为准（不设全局迭代指针）。
+10. **工件编号 = Epic 编号 `E{nn}`**（`rules/card-naming-conventions.md`）：Epic 卡表头「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是唯一事实源，是否已发布按画像 §5.4 P-1 发布模式（`unified` 打 `v{目标版本}` / `per-service` 打 `{service}/v{x.y.z}` / `milestone-only` 打里程碑 tag `v{目标版本}`）以 `git tag` 为准（不设全局迭代指针）；**多服务混仓（`per-service` / `milestone-only`）严禁随业务 Epic 修改根/共享父 `pom.xml` 或 BOM 版本**（误改将被 `epic_registry.py` 直接阻断交人决策）。
 11. **执行节奏与薄调度红线**（`AI-Native/backend/USAGE.md`「执行节奏」）：不空等（L3 差量复审与全量 `clean verify` 并行）、卡内 `-pl` 不带 `-am` 且纯单测走 `mvn test`、编码与 L3 修复期含 IT 仅跑定点 `-Dit.test` 保 Cache TTL（纯单测 `*-api` 不跳单测；改共享装配/可选依赖须做下游烟雾验证）、全量验证每张 Story 收尾 1 次、复审按例外、审查首轮批量并行读文件；**主会话薄调度硬红线**：承担 ≥ 1 张 Story 详设（DD/TS）或编码/测试时，**严禁在主会话直接写详设/源码/测试**（仅豁免 L0 极小改、1–2 文件纯单点 `bugfix` 且上下文 `<30%`、或无子代理环境），须派执行子代理落地（默认 1 代理 / 仅高侵入大卡拆 2 段 + `send_message` 复用修 L3 + 写串读并）。
 
 ---

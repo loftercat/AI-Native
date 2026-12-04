@@ -296,8 +296,9 @@ def story_gate():
 # ── 4) Epic 编号门禁（rules/card-naming-conventions.md）─────────────
 # Epic 卡是工件编号 / 目标版本的唯一事实源，是否已发布以 git tag 为准；逻辑在 scripts/epic_registry.py（--status / --check / --write）。
 # FAIL：current-sprint / sprint-registry 复活；docs/reviews 下落盘 REVIEW-*.md；Epic 编号不连续或重复；表头缺字段 / 编号或 slug 与文件名不符；
-#       交付状态不在 3 态（规划中/进行中/已完成）或「进行中」>1；目标版本重复；Maven <revision> 与当前 Epic 不一致；
-#       OpenAPI info.version 非干净 x.y.z；工件目录 / 文件命名不符；Story 表头 Epic≠目录；README 与 Epic 卡不一致
+#       交付状态不在 3 态（规划中/进行中/已完成）；unified「进行中」>1 或多服务混仓同服务/父 POM 并行冲突；P-1 发布模式非法；目标版本或 (服务,版本) 重复；
+#       unified 模式根/一级 POM <revision> 不一致；per-service/milestone-only 模式误改根/共享父 POM 或 BOM 版本（未声明允许升级父POM: 是）或受影响服务/子模块 POM 版本不一致；
+#       OpenAPI info.version 非干净 x.y.z 或越界；工件目录 / 文件命名不符；Story 表头 Epic≠目录；README 与 Epic 卡不一致
 # WARN：目标版本未递增；前置 Epic 未完成或未打 tag；进行中 Epic 全部 Story 已完成提醒收尾；正文含旧迭代号
 def epic_gate():
     from epic_registry import gate

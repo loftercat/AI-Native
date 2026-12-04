@@ -2,7 +2,16 @@
 """Epic 卡解析、版本总览生成、Epic 编号门禁与进度指引（AI-Native 通用模板版）。
 
 Epic 卡（docs/requirements/epics/EPIC-E{nn}-{slug}.md）是工件编号与目标版本的唯一事实源；
-「是否已发布」直接以 git tag（v{目标版本}）为准，不手填 commit SHA，避免二次提交死循环。
+「是否已发布」直接以 git tag 为准，不手填 commit SHA，避免二次提交死循环。
+
+支持三种发布模式（在 architecture/system-landscape.md §5.4 P-1 声明，缺省 unified）：
+- unified       : 全仓统一版本（底座库 / 单体仓 / 一服务一仓），根 POM <revision> 随 Epic 推进，
+                  全局最多 1 个「进行中」Epic，tag 为 v{x.y.z}
+- per-service   : 多服务混仓独立版本，严禁随业务 Epic 改根/共享父 POM 或 BOM 版本（改动直接 FAIL 阻断），
+                  服务集合互不相交时允许多个 Epic 并行「进行中」（同服务冲突或涉及父 POM 升级 FAIL），
+                  仅按各活跃 Epic「发布服务版本」校验受影响服务及子模块 POM 与服务级 tag（{service}/v{x.y.z}）
+- milestone-only: 多服务混仓固定 POM 版本（纯镜像发布），严禁随业务 Epic 改根/共享父 POM 或 BOM 版本（改动直接 FAIL 阻断），
+                  显式声明且服务集合互不相交时允许多个 Epic 并行，跳过全部 POM <revision> 校验，打里程碑 tag（v{x.y.z}）
 
 用法：
     python AI-Native/backend/scripts/epic_registry.py --status  # 查看当前进度与下一步命令（新人入口）
@@ -15,6 +24,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 EPIC_ID = r"E\d{2}"
@@ -22,7 +32,10 @@ SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 EPIC_FILE_RE = re.compile(rf"^EPIC-({EPIC_ID})-({SLUG})\.md$")
 DELIVERY_STATES = ("规划中", "进行中", "已完成")
 REQUIRED_FIELDS = ("编号", "名称", "slug", "状态", "交付状态", "前置 Epic", "目标版本")
+RELEASE_MODES = ("unified", "per-service", "milestone-only")
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+SNAPSHOT_RE = re.compile(r"^(\d+\.\d+\.\d+)-SNAPSHOT$")
+SERVICE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 LEGACY_ID_RE = re.compile(r"\b20\d\d-S\d\d\b")
 INDEX_NAME = "README.md"
 INDEX_BANNER = "<!-- 自动生成：python AI-Native/backend/scripts/epic_registry.py --write；禁止手改 -->"
@@ -48,6 +61,9 @@ DIR_PATTERNS = {
 DP_PATTERN = rf"^DP-STORY-{{E}}-\d{{3}}-{SLUG}\.ya?ml$"
 SUMMARY_PATTERN = re.compile(rf"^SUMMARY-STORY-({EPIC_ID})-\d{{3}}-{SLUG}\.md$")
 SKIP_DIR_NAMES = {"epics", "_golden", "legacy", ".gitkeep"}
+EMPTY_SVC_TOKENS = {"", "—", "-", "无", "n/a", "[tbd]", "tbd", "待定"}
+EXPLICIT_NONE_TOKENS = {"无", "—", "-", "n/a"}
+SHARED_POM_SUFFIXES = ("-parent", "-bom", "-dependencies")
 
 
 @dataclass
@@ -62,12 +78,328 @@ class Epic:
         return clean(self.fields.get(key, ""))
 
 
+@dataclass
+class PomInfo:
+    proj_ver: str | None = None
+    rev_prop: str | None = None
+    parent_ver: str | None = None
+    parent_artifact_id: str | None = None
+    artifact_id: str | None = None
+    packaging: str | None = None
+    modules: list[str] = field(default_factory=list)
+    parse_err: str | None = None
+
+
 def clean(value: str) -> str:
     return value.replace("`", "").replace("**", "").strip()
 
 
 def semver(value: str) -> tuple:
     return tuple(int(x) for x in value.split("."))
+
+
+def _split_md_row(line: str) -> list[str]:
+    """按未转义的 `|` 切分 Markdown 表格行，保留单元格内 `\\|` 转义符。"""
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith(r"\|"):
+        s = s[:-1]
+    return [c.replace(r"\|", "|").strip() for c in re.split(r"(?<!\\)\|", s)]
+
+
+def detect_release_mode(line_root: pathlib.Path | None) -> tuple[str, str | None]:
+    """从 architecture/system-landscape.md §5.4 P-1 的「当前结论」列解析发布模式。
+
+    返回 (mode, error_msg)。未声明或 [TBD] 时默认 unified（100% 兼容现有项目）。
+    """
+    if line_root is None:
+        return "unified", None
+    landscape = line_root / "architecture" / "system-landscape.md"
+    if not landscape.is_file():
+        return "unified", None
+    text = landscape.read_text(encoding="utf-8", errors="replace")
+    sec_m = re.search(r"^###\s+5\.4\b.*?(?=^##\s|^###\s+5\.[5-9]|\Z)", text, re.M | re.S)
+    scope = sec_m.group(0) if sec_m else text
+    for line in scope.splitlines():
+        if not line.strip().startswith("|"):
+            continue
+        cells = _split_md_row(line)
+        # 兼容模板 4 列（含备选方案提纲）与接入后精简的 3 列（编号 | 选型项 | 当前结论）
+        if len(cells) < 3:
+            continue
+        if clean(cells[0]) != "P-1":
+            continue
+        conclusion = clean(cells[-1])
+        m = re.search(r"发布模式\s*[:：]\s*([^\s，。；,;（）()]+)", conclusion)
+        if not m:
+            return "unified", None
+        raw = clean(m.group(1))
+        if raw.upper() in ("[TBD]", "TBD"):
+            return "unified", None
+        val = raw.lower()
+        if val in RELEASE_MODES:
+            return val, None
+        return "unified", (
+            f"  [FAIL] architecture/system-landscape.md §5.4 P-1 发布模式「{raw}」无效"
+            f"（仅允许：{' / '.join(RELEASE_MODES)}）"
+        )
+    return "unified", None
+
+
+def parse_service_versions(raw: str) -> tuple[list[tuple[str, str]], list[str]]:
+    """解析「发布服务版本」字段，如 'order-service@1.2.0, bff-admin@0.5.0'。"""
+    val = clean(raw)
+    if val.lower() in EMPTY_SVC_TOKENS:
+        return [], []
+    pairs: list[tuple[str, str]] = []
+    bad: list[str] = []
+    seen: set[str] = set()
+    parts = [clean(tok) for tok in re.split(r"[,，、;；]+", val) if clean(tok)]
+    if not parts:
+        return [], [val]
+    for item in parts:
+        if "@" not in item:
+            bad.append(item)
+            continue
+        svc, ver = [x.strip() for x in item.split("@", 1)]
+        if not SERVICE_NAME_RE.match(svc) or not SEMVER_RE.match(ver):
+            bad.append(item)
+            continue
+        if svc in seen:
+            bad.append(f"{item}(服务重复)")
+            continue
+        seen.add(svc)
+        pairs.append((svc, ver))
+    return pairs, bad
+
+
+def parse_service_list(raw: str) -> tuple[list[str], list[str]]:
+    """解析 milestone-only 模式的「涉及服务」字段，如 'order-service, bff-admin'。"""
+    val = clean(raw)
+    if val.lower() in EMPTY_SVC_TOKENS:
+        return [], []
+    svcs: list[str] = []
+    bad: list[str] = []
+    seen: set[str] = set()
+    parts = [clean(tok) for tok in re.split(r"[,，、;；]+", val) if clean(tok)]
+    if not parts:
+        return [], [val]
+    for item in parts:
+        if not SERVICE_NAME_RE.match(item):
+            bad.append(item)
+            continue
+        if item in seen:
+            continue
+        seen.add(item)
+        svcs.append(item)
+    return svcs, bad
+
+
+def allow_parent_pom_bump(epic: Epic | None) -> bool:
+    if epic is None:
+        return False
+    val = epic.get("允许升级父POM") or epic.get("允许升级父 POM")
+    return val.lower() in ("是", "yes", "true", "y")
+
+
+def extract_pom_info(xml_text: str) -> PomInfo:
+    """精准提取 pom.xml 顶层 <version>、<properties>/<revision>、<parent>、<artifactId>、<packaging> 与 <modules>。
+
+    不读取 <dependencies>、<dependencyManagement> 或 <plugins> 中的 <version>，
+    避免升级第三方依赖版本时误触发共享父 POM 防误改阻断；XML 语法损坏时显式返回 parse_err。
+    """
+    info = PomInfo()
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        info.parse_err = str(exc)
+        return info
+    for child in root:
+        tag = child.tag.split("}", 1)[-1]
+        if tag == "version" and child.text and child.text.strip():
+            info.proj_ver = child.text.strip()
+        elif tag == "artifactId" and child.text and child.text.strip():
+            info.artifact_id = child.text.strip()
+        elif tag == "packaging" and child.text and child.text.strip():
+            info.packaging = child.text.strip()
+        elif tag == "parent":
+            for pchild in child:
+                ptag = pchild.tag.split("}", 1)[-1]
+                if ptag == "version" and pchild.text and pchild.text.strip():
+                    info.parent_ver = pchild.text.strip()
+                elif ptag == "artifactId" and pchild.text and pchild.text.strip():
+                    info.parent_artifact_id = pchild.text.strip()
+        elif tag == "properties":
+            for prop in child:
+                ptag = prop.tag.split("}", 1)[-1]
+                if ptag == "revision" and prop.text and prop.text.strip():
+                    info.rev_prop = prop.text.strip()
+        elif tag == "modules":
+            for mod in child:
+                mtag = mod.tag.split("}", 1)[-1]
+                if mtag == "module" and mod.text and mod.text.strip():
+                    info.modules.append(mod.text.strip())
+    return info
+
+
+def _walk_repo_poms(repo: pathlib.Path) -> list[tuple[pathlib.Path, PomInfo]]:
+    """沿根 pom.xml <modules> 递归（加一级目录兜底）枚举仓内所有 POM 与解析信息。"""
+    found: list[tuple[pathlib.Path, PomInfo]] = []
+    visited: set[pathlib.Path] = set()
+
+    def _visit(pom_path: pathlib.Path, depth: int = 0):
+        if depth > 4 or not pom_path.is_file():
+            return
+        try:
+            rp = pom_path.resolve()
+        except OSError:
+            return
+        if rp in visited:
+            return
+        visited.add(rp)
+        info = extract_pom_info(pom_path.read_text(encoding="utf-8", errors="replace"))
+        found.append((pom_path, info))
+        for mod in info.modules:
+            _visit(pom_path.parent / mod / "pom.xml", depth + 1)
+
+    root_pom = repo / "pom.xml"
+    if root_pom.is_file():
+        _visit(root_pom, 0)
+    for child_pom in sorted(repo.glob("*/pom.xml")):
+        _visit(child_pom, 1)
+    return found
+
+
+def discover_service_poms(repo: pathlib.Path, svc: str) -> list[pathlib.Path]:
+    """从根 pom.xml 的 <modules> 递归定位匹配目录名或 <artifactId> 的服务 POM，并兜底常见布局。"""
+    matched: list[pathlib.Path] = []
+    seen_paths: set[pathlib.Path] = set()
+    root_resolved = (repo / "pom.xml").resolve() if (repo / "pom.xml").is_file() else None
+
+    for pom_path, info in _walk_repo_poms(repo):
+        rp = pom_path.resolve()
+        if root_resolved is not None and rp == root_resolved:
+            continue
+        if pom_path.parent.name == svc or info.artifact_id == svc:
+            if rp not in seen_paths:
+                seen_paths.add(rp)
+                matched.append(pom_path)
+
+    if not matched:
+        for cand in (
+            repo / svc / "pom.xml",
+            repo / "services" / svc / "pom.xml",
+            repo / "modules" / svc / "pom.xml",
+            repo / "apps" / svc / "pom.xml",
+        ):
+            if cand.is_file():
+                rp = cand.resolve()
+                if rp not in seen_paths:
+                    seen_paths.add(rp)
+                    matched.append(cand)
+    return matched
+
+
+def discover_shared_poms(repo: pathlib.Path, declared_services: set[str]) -> list[pathlib.Path]:
+    """识别仓库内需防误改的共享父 POM / BOM：
+
+    1) 根 repo/pom.xml；
+    2) 一级子目录中 packaging=pom 且目录名或 artifactId 以 -parent / -bom / -dependencies 结尾的 POM；
+    3) 仓内被 >=2 个其他不同业务模块共同作为 <parent> 引用的共享父 POM（排除本 Epic 声明的业务服务自身 POM）。
+    """
+    shared: list[pathlib.Path] = []
+    seen: set[pathlib.Path] = set()
+
+    def _add(p: pathlib.Path):
+        if not p.is_file():
+            return
+        rp = p.resolve()
+        if rp not in seen:
+            seen.add(rp)
+            shared.append(p)
+
+    root_pom = repo / "pom.xml"
+    if root_pom.is_file():
+        _add(root_pom)
+
+    all_poms = _walk_repo_poms(repo)
+    aid_to_pom: dict[str, tuple[pathlib.Path, PomInfo]] = {}
+    parent_ref_count: dict[str, int] = {}
+    for pom_path, info in all_poms:
+        if info.artifact_id:
+            aid_to_pom.setdefault(info.artifact_id, (pom_path, info))
+        if info.parent_artifact_id:
+            parent_ref_count[info.parent_artifact_id] = parent_ref_count.get(info.parent_artifact_id, 0) + 1
+
+    # 2) 一级共享父 POM / BOM（例如 *-parent/pom.xml、*-dependencies/pom.xml、*-bom/pom.xml）
+    for pom_path, info in all_poms:
+        try:
+            rel_parts = pom_path.relative_to(repo).parts
+        except ValueError:
+            continue
+        if len(rel_parts) != 2:  # 一级子目录 <dir>/pom.xml
+            continue
+        dir_name = rel_parts[0]
+        aid = info.artifact_id or ""
+        if dir_name in declared_services or aid in declared_services:
+            continue
+        if (info.packaging == "pom" or info.parse_err) and (
+            dir_name.endswith(SHARED_POM_SUFFIXES) or aid.endswith(SHARED_POM_SUFFIXES)
+        ):
+            _add(pom_path)
+
+    # 3) 被 >=2 个模块共同作为 <parent> 引用且非业务服务自身聚合 POM 的共享父 POM
+    for p_aid, cnt in parent_ref_count.items():
+        if cnt < 2 or p_aid not in aid_to_pom:
+            continue
+        pom_path, info = aid_to_pom[p_aid]
+        dir_name = pom_path.parent.name
+        if dir_name in declared_services or p_aid in declared_services:
+            continue
+        # 若其自身 <modules> 包含全部引用它的子模块，说明它只是单个业务服务的内部聚合父 POM，而非跨服务共享父 POM
+        try:
+            rel_parts = pom_path.relative_to(repo).parts
+        except ValueError:
+            continue
+        if len(rel_parts) == 1:
+            _add(pom_path)
+            continue
+        # 统计引用该父 POM 的子模块中有多少位于其子目录之外
+        external_children = 0
+        pom_dir = pom_path.parent.resolve()
+        for other_path, other_info in all_poms:
+            if other_info.parent_artifact_id != p_aid:
+                continue
+            try:
+                other_path.resolve().relative_to(pom_dir)
+            except ValueError:
+                external_children += 1
+        if external_children >= 1:
+            _add(pom_path)
+
+    return shared
+
+
+def expected_tags(epic: Epic, mode: str) -> list[str]:
+    """返回该 Epic 完成发布所需的全部 git tag 列表。"""
+    ver = epic.get("目标版本")
+    if mode == "per-service":
+        pairs, _ = parse_service_versions(epic.get("发布服务版本"))
+        if pairs:
+            return [f"{svc}/v{sver}" for svc, sver in pairs]
+        return [f"v{ver}"] if SEMVER_RE.match(ver) else []
+    return [f"v{ver}"] if SEMVER_RE.match(ver) else []
+
+
+def epic_release_status(epic: Epic, mode: str, tags: set[str]) -> tuple[bool, list[str], list[str]]:
+    """返回 (是否全部已打 tag, 缺失 tag 列表, 已有 tag 列表)。"""
+    need = expected_tags(epic, mode)
+    if not need:
+        return True, [], []
+    present = [t for t in need if t in tags]
+    missing = [t for t in need if t not in tags]
+    return len(missing) == 0, missing, present
 
 
 def parse_epic(path: pathlib.Path) -> Epic | None:
@@ -78,17 +410,19 @@ def parse_epic(path: pathlib.Path) -> Epic | None:
     epic = Epic(path=path, file_id=m.group(1), file_slug=m.group(2))
     head = text.split("\n## ", 1)[0]
     for line in head.splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) >= 2 and cells[0] and cells[0] not in ("字段", "------"):
-            epic.fields.setdefault(cells[0], "|".join(cells[1:]).strip())
-    # 可选「发布记录 / 版本说明」小节（兼容 3 列「版本|标签/说明|摘要」与旧 5 列）
+        if not line.strip().startswith("|"):
+            continue
+        cells = _split_md_row(line)
+        key = clean(cells[0]) if cells else ""
+        if len(cells) >= 2 and key and key != "字段" and not (set(key) <= set("-: ")):
+            epic.fields.setdefault(key, "|".join(cells[1:]).strip())
     sec = re.search(r"^##\s+\d+\.\s*(?:发布记录|版本说明)\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
     if sec:
         for line in sec.group(1).splitlines():
             if not line.strip().startswith("|"):
                 continue
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if len(cells) < 3 or cells[0] in ("版本",) or set(cells[0]) <= set("-: "):
+            cells = _split_md_row(line)
+            if len(cells) < 3 or clean(cells[0]) in ("版本",) or set(cells[0]) <= set("-: "):
                 continue
             if not any(cells):
                 continue
@@ -111,25 +445,71 @@ def load_epics(docs: pathlib.Path) -> list[Epic]:
     return sorted(out, key=lambda e: e.file_id)
 
 
-def render_index(epics: list[Epic]) -> str:
-    """纯函数：仅由 Epic 卡内容决定，不混入动态 git tag（避免一打 tag 就导致 README 校验失败）。"""
-    lines = [
-        INDEX_BANNER,
-        "",
-        "# Epic 版本总览",
-        "",
-        "> 由各 Epic 卡自动生成，是只读视图；事实源是 `EPIC-E{nn}-*.md`，是否已发布以 `git tag v{目标版本}` 为准。",
-        "> 查看实时发布状态与下一步操作：`python AI-Native/backend/scripts/epic_registry.py --status`。",
-        "> 修改 Epic 卡后运行 `python AI-Native/backend/scripts/epic_registry.py --write` 重新生成；`validate-skills.sh` 比对不一致即 FAIL。",
-        "",
-        "| 编号 | 名称 | 交付状态 | 前置 Epic | 目标版本 | 版本说明 | Epic 卡 |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
-    ]
-    for e in epics:
-        latest = e.releases[-1] if e.releases else None
-        note = latest["note"] if (latest and latest["note"]) else f"tag `v{e.get('目标版本')}`"
-        lines.append(f"| `{e.file_id}` | {e.get('名称')} | {e.get('交付状态')} | "
-                     f"{e.get('前置 Epic') or '—'} | `{e.get('目标版本')}` | {note} | [{e.path.name}](./{e.path.name}) |")
+def render_index(epics: list[Epic], mode: str = "unified") -> str:
+    """纯函数：仅由 Epic 卡内容与发布模式决定，不混入动态 git tag（避免一打 tag 就导致 README 校验失败）。"""
+    if mode == "unified":
+        lines = [
+            INDEX_BANNER,
+            "",
+            "# Epic 版本总览",
+            "",
+            "> 由各 Epic 卡自动生成，是只读视图；事实源是 `EPIC-E{nn}-*.md`，是否已发布以 `git tag v{目标版本}` 为准。",
+            "> 查看实时发布状态与下一步操作：`python AI-Native/backend/scripts/epic_registry.py --status`。",
+            "> 修改 Epic 卡后运行 `python AI-Native/backend/scripts/epic_registry.py --write` 重新生成；`validate-skills.sh` 比对不一致即 FAIL。",
+            "",
+            "| 编号 | 名称 | 交付状态 | 前置 Epic | 目标版本 | 版本说明 | Epic 卡 |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for e in epics:
+            latest = e.releases[-1] if e.releases else None
+            note = latest["note"] if (latest and latest["note"]) else f"tag `v{e.get('目标版本')}`"
+            lines.append(f"| `{e.file_id}` | {e.get('名称')} | {e.get('交付状态')} | "
+                         f"{e.get('前置 Epic') or '—'} | `{e.get('目标版本')}` | {note} | [{e.path.name}](./{e.path.name}) |")
+    elif mode == "per-service":
+        lines = [
+            INDEX_BANNER,
+            "",
+            "# Epic 版本总览",
+            "",
+            "> 发布模式：`per-service`（多服务混仓独立版本；严禁随业务 Epic 修改根/共享父 `pom.xml` 或 BOM 版本，按服务打 `{service}/v{x.y.z}` tag）。",
+            "> 由各 Epic 卡自动生成，是只读视图；查看实时发布状态与下一步操作：`python AI-Native/backend/scripts/epic_registry.py --status`。",
+            "> 修改 Epic 卡后运行 `python AI-Native/backend/scripts/epic_registry.py --write` 重新生成；`validate-skills.sh` 比对不一致即 FAIL。",
+            "",
+            "| 编号 | 名称 | 交付状态 | 前置 Epic | 目标版本 | 发布服务版本 | 版本说明 | Epic 卡 |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for e in epics:
+            latest = e.releases[-1] if e.releases else None
+            need = expected_tags(e, mode)
+            default_note = ", ".join(f"`{t}`" for t in need) if need else "—"
+            note = latest["note"] if (latest and latest["note"]) else default_note
+            svc_cell = e.get("发布服务版本") or "—"
+            lines.append(
+                f"| `{e.file_id}` | {e.get('名称')} | {e.get('交付状态')} | "
+                f"{e.get('前置 Epic') or '—'} | `{e.get('目标版本')}` | {svc_cell} | {note} | [{e.path.name}](./{e.path.name}) |"
+            )
+    else:  # milestone-only
+        lines = [
+            INDEX_BANNER,
+            "",
+            "# Epic 版本总览",
+            "",
+            "> 发布模式：`milestone-only`（多服务混仓固定 POM 版本，纯镜像发布；严禁随业务 Epic 修改根/共享父 `pom.xml` 或 BOM 版本）。",
+            "> 由各 Epic 卡自动生成，是只读视图；查看实时发布状态与下一步操作：`python AI-Native/backend/scripts/epic_registry.py --status`。",
+            "> 修改 Epic 卡后运行 `python AI-Native/backend/scripts/epic_registry.py --write` 重新生成；`validate-skills.sh` 比对不一致即 FAIL。",
+            "",
+            "| 编号 | 名称 | 交付状态 | 前置 Epic | 里程碑版本 | 涉及服务 | 版本说明 | Epic 卡 |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for e in epics:
+            latest = e.releases[-1] if e.releases else None
+            note = latest["note"] if (latest and latest["note"]) else f"tag `v{e.get('目标版本')}`"
+            svc_cell = e.get("涉及服务") or "—"
+            lines.append(
+                f"| `{e.file_id}` | {e.get('名称')} | {e.get('交付状态')} | "
+                f"{e.get('前置 Epic') or '—'} | `{e.get('目标版本')}` | {svc_cell} | {note} | [{e.path.name}](./{e.path.name}) |"
+            )
+
     rows = [(e, r) for e in epics for r in e.releases]
     if rows:
         lines += ["", "## 版本与补丁说明", "", "| Epic | 版本 | 标签 / 说明 | 摘要 |", "| --- | --- | --- | --- |"]
@@ -150,7 +530,7 @@ def _git(repo: pathlib.Path, *args: str) -> str | None:
 
 
 def git_tags(repo: pathlib.Path) -> set[str]:
-    out = _git(repo, "tag", "-l", "v*")
+    out = _git(repo, "tag", "-l")
     return {line.strip() for line in out.splitlines() if line.strip()} if out else set()
 
 
@@ -188,10 +568,185 @@ def merged_into_other_release(epic: Epic) -> bool:
     return any("并入" in r.get("note", "") for r in epic.releases)
 
 
+def check_shared_pom_guard(
+    repo: pathlib.Path,
+    mode: str,
+    auth_epics: list[Epic],
+    declared_services: set[str],
+) -> tuple[list[str], list[str]]:
+    """多服务混仓模式（per-service / milestone-only）下，拦截对根 pom.xml 及共享父 POM / BOM 版本或 <revision> 的误改。
+
+    同时比对 HEAD:./<rel>（兼容 monorepo 子目录）与 merge-base(HEAD, @{upstream}):./<rel>（拦截未 push 的本地提交且不误报远端领先）。
+    """
+    errs: list[str] = []
+    warns: list[str] = []
+    if mode not in ("per-service", "milestone-only"):
+        return errs, warns
+
+    shared_poms = discover_shared_poms(repo, declared_services)
+    if not shared_poms:
+        return errs, warns
+
+    refs = ["HEAD"]
+    head_sha = (_git(repo, "rev-parse", "--verify", "HEAD") or "").strip()
+    mb_sha = (_git(repo, "merge-base", "HEAD", "@{upstream}") or "").strip()
+    if mb_sha and mb_sha != head_sha:
+        refs.append(mb_sha)
+
+    bumper_epic = next((e for e in auth_epics if allow_parent_pom_bump(e)), None)
+    epic_hint = auth_epics[0].path.name if auth_epics else "当前 EPIC-E{nn}-*.md"
+
+    for pom_path in shared_poms:
+        rel_pom = str(pom_path.relative_to(repo)).replace("\\", "/")
+        work_info = extract_pom_info(pom_path.read_text(encoding="utf-8", errors="replace"))
+        if work_info.parse_err:
+            errs.append(f"  [FAIL] {rel_pom} XML 语法解析失败（{work_info.parse_err}），请先修复 POM 语法")
+            continue
+
+        detected_changes: list[str] = []
+        for ref in refs:
+            base_xml = _git(repo, "show", f"{ref}:./{rel_pom}")
+            if base_xml is None:
+                continue
+            base_info = extract_pom_info(base_xml)
+            if base_info.parse_err:
+                continue
+            diff_items = []
+            if base_info.proj_ver != work_info.proj_ver:
+                diff_items.append(f"<version>: {base_info.proj_ver or '(无)'} → {work_info.proj_ver or '(无)'}")
+            if base_info.rev_prop != work_info.rev_prop:
+                diff_items.append(f"<revision>: {base_info.rev_prop or '(无)'} → {work_info.rev_prop or '(无)'}")
+            if diff_items:
+                prefix = "" if ref == "HEAD" else "[相对 @{upstream} 未推送提交] "
+                detected_changes.append(prefix + "；".join(diff_items))
+                break
+
+        if not detected_changes:
+            continue
+
+        summary = "；".join(detected_changes)
+        if bumper_epic is not None:
+            warns.append(
+                f"  [WARN] 共享父 POM/BOM（{rel_pom}）版本已变更（{summary}），因 {bumper_epic.file_id} 已声明「允许升级父POM: 是」而放行——"
+                "请确认本次确属全仓基线升级并同步回归受影响服务"
+            )
+        else:
+            if mode == "milestone-only":
+                rollback_hint = f"① 回滚 {rel_pom} 版本改动（milestone-only 模式下共享父 POM 与业务服务 POM 版本均固定不升版）"
+            else:
+                rollback_hint = f"① 回滚 {rel_pom} 版本改动（仅修改本 Epic 受影响服务自身 POM）"
+            errs.append(
+                f"  [FAIL] 多服务混仓模式（{mode}）严禁随业务 Epic 修改共享父 POM/BOM（{rel_pom}）版本（{summary}），"
+                f"否则会导致全仓所有服务版本联动变动！请停下交由用户决策：{rollback_hint}；"
+                f"② 若确属有意的全仓基线升级，请在 {epic_hint} 表头补充「| 允许升级父POM | 是 |」后重试"
+            )
+    return errs, warns
+
+
+def _check_service_pom_and_children(
+    repo: pathlib.Path,
+    epic: Epic,
+    svc: str,
+    sver: str,
+    rel,
+) -> tuple[list[str], list[str]]:
+    """校验 per-service 模式下指定受影响服务自身 POM 及直接子模块（-api / -impl）版本。"""
+    errs: list[str] = []
+    warns: list[str] = []
+    expected = f"{sver}-SNAPSHOT"
+    svc_poms = discover_service_poms(repo, svc)
+    if not svc_poms:
+        if (repo / "pom.xml").is_file():
+            warns.append(
+                f"  [WARN] {epic.file_id} 声明了 {svc}@{sver}，但在仓库中未找到对应服务的 pom.xml"
+                "（若为非 Maven 服务可忽略；否则请核对服务目录名或 artifactId）"
+            )
+        return errs, warns
+
+    for cand in svc_poms:
+        s_info = extract_pom_info(cand.read_text(encoding="utf-8", errors="replace"))
+        if s_info.parse_err:
+            errs.append(f"  [FAIL] {rel(cand)} XML 语法解析失败（{s_info.parse_err}），请先修复 POM 语法")
+            continue
+        if s_info.rev_prop is not None:
+            if s_info.rev_prop != expected:
+                errs.append(
+                    f"  [FAIL] {rel(cand)} <revision>={s_info.rev_prop}，应为 {expected}"
+                    f"（当前 Epic {epic.file_id} 声明 {svc}@{sver}；严禁改动共享父 POM 或其他无关服务 POM）"
+                )
+            if s_info.proj_ver and s_info.proj_ver not in ("${revision}", expected):
+                errs.append(
+                    f"  [FAIL] {rel(cand)} <version>={s_info.proj_ver} 与 <revision>={s_info.rev_prop} 不一致，应为 {expected} 或 ${{revision}}"
+                )
+        elif s_info.proj_ver is not None:
+            if s_info.proj_ver == "${revision}":
+                errs.append(
+                    f"  [FAIL] {rel(cand)} 使用了 <version>${{revision}}</version> 但未在自身声明 <revision>{expected}</revision>，"
+                    "会耦合继承根/共享父 POM 版本！请在服务自身 POM 独立声明版本"
+                )
+            elif s_info.proj_ver != expected:
+                errs.append(
+                    f"  [FAIL] {rel(cand)} <version>={s_info.proj_ver}，应为 {expected}"
+                    f"（当前 Epic {epic.file_id} 声明 {svc}@{sver}；严禁改动共享父 POM 或其他无关服务 POM）"
+                )
+        else:
+            errs.append(
+                f"  [FAIL] {rel(cand)} 未独立声明 <version> 或 <revision>（默认继承父 POM 版本），"
+                f"在 per-service 模式下须在服务自身 POM 独立声明 {expected}"
+            )
+
+        # 连带校验直接子模块（如 {svc}/{domain}-api、{svc}/{domain}-impl）：
+        # 区分「三层继承（parent == 本服务 POM）」与「扁平直连全仓共享父 POM（parent != 本服务 POM）」避免误杀
+        for sub_mod in s_info.modules:
+            sub_pom = cand.parent / sub_mod / "pom.xml"
+            if not sub_pom.is_file():
+                continue
+            sub_info = extract_pom_info(sub_pom.read_text(encoding="utf-8", errors="replace"))
+            if sub_info.parse_err:
+                errs.append(f"  [FAIL] {rel(sub_pom)} XML 语法解析失败（{sub_info.parse_err}）")
+                continue
+            inherits_service_pom = bool(s_info.artifact_id and sub_info.parent_artifact_id == s_info.artifact_id)
+            if inherits_service_pom:
+                if sub_info.parent_ver and sub_info.parent_ver not in ("${revision}", expected):
+                    errs.append(
+                        f"  [FAIL] {rel(sub_pom)} <parent>/<version>={sub_info.parent_ver}，应与服务父 POM 一致（{expected}）"
+                    )
+                if sub_info.proj_ver and sub_info.proj_ver not in ("${revision}", expected):
+                    errs.append(
+                        f"  [FAIL] {rel(sub_pom)} <version>={sub_info.proj_ver}，应为 {expected}"
+                    )
+            else:
+                # 扁平直连全仓共享父 POM（如 *-parent）：不强求 parent/version 等于服务版本，
+                # 但子模块自身必须显式声明版本（<version> 或 <revision> == expected），防回退继承共享父 POM 版本
+                if sub_info.rev_prop is not None:
+                    if sub_info.rev_prop != expected:
+                        errs.append(f"  [FAIL] {rel(sub_pom)} <revision>={sub_info.rev_prop}，应为 {expected}")
+                    if sub_info.proj_ver and sub_info.proj_ver not in ("${revision}", expected):
+                        errs.append(f"  [FAIL] {rel(sub_pom)} <version>={sub_info.proj_ver}，应为 {expected} 或 ${{revision}}")
+                elif sub_info.proj_ver is not None:
+                    if sub_info.proj_ver == "${revision}":
+                        errs.append(
+                            f"  [FAIL] {rel(sub_pom)} 直连共享父 POM 却使用 <version>${{revision}}</version> 而未自带 <revision>，"
+                            f"会继承共享父 POM 版本！请显式声明 <version>{expected}</version>"
+                        )
+                    elif sub_info.proj_ver != expected:
+                        errs.append(f"  [FAIL] {rel(sub_pom)} <version>={sub_info.proj_ver}，应为 {expected}")
+                else:
+                    errs.append(
+                        f"  [FAIL] {rel(sub_pom)} 直连共享父 POM（{sub_info.parent_artifact_id or '无'}）且未独立声明 <version>，"
+                        f"会继承共享父 POM 版本！请显式声明 <version>{expected}</version>"
+                    )
+    return errs, warns
+
+
 def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None = None):
     """返回 (errors, warnings)。docs = 项目根 docs/，repo = 项目根，line_root = AI-Native/backend。"""
     errs, warns = [], []
     rel = lambda p: str(p.relative_to(repo)).replace("\\", "/") if p.is_relative_to(repo) else str(p)
+
+    mode, mode_err = detect_release_mode(line_root)
+    if mode_err:
+        errs.append(mode_err)
 
     # 1) 已废弃的全局迭代指针不得复活
     if line_root is not None:
@@ -200,7 +755,11 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
                 errs.append(f"  [FAIL] {rel(legacy)} 已废弃（工件编号以 Epic 卡为唯一事实源），请删除")
 
     if not docs.is_dir():
+        p_errs, p_warns = check_shared_pom_guard(repo, mode, [], set())
+        errs.extend(p_errs)
+        warns.extend(p_warns)
         return errs, warns
+
     epics = load_epics(docs)
     epics_dir = docs / "requirements" / "epics"
     tags = git_tags(repo)
@@ -223,7 +782,12 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
         if eid != f"E{i:02d}":
             errs.append(f"  [FAIL] Epic 编号须从 E01 连续递增且不重复：实际序列 {', '.join(ids)}")
             break
-    in_progress = []
+
+    in_progress: list[str] = []
+    epic_svc_versions: dict[str, list[tuple[str, str]]] = {}
+    epic_milestone_svcs: dict[str, list[str]] = {}
+    all_declared_services: set[str] = set()
+
     for e in epics:
         missing = [k for k in REQUIRED_FIELDS if not e.get(k)]
         if missing:
@@ -238,20 +802,76 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
         if state == "进行中":
             in_progress.append(e.file_id)
         ver = e.get("目标版本")
-        if ver and not SEMVER_RE.match(ver):
-            errs.append(f"  [FAIL] {rel(e.path)} 目标版本「{ver}」不是 x.y.z")
+        if ver:
+            if mode == "per-service":
+                if ver.lower() != "per-service" and not SEMVER_RE.match(ver):
+                    errs.append(f"  [FAIL] {rel(e.path)} 目标版本「{ver}」应为 x.y.z（业务里程碑）或 per-service")
+            elif not SEMVER_RE.match(ver):
+                errs.append(f"  [FAIL] {rel(e.path)} 目标版本「{ver}」不是 x.y.z")
+        if mode == "per-service":
+            raw_sv = e.get("发布服务版本")
+            pairs, bad = parse_service_versions(raw_sv)
+            epic_svc_versions[e.file_id] = pairs
+            all_declared_services.update(s for s, _ in pairs)
+            if bad:
+                errs.append(f"  [FAIL] {rel(e.path)} 发布服务版本格式错误：{', '.join(bad)}（应为 service@x.y.z，逗号分隔）")
+            elif state in ("进行中", "已完成") and not pairs and clean(raw_sv).lower() not in EXPLICIT_NONE_TOKENS:
+                errs.append(f"  [FAIL] {rel(e.path)} 在 per-service 模式下须填实「发布服务版本」（如 order-service@1.2.0；纯基线/文档 Epic 填「无」）")
+        elif mode == "milestone-only":
+            raw_ms = e.get("涉及服务")
+            msvcs, bad_ms = parse_service_list(raw_ms)
+            epic_milestone_svcs[e.file_id] = msvcs
+            all_declared_services.update(msvcs)
+            if bad_ms:
+                errs.append(f"  [FAIL] {rel(e.path)} 涉及服务格式错误：{', '.join(bad_ms)}（应为服务标识名，逗号分隔）")
         pre = e.get("前置 Epic")
         for ref in re.findall(EPIC_ID, pre):
             if ref not in ids or ref >= e.file_id:
                 errs.append(f"  [FAIL] {rel(e.path)} 前置 Epic {ref} 不存在或不早于本 Epic")
-    if len(in_progress) > 1:
-        errs.append(f"  [FAIL] 同时有多个「进行中」Epic：{', '.join(in_progress)}（同一时刻最多 1 个「进行中」Epic）")
 
-    # 2b) 目标版本：重复 FAIL；不随编号递增 WARN（「规划中」Epic 允许调整执行顺序）
-    by_ver = {}
+    by_id = {e.file_id: e for e in epics}
+
+    # 2a) 并发「进行中」Epic 约束（选项 1：unified 全局最多 1 个；多服务混仓服务不相交可并行，服务重叠或涉父 POM 升级 FAIL）
+    if len(in_progress) > 1:
+        if mode == "unified":
+            errs.append(f"  [FAIL] 同时有多个「进行中」Epic：{', '.join(in_progress)}（unified 模式同一时刻最多 1 个「进行中」Epic）")
+        else:
+            # 若任一进行中 Epic 涉及全仓父 POM 升级，不得与其他进行中 Epic 并行
+            bumpers = [eid for eid in in_progress if allow_parent_pom_bump(by_id[eid])]
+            if bumpers:
+                errs.append(
+                    f"  [FAIL] 进行中 Epic {', '.join(bumpers)} 声明了「允许升级父POM: 是」（全仓基线变更），"
+                    f"不得与其他进行中 Epic（{', '.join(in_progress)}）并行"
+                )
+            svc_owners: dict[str, list[str]] = {}
+            unscoped: list[str] = []
+            for eid in in_progress:
+                if mode == "per-service":
+                    svcs = [s for s, _ in epic_svc_versions.get(eid, [])]
+                else:
+                    svcs = epic_milestone_svcs.get(eid, [])
+                if not svcs:
+                    unscoped.append(eid)
+                for s in svcs:
+                    svc_owners.setdefault(s, []).append(eid)
+            if unscoped:
+                field_name = "发布服务版本" if mode == "per-service" else "涉及服务"
+                errs.append(
+                    f"  [FAIL] 多服务混仓（{mode}）并行推进多个「进行中」Epic（{', '.join(in_progress)}）时，"
+                    f"每个进行中 Epic 必须明确「{field_name}」以确保服务范围不相交；缺失项：{', '.join(unscoped)}"
+                )
+            for s, owners in svc_owners.items():
+                if len(owners) > 1:
+                    errs.append(
+                        f"  [FAIL] 服务 {s} 同时出现在多个「进行中」Epic（{', '.join(owners)}）中（同一服务同一时刻最多 1 个「进行中」Epic）"
+                    )
+
+    # 2b) 目标版本判重与递增校验
+    by_ver: dict[str, list[str]] = {}
     for e in epics:
-        if SEMVER_RE.match(e.get("目标版本")):
-            by_ver.setdefault(e.get("目标版本"), []).append(e.file_id)
+        ver = e.get("目标版本")
+        if SEMVER_RE.match(ver):
+            by_ver.setdefault(ver, []).append(e.file_id)
     for ver, owners in by_ver.items():
         if len(owners) > 1:
             errs.append(f"  [FAIL] 目标版本 {ver} 被多个 Epic 重复使用：{', '.join(owners)}（一个 Epic 对应一个目标版本）")
@@ -260,8 +880,24 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
         if vb <= va:
             warns.append(f"  [WARN] 目标版本未随编号递增：{a}={'.'.join(map(str, va))} → {b}={'.'.join(map(str, vb))}（如属有意调整执行顺序请忽略）")
 
+    svc_history: dict[str, list[tuple[str, tuple]]] = {}
+    if mode == "per-service":
+        by_svc_ver: dict[tuple[str, str], list[str]] = {}
+        for e in epics:
+            for svc, sver in epic_svc_versions.get(e.file_id, []):
+                by_svc_ver.setdefault((svc, sver), []).append(e.file_id)
+                svc_history.setdefault(svc, []).append((e.file_id, semver(sver)))
+        for (svc, sver), owners in by_svc_ver.items():
+            if len(owners) > 1:
+                errs.append(f"  [FAIL] 服务 {svc} 的版本 {sver} 被多个 Epic 重复使用：{', '.join(owners)}")
+        for svc, seq in svc_history.items():
+            for (a, va), (b, vb) in zip(seq, seq[1:]):
+                if vb <= va:
+                    warns.append(
+                        f"  [WARN] 服务 {svc} 版本未随 Epic 编号递增：{a}={'.'.join(map(str, va))} → {b}={'.'.join(map(str, vb))}（如属有意调整执行顺序请忽略）"
+                    )
+
     # 2c) 前置 Epic 状态 / tag 提醒 + 进行中 Epic 收尾提醒（均 WARN，不阻断）
-    by_id = {e.file_id: e for e in epics}
     for eid in in_progress:
         cur_epic = by_id[eid]
         for ref in re.findall(EPIC_ID, cur_epic.get("前置 Epic")):
@@ -269,45 +905,108 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
                 continue
             pre_epic = by_id[ref]
             pre_state = pre_epic.get("交付状态")
-            pre_ver = pre_epic.get("目标版本")
+            ok_rel, missing_tags, _ = epic_release_status(pre_epic, mode, tags)
             if pre_state != "已完成":
                 warns.append(f"  [WARN] {eid} 已进行中，但前置 Epic {ref} 交付状态={pre_state}")
-            elif pre_ver and f"v{pre_ver}" not in tags and not merged_into_other_release(pre_epic):
-                warns.append(f"  [WARN] {eid} 已进行中，但前置 Epic {ref} 尚未打 tag v{pre_ver}（建议先提交并打 tag；如已并入他版可忽略）")
+            elif not ok_rel and not merged_into_other_release(pre_epic):
+                warns.append(
+                    f"  [WARN] {eid} 已进行中，但前置 Epic {ref} 尚未打 tag {' / '.join(missing_tags)}"
+                    "（建议先提交并打 tag；如已并入他版可忽略）"
+                )
         all_stories, passed_stories = epic_story_progress(docs, eid)
         if all_stories and len(passed_stories) == len(all_stories):
+            need_tags = expected_tags(cur_epic, mode)
+            extra = "（严禁修改共享父 POM/BOM 版本）" if mode in ("per-service", "milestone-only") else ""
+            tail = f"提交并打 tag {'、'.join(need_tags)}" if need_tags else "直接提交推送（无需打 tag）"
             warns.append(
-                f"  [WARN] {eid} 全部 {len(all_stories)} 张 Story 均已完成，可收尾："
-                f"将交付状态改为「已完成」→ epic_registry.py --write → 提交并打 tag v{cur_epic.get('目标版本')}"
+                f"  [WARN] {eid} 全部 {len(all_stories)} 张 Story 均已完成，可收尾{extra}："
+                f"将交付状态改为「已完成」→ epic_registry.py --write → {tail}"
             )
 
-    # 2d) 自适应 Maven <revision> 校验：仅当根/一级 POM 声明了 <revision>x.y.z-SNAPSHOT</revision> 时校验
-    current = next((by_id[i] for i in in_progress), None)
-    if current is None:
+    # 2d) Maven 版本校验（按发布模式分流）
+    active_epics: list[Epic] = [by_id[i] for i in in_progress]
+    if not active_epics:
         done = [e for e in epics if e.get("交付状态") == "已完成"]
-        current = done[-1] if done else None
-    if current is not None and SEMVER_RE.match(current.get("目标版本")):
-        expected = f"{current.get('目标版本')}-SNAPSHOT"
-        for pom in [repo / "pom.xml"] + sorted(repo.glob("*/pom.xml")):
-            if not pom.exists():
-                continue
-            m = re.search(r"<revision>\s*(\d+\.\d+\.\d+-SNAPSHOT)\s*</revision>",
-                          pom.read_text(encoding="utf-8", errors="replace"))
-            if m and m.group(1) != expected:
-                errs.append(f"  [FAIL] {rel(pom)} <revision>={m.group(1)}，应为 {expected}（当前 Epic {current.file_id} 的目标版本；"
-                            f"Epic 开始时推进 revision，发布由 CI/Tag 流水线按 {current.get('目标版本')} 执行）")
+        if done:
+            active_epics = [done[-1]]
 
-    # 2e) OpenAPI 契约 info.version 须为干净的 x.y.z，且不高于当前最大 Epic 目标版本
+    # 仅「进行中」或「已完成但尚未打齐 tag（处于收尾提交前窗口）」的 Epic 可授权允许升级父 POM
+    pom_auth_epics: list[Epic] = []
+    if in_progress:
+        pom_auth_epics = [by_id[i] for i in in_progress]
+    elif active_epics:
+        last_done = active_epics[-1]
+        ok_rel, _, present_tags = epic_release_status(last_done, mode, tags)
+        if not ok_rel or (not present_tags and git_has_changes(repo)):
+            pom_auth_epics = [last_done]
+
+    if mode == "unified":
+        current = active_epics[0] if active_epics else None
+        if current is not None and SEMVER_RE.match(current.get("目标版本")):
+            expected = f"{current.get('目标版本')}-SNAPSHOT"
+            for pom in [repo / "pom.xml"] + sorted(repo.glob("*/pom.xml")):
+                if not pom.exists():
+                    continue
+                m = re.search(r"<revision>\s*(\d+\.\d+\.\d+-SNAPSHOT)\s*</revision>",
+                              pom.read_text(encoding="utf-8", errors="replace"))
+                if m and m.group(1) != expected:
+                    errs.append(f"  [FAIL] {rel(pom)} <revision>={m.group(1)}，应为 {expected}（当前 Epic {current.file_id} 的目标版本；"
+                                f"Epic 开始时推进 revision，发布由 CI/Tag 流水线按 {current.get('目标版本')} 执行）")
+    else:
+        # 多服务混仓（per-service / milestone-only）：拦截根 POM + 共享父 POM / BOM 版本误改
+        p_errs, p_warns = check_shared_pom_guard(repo, mode, pom_auth_epics, all_declared_services)
+        errs.extend(p_errs)
+        warns.extend(p_warns)
+        # per-service 对所有进行中 Epic 以及「已完成但尚未打齐 tag、且未被进行中 Epic 接手」的服务逐一校验 POM
+        if mode == "per-service":
+            checked_svcs: set[str] = set()
+            for act in [by_id[i] for i in in_progress]:
+                for svc, sver in epic_svc_versions.get(act.file_id, []):
+                    checked_svcs.add(svc)
+                    s_errs, s_warns = _check_service_pom_and_children(repo, act, svc, sver, rel)
+                    errs.extend(s_errs)
+                    warns.extend(s_warns)
+            # 倒序扫描已完成且未打齐 tag（且未并入他版）的 Epic，确保并行收尾窗口内先完成的服务仍受 POM 校验
+            untagged_done = [
+                e for e in reversed(epics)
+                if e.get("交付状态") == "已完成"
+                and not epic_release_status(e, mode, tags)[0]
+                and not merged_into_other_release(e)
+            ]
+            for ud in untagged_done:
+                for svc, sver in epic_svc_versions.get(ud.file_id, []):
+                    if svc in checked_svcs:
+                        continue
+                    checked_svcs.add(svc)
+                    s_errs, s_warns = _check_service_pom_and_children(repo, ud, svc, sver, rel)
+                    errs.extend(s_errs)
+                    warns.extend(s_warns)
+            # 若既无进行中又无未打 tag 已完成 Epic，对最近一个已完成 Epic 兜底校验（兼容单 Epic 已打 tag 稳态）
+            if not checked_svcs and active_epics:
+                for svc, sver in epic_svc_versions.get(active_epics[-1].file_id, []):
+                    s_errs, s_warns = _check_service_pom_and_children(repo, active_epics[-1], svc, sver, rel)
+                    errs.extend(s_errs)
+                    warns.extend(s_warns)
+
+    # 2e) OpenAPI 契约 info.version 须为干净的 x.y.z，且不高于对应最大目标版本
     api_dir = docs / "api"
     max_ver = max((semver(e.get("目标版本")) for e in epics if SEMVER_RE.match(e.get("目标版本"))), default=None)
+    max_svc_ver = {svc: max(v for _, v in seq) for svc, seq in svc_history.items() if seq}
     if api_dir.is_dir():
         for spec in sorted(api_dir.glob("*/openapi.yaml")):
+            svc_name = spec.parent.name
             head = "\n".join(spec.read_text(encoding="utf-8", errors="replace").splitlines()[:30])
             m = re.search(r"^\s+version:\s*[\"']?([^\"'\s#]+)", head, re.M)
             if not m:
                 errs.append(f"  [FAIL] {rel(spec)} 缺 info.version")
             elif not SEMVER_RE.match(m.group(1)):
                 errs.append(f"  [FAIL] {rel(spec)} info.version={m.group(1)} 不是干净的 x.y.z（禁止带 -Snn 等后缀；见 openapi-conventions.md）")
+            elif mode == "per-service":
+                svc_cap = max_svc_ver.get(svc_name)
+                if svc_cap is not None and semver(m.group(1)) > svc_cap:
+                    errs.append(
+                        f"  [FAIL] {rel(spec)} info.version={m.group(1)} 高于服务 {svc_name} 当前最大目标版本 {'.'.join(map(str, svc_cap))}"
+                    )
             elif max_ver is not None and semver(m.group(1)) > max_ver:
                 errs.append(f"  [FAIL] {rel(spec)} info.version={m.group(1)} 高于当前最大 Epic 目标版本 {'.'.join(map(str, max_ver))}")
 
@@ -321,7 +1020,7 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
             elif not any(e.file_id == m.group(1) and e.file_slug == m.group(2) for e in epics):
                 errs.append(f"  [FAIL] {rel(p)} 找不到同编号同 slug 的 Epic 卡")
 
-    # 3b) 禁止在 docs/reviews/ 落盘任何审查报告文件（审查全部在对话/消息内闭环）
+    # 3b) 禁止在 docs/reviews/ 落盘任何审查报告文件
     rev_root = docs / "reviews"
     if rev_root.is_dir():
         for f in sorted(rev_root.rglob("*")):
@@ -390,7 +1089,7 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
             for f in sorted(d.rglob("*")):
                 if f.is_file() and f.name != ".gitkeep" and not dp_re.match(f.name):
                     errs.append(f"  [FAIL] {rel(f)} 命名不符合 qa/data-profiles/{d.name}/ 约定")
-    # 4c) docs/design/summaries/（可选实现汇总：仅允许 SUMMARY-STORY-E{nn}-xxx-{slug}.md，严禁塞入 DD/REVIEW/杂项）
+    # 4c) docs/design/summaries/
     sum_root = docs / "design" / "summaries"
     if sum_root.is_dir():
         for p in sorted(sum_root.rglob("*")):
@@ -425,7 +1124,7 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
     # 5) 版本总览一致
     if epics:
         idx = epics_dir / INDEX_NAME
-        expected = render_index(epics)
+        expected = render_index(epics, mode)
         if not idx.exists():
             errs.append(f"  [FAIL] 缺 {rel(idx)}（运行 python AI-Native/backend/scripts/epic_registry.py --write 生成）")
         elif idx.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n") != expected:
@@ -433,36 +1132,78 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
     return errs, warns
 
 
-def format_status(docs: pathlib.Path, repo: pathlib.Path) -> str:
+def _format_tag_commands(tags_list: list[str], branch: str) -> str:
+    if not tags_list:
+        return f"git push origin {branch}"
+    tag_cmds = " ; ".join(f"git tag {t}" for t in tags_list)
+    return f"{tag_cmds} ; git push origin {branch} --tags"
+
+
+def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None = None) -> str:
     """实时汇总 Epic 进度、git tag 状态与下一步建议（新人/Agent 入口）。"""
+    mode, mode_err = detect_release_mode(line_root)
     epics = load_epics(docs)
     tags = git_tags(repo)
     dirty = git_has_changes(repo)
     branch = git_branch(repo)
-    lines = ["=== Epic 进度与发布状态 ==="]
+    lines = [f"=== Epic 进度与发布状态（发布模式：{mode}）==="]
+    if mode_err:
+        lines.append(mode_err.strip())
+    if mode == "per-service":
+        lines.append("⚠️ 多服务混仓（per-service）：严禁随业务 Epic 修改根/共享父 pom.xml 或 BOM 版本；仅按本 Epic 受影响服务升版并打 {service}/v{x.y.z} tag（不同服务 Epic 可并行）。")
+    elif mode == "milestone-only":
+        lines.append("⚠️ 多服务混仓（milestone-only）：POM 固定不随 Epic 升版，严禁修改共享父 POM/BOM 或业务服务 POM 版本；仅打里程碑 tag。")
     if not epics:
-        lines.append("尚无 Epic 卡。下一步：起草 docs/requirements/epics/EPIC-E01-{slug}.md（目标版本 0.1.0）。")
+        if mode == "per-service":
+            lines.append("尚无 Epic 卡。下一步：起草 docs/requirements/epics/EPIC-E01-{slug}.md（目标版本填 per-service，并在「发布服务版本」填 {service}@0.1.0）。")
+        else:
+            lines.append("尚无 Epic 卡。下一步：起草 docs/requirements/epics/EPIC-E01-{slug}.md（目标版本 0.1.0）。")
         return "\n".join(lines)
 
+    svc_max: dict[str, tuple] = {}
     for e in epics:
         ver = e.get("目标版本")
-        tag = f"v{ver}"
+        if mode == "per-service":
+            for svc, sver in parse_service_versions(e.get("发布服务版本"))[0]:
+                sv = semver(sver)
+                if svc not in svc_max or sv > svc_max[svc]:
+                    svc_max[svc] = sv
         all_s, passed_s = epic_story_progress(docs, e.file_id)
         story_txt = f"Story {len(passed_s)}/{len(all_s)} 已完成" if all_s else "未拆 Story"
-        if tag in tags:
-            rel_txt = f"已打 tag {tag}"
-        elif merged_into_other_release(e):
+        ok_rel, missing_tags, present_tags = epic_release_status(e, mode, tags)
+        if merged_into_other_release(e):
             rel_txt = "已并入他版发布"
+        elif ok_rel and present_tags:
+            rel_txt = f"已打 tag {', '.join(present_tags)}"
+        elif not present_tags and not missing_tags:
+            rel_txt = "无需打 tag"
+        elif present_tags:
+            rel_txt = f"部分打 tag {len(present_tags)}/{len(present_tags) + len(missing_tags)}（缺 {', '.join(missing_tags)}）"
         else:
-            rel_txt = f"未打 tag {tag}"
-        lines.append(f"  {e.file_id} | {e.get('交付状态'):3s} | 目标 {ver} | {story_txt} | {rel_txt} | {e.get('名称')}")
+            rel_txt = f"未打 tag {', '.join(missing_tags)}"
+        ver_col = f"服务 {e.get('发布服务版本') or ver}" if mode == "per-service" else f"目标 {ver}"
+        lines.append(f"  {e.file_id} | {e.get('交付状态'):3s} | {ver_col} | {story_txt} | {rel_txt} | {e.get('名称')}")
 
     lines.append("")
     lines.append("=== 下一步建议 ===")
     in_prog = [e for e in epics if e.get("交付状态") == "进行中"]
-    if in_prog:
-        e = in_prog[0]
-        ver = e.get("目标版本")
+    untagged = [
+        e for e in epics
+        if e.get("交付状态") == "已完成"
+        and not epic_release_status(e, mode, tags)[0]
+        and not merged_into_other_release(e)
+    ]
+
+    def _append_untagged_hint(e: Epic):
+        _, missing_tags, _ = epic_release_status(e, mode, tags)
+        tag_cmd = _format_tag_commands(missing_tags, branch)
+        lines.append(f"- {e.file_id} 已完成，但 git tag {', '.join(missing_tags)} 尚未创建" + ("（工作区有未提交改动）" if dirty else "") + "：")
+        lines.append(f"  1) 确认门禁全绿后提交：git add -A ; git commit -m \"feat({e.file_id.lower()}): 完成 {e.get('名称') or e.file_slug}\"")
+        lines.append(f"  2) 打 tag 并推送：{tag_cmd}")
+        ver_hint = missing_tags[0] if len(missing_tags) == 1 else "对应服务的 {service}/v{x.y.z}"
+        lines.append(f"  3) 若涉及前端 OpenAPI 契约且前端已接入工作流，推送后按需重发 api-handoff（VERSION 填 {ver_hint}）；无需再回改本仓文档。")
+
+    def _append_in_prog_hint(e: Epic):
         all_s, passed_s = epic_story_progress(docs, e.file_id)
         if not all_s:
             lines.append(f"- {e.file_id} 进行中，尚未拆 Story：按需跑 JSD → HLD → story-splitting。")
@@ -470,32 +1211,55 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path) -> str:
             todo = [s for s in all_s if s not in passed_s]
             lines.append(f"- {e.file_id} 进行中（{len(passed_s)}/{len(all_s)} 已完成），下一张待推进：{todo[0]}。")
         else:
+            need_tags = expected_tags(e, mode)
+            tag_cmd = _format_tag_commands(need_tags, branch)
             lines.append(f"- {e.file_id} 全部 {len(all_s)} 张 Story 已完成，可以收尾发版（一次提交即可完成）：")
             lines.append(f"  1) 将 {e.path.name} 的「交付状态」改为「已完成」，运行：python AI-Native/backend/scripts/epic_registry.py --write")
-            lines.append("  2) 确认全量构建/测试与 bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick 全绿")
-            lines.append(f"  3) 人工确认后一次提交并打 tag：git commit -m \"feat({e.file_id.lower()}): ...\" ; git tag v{ver} ; git push origin {branch} --tags")
-    else:
-        untagged = [e for e in epics if e.get("交付状态") == "已完成"
-                    and f"v{e.get('目标版本')}" not in tags and not merged_into_other_release(e)]
-        if untagged:
-            e = untagged[-1]
-            ver = e.get("目标版本")
-            lines.append(f"- {e.file_id} 已完成，但 git tag v{ver} 尚未创建" + ("（工作区有未提交改动）" if dirty else "") + "：")
-            lines.append(f"  1) 确认门禁全绿后提交：git add -A ; git commit -m \"feat({e.file_id.lower()}): 完成 {e.get('名称') or e.file_slug}\"")
-            lines.append(f"  2) 打 tag 并推送（触发发版 {ver}）：git tag v{ver} ; git push origin {branch} --tags")
-            lines.append(f"  3) 若涉及前端 OpenAPI 契约且前端已接入工作流，推送后按需重发 api-handoff（VERSION 填 v{ver}）；无需再回改本仓文档。")
-        else:
-            planned = [e for e in epics if e.get("交付状态") == "规划中"]
-            if planned:
-                e = planned[0]
-                lines.append(f"- 下一个已规划 Epic：{e.file_id}（{e.get('名称')}，目标版本 {e.get('目标版本')}）")
-                lines.append(f"  将其交付状态改为「进行中」，运行 epic_registry.py --write（若使用 Maven ${{revision}}，同步推进到 {e.get('目标版本')}-SNAPSHOT）。")
+            if mode in ("per-service", "milestone-only"):
+                lines.append("  2) 确认未改动根/共享父 pom.xml 或 BOM 版本（误改会触发门禁阻断）；验证受影响服务闭环（改公共库/父 POM 时全仓）且 validate-skills.sh --quiet-tick 全绿")
             else:
-                next_num = len(epics) + 1
+                lines.append("  2) 确认全量构建/测试与 bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick 全绿")
+            if need_tags:
+                lines.append(f"  3) 人工确认后一次提交并打 tag：git commit -m \"feat({e.file_id.lower()}): ...\" ; {tag_cmd}")
+            else:
+                lines.append(f"  3) 人工确认后直接提交推送（无需打 tag）：git commit -m \"feat({e.file_id.lower()}): ...\" ; {tag_cmd}")
+
+    if mode in ("per-service", "milestone-only") and (untagged or in_prog):
+        # 多服务混仓支持并行：先逐条列出所有已完成待打 tag 收尾的 Epic，再逐条列出进行中 Epic
+        for e in untagged:
+            _append_untagged_hint(e)
+        for e in in_prog:
+            _append_in_prog_hint(e)
+    elif in_prog:
+        for e in in_prog:
+            _append_in_prog_hint(e)
+    elif untagged:
+        _append_untagged_hint(untagged[-1])
+    else:
+        planned = [e for e in epics if e.get("交付状态") == "规划中"]
+        if planned:
+            e = planned[0]
+            lines.append(f"- 下一个已规划 Epic：{e.file_id}（{e.get('名称')}，目标版本 {e.get('目标版本')}）")
+            if mode == "unified":
+                lines.append(f"  将其交付状态改为「进行中」，运行 epic_registry.py --write（若使用 Maven ${{revision}}，同步推进到 {e.get('目标版本')}-SNAPSHOT）。")
+            elif mode == "per-service":
+                lines.append(f"  将其交付状态改为「进行中」并填实「发布服务版本」，运行 epic_registry.py --write（严禁改动根/共享父 pom.xml 或 BOM，仅按需推进受影响服务自身 POM）。")
+            else:
+                lines.append("  将其交付状态改为「进行中」，运行 epic_registry.py --write（固定 POM 模式，无需修改任何 pom.xml 版本）。")
+        else:
+            next_num = len(epics) + 1
+            if mode == "per-service":
+                ref_txt = "；各服务当前最高版本：" + ", ".join(
+                    f"{s}@{'.'.join(map(str, v))}" for s, v in sorted(svc_max.items())
+                ) if svc_max else ""
+                lines.append(
+                    f"- 当前所有 Epic 已完成并打 tag，可开启新 Epic：E{next_num:02d}（目标版本填 per-service，并在「发布服务版本」按受影响服务递增{ref_txt}）："
+                )
+            else:
                 last_ver = max((semver(e.get("目标版本")) for e in epics if SEMVER_RE.match(e.get("目标版本"))), default=(0, 0, 0))
                 next_ver = f"{last_ver[0]}.{last_ver[1] + 1}.0"
                 lines.append(f"- 当前所有 Epic 已完成并打 tag，可开启新 Epic：E{next_num:02d}（建议目标版本 {next_ver}）：")
-                lines.append(f"  用 journey-scenario-design / high-level-design 起草 EPIC-E{next_num:02d}-{{slug}}.md，确认后运行 --write。")
+            lines.append(f"  用 journey-scenario-design / high-level-design 起草 EPIC-E{next_num:02d}-{{slug}}.md，确认后运行 --write。")
     return "\n".join(lines)
 
 
@@ -508,14 +1272,18 @@ def _project_paths():
 def main(argv):
     line_root, repo, docs = _project_paths()
     if "--status" in argv:
-        print(format_status(docs, repo))
+        print(format_status(docs, repo, line_root))
         return 0
     if "--write" in argv:
+        mode, mode_err = detect_release_mode(line_root)
+        if mode_err:
+            print(mode_err)
+            return 1
         epics = load_epics(docs)
         out = docs / "requirements" / "epics" / INDEX_NAME
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(render_index(epics), encoding="utf-8", newline="\n")
-        print(f"written {out.relative_to(repo)} ({len(epics)} epics)")
+        out.write_text(render_index(epics, mode), encoding="utf-8", newline="\n")
+        print(f"written {out.relative_to(repo)} ({len(epics)} epics, mode={mode})")
         return 0
     errs, warns = gate(docs, repo, line_root)
     for m in errs + warns:

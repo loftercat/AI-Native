@@ -40,7 +40,7 @@ description: >-
 
 | # | 资产 | 路径 | 缺失时 |
 |---|------|------|--------|
-| 1 | Epic/PRD | `docs/requirements/epics/EPIC-E{nn}-*.md` | **阻断**。Epic 卡缺失需本 Skill 从 PRD 起草时，按 [epic-input-template.md](templates/epic-input-template.md) 填表头（编号 = 现有最大编号 + 1、交付状态、前置 Epic、目标版本且不得与已有 Epic 重复）；落盘后同步运行 `python AI-Native/backend/scripts/epic_registry.py --write`（若用 Maven `${revision}` 则同步推进）并提醒前置 Epic 打 tag。Epic 来源：PRD 提炼，或 JSD 先行时由 journey-scenario-design 起草；旅程仅轻量文字时建议先跑 JSD 展开 |
+| 1 | Epic/PRD | `docs/requirements/epics/EPIC-E{nn}-*.md` | **阻断**。Epic 卡缺失需本 Skill 从 PRD 起草时，先读取画像 `§5.4 P-1` 发布模式（若为多服务混仓但尚未写明 `发布模式`，仅首次暂停问用户选定 `unified / per-service / milestone-only` 并回写画像 `P-1`，已定则不再重复问），再按 [epic-input-template.md](templates/epic-input-template.md) 填表头（编号 = 现有最大编号 + 1、交付状态、前置 Epic、目标版本及 `per-service` 的 `发布服务版本`）；落盘后同步运行 `python AI-Native/backend/scripts/epic_registry.py --write`（**仅 `unified` 模式**按需推进根 Maven `${revision}`；**多服务混仓严禁改根/共享父 `pom.xml` 或 BOM 版本**）并提醒前置 Epic 打齐对应 tag。Epic 来源：PRD 提炼，或 JSD 先行时由 journey-scenario-design 起草；旅程仅轻量文字时建议先跑 JSD 展开 |
 | 1b | JSD（建议） | `docs/requirements/epics/JSD-EPIC-*.md`（旅程+场景） | 降级；有则 HLD §5 关键流程与 §10 建议 Story **引用其旅程编号 J*／场景编号**，勿重复展开 |
 | 2 | HLD 模板 | `templates/hld-template.md` | **阻断** |
 | 3 | 边界指引 | `references/hld-dd-boundary-guide.md` | **阻断** |

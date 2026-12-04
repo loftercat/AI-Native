@@ -20,7 +20,7 @@
 - **独立只读审查不落盘**：接入 / 阶段工件（JSD·HLD·DD·TS） / Story / 代码 4 道独立只读审查均在对话 / 子代理消息内闭环，**严禁在 `docs/reviews/` 下创建任何审查报告文件**（`validate-skills.sh` §4 强制拦截）。
 
 - **编号从哪来**：新 Epic 卡由 `journey-scenario-design` / `high-level-design` 起草时分配，**新编号 = 现有 `EPIC-E{nn}-*` 最大编号 + 1**；下游 Skill 只从直接输入取编号（拆卡取自 HLD/Epic，DD/TS/编码/IT/QA 取自 Story 所在目录，bugfix 取自受影响 Story，推不出则询问），**禁止凭记忆或沿用上一个 Epic 的编号**。
-- **版本号不是主键**：目标版本与交付状态（`规划中 / 进行中 / 已完成`）写在 Epic 卡上，是否已发布以 `git tag v{目标版本}` 为准（见 [docs/agile/card-naming-conventions.md](../docs/agile/card-naming-conventions.md)「版本与发布」）。
+- **版本号不是主键**：目标版本与交付状态（`规划中 / 进行中 / 已完成`）写在 Epic 卡上，发布模式在画像 `§5.4 P-1` 声明（`unified` 默认打 `v{目标版本}`；多服务混仓 `per-service` 填 `发布服务版本` 并打 `{service}/v{x.y.z}`；`milestone-only` POM 固定不升版、打里程碑 tag `v{目标版本}`；后两者严禁随业务 Epic 改根/共享父 `pom.xml` 或 BOM 版本，见 [docs/agile/card-naming-conventions.md](../docs/agile/card-naming-conventions.md)「版本与发布」）。
 - `slug`：小写英文连字符，简短表意；序号：三位数字，Epic 内从 `001` 递增。
 - Golden 范本：`docs/requirements/_golden/` 等（不用真实 Epic 编号）。
 - **机器校验**：`validate-skills.sh` §4「Epic 编号门禁」对以上命名、目录与 Epic 卡一致性做 FAIL 级校验。

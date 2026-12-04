@@ -27,7 +27,7 @@
 
 ### Epic 编号与版本
 
-- **工件主键 = Epic 编号** `E{nn}`：Epic 卡（`docs/requirements/epics/EPIC-E{nn}-{slug}.md`）表头的「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是**唯一事实源**；**是否已发布直接以 `git tag v{目标版本}` 为准**（不设全局迭代指针，不回填 commit SHA）。
+- **工件主键 = Epic 编号** `E{nn}`：Epic 卡（`docs/requirements/epics/EPIC-E{nn}-{slug}.md`）表头的「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是**唯一事实源**；**是否已发布按画像 §5.4 P-1 的发布模式以 `git tag` 为准**（`unified` / `milestone-only` 为 `v{目标版本}`；多服务混仓 `per-service` 为逐服务 `{service}/v{x.y.z}`；不设全局迭代指针，不回填 commit SHA）。
 - **查看当前进度（新人入口）**：随时运行 `python AI-Native/backend/scripts/epic_registry.py --status`，直接输出当前进度与下一步命令。
 - **新 Epic 编号** = 现有最大编号 + 1；下游 Skill 只从直接输入取编号（见 [rules/card-naming-conventions.md](rules/card-naming-conventions.md)）。
 - **版本总览**：`docs/requirements/epics/README.md`，改完 Epic 卡后运行 `python AI-Native/backend/scripts/epic_registry.py --write` 重新生成（禁止手改）。
@@ -73,8 +73,8 @@ QA 专员另有一条专线（同源 Story，非上下游）：Story + OpenAPI �
 
 ### Epic 开始
 
-1. 起草 Epic 卡：`docs/requirements/epics/EPIC-E{nn}-{slug}.md`（编号 = 现有最大编号 + 1；交付状态「进行中」、前置 Epic、目标版本 `0.y.0` 且不得与已有 Epic 重复；同一时刻最多 1 个「进行中」Epic）。
-   - 落盘后：运行 `python AI-Native/backend/scripts/epic_registry.py --write`；若项目使用 Maven `${revision}`，把 `<revision>` 推进到 `0.y.0-SNAPSHOT`；前置 Epic 尚未打 `v{目标版本}` tag 时校验器会提示。
+1. 起草 Epic 卡：`docs/requirements/epics/EPIC-E{nn}-{slug}.md`（编号 = 现有最大编号 + 1；交付状态「进行中」、前置 Epic；`unified` / `milestone-only` 填目标版本 `0.y.0` 且不得重复，`per-service` 可填 `per-service` 并在「发布服务版本」列齐本 Epic 受影响服务的 `service@x.y.z`；`unified` 全仓最多 1 个「进行中」Epic，多服务混仓服务集合互不相交且不涉父 POM 升级时允许并行）。
+   - 落盘后：运行 `python AI-Native/backend/scripts/epic_registry.py --write`；**仅在 `unified` 模式且使用 Maven `${revision}` 时**把根 `<revision>` 推进到 `0.y.0-SNAPSHOT`（**多服务混仓 `per-service` / `milestone-only` 严禁随业务 Epic 修改根/共享父 `pom.xml` 或 BOM 版本**，`per-service` 仅推进受影响服务自身 POM，`milestone-only` 不改任何 POM）；前置 Epic 尚未打齐对应 tag 时校验器会提示。
    - **想先做后面的内容**：编号只代表身份、不代表执行顺序——先把中间的 Epic 建卡置「规划中」占位（编号必须连续），再建要做的 Epic 置「进行中」。
 2. 手上是**原始需求**（PRD 草稿 / 口头 / 原型）→ 对 Agent 说：*「用 journey-scenario-design 把 <需求线索> 展开成 JSD」*；**Epic §4 旅程已详尽**（主路径完整且异常/备选场景已列）→ 跳过 JSD，直接下一步；仅有轻量文字描述 → 先跑 journey-scenario-design。
 3. 对 Agent 说：*「用 high-level-design 基于 EPIC-xxx 出 HLD」*。
@@ -100,11 +100,14 @@ QA 专员另有一条专线（同源 Story，非上下游）：Story + OpenAPI �
 
 ### Epic 收尾与发布（一次提交、无二次返工）
 
-> 最后一张 Story 标为「已完成」后，`validate-skills.sh` 会自动提醒可收尾；随时运行 `python AI-Native/backend/scripts/epic_registry.py --status` 也可查看精确命令。
+> 最后一张 Story 标为「已完成」后，`validate-skills.sh` 会自动提醒可收尾；随时运行 `python AI-Native/backend/scripts/epic_registry.py --status` 可按画像 `§5.4 P-1` 的**发布模式**自动输出精确命令。
 
-1. 将 Epic 卡「交付状态」改为「已完成」，运行 `python AI-Native/backend/scripts/epic_registry.py --write` 刷新版本总览（归档摘要 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 为**可选**，需要阶段复盘时再生成）。
-2. 全量构建测试 + `bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick` 全绿。
-3. 人工确认后**一次性提交、打 tag 并推送**：`git commit` → `git tag v0.y.0` → `git push origin <branch> --tags`。**推完即结束，无需再回头改 Epic 卡或二次提交**；若前端已接入工作流且有契约变更，再按需重发 `api-handoff`（`VERSION` 填 `v0.y.0`）。
+1. 将 Epic 卡「交付状态」改为「已完成」（`per-service` 模式须确保表头 `发布服务版本` 已填实，如 `order-service@1.2.0, bff-admin@0.5.0`），运行 `python AI-Native/backend/scripts/epic_registry.py --write` 刷新版本总览（归档摘要 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 为**可选**，需要阶段复盘时再生成）。
+2. **严守发布模式与父 POM 边界**（由 `epic_registry.py` 自动校验）：
+   - **`unified`（全仓统一版本，默认）**：全量构建测试 + `bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick` 全绿；人工确认后一次性提交并打全局 tag：`git commit` → `git tag v0.y.0` → `git push origin <branch> --tags`。
+   - **`per-service`（多服务混仓独立版本）**：**严禁随业务 Epic 修改根 `pom.xml` 或共享父 POM / BOM（`*-parent`/`*-bom`/`*-dependencies`）的 `<version>` / `<revision>`**（一旦改动将被 `epic_registry.py` 直接 `[FAIL]` 阻断并提示交人决策——须回滚，或确属全仓基线升级时在当前 Epic 卡表头显式补 `| 允许升级父POM | 是 |`）；仅升本 Epic 受影响服务自身 POM 版本；未改父 POM/公共库/跨服务 `*-api` 时可跑受影响服务闭环 `mvn -B -o -pl "<涉及服务模块>" -am -amd clean verify`（改公共基建仍须全仓 `clean verify`）+ `validate-skills.sh --quiet-tick` 全绿；人工确认后一次性提交并**按服务逐个打 tag**：`git commit` → `git tag {service-a}/v1.2.0 ; git tag {service-b}/v0.5.0` → `git push origin <branch> --tags`。
+   - **`milestone-only`（多服务混仓固定 POM · 纯镜像发布）**：**严禁修改共享父 POM/BOM 及业务服务 POM 版本**（误改共享父 POM/BOM 同样直接 `[FAIL]` 阻断）；验证受影响服务闭环（改公共基建全仓）+ `validate-skills.sh --quiet-tick` 全绿；人工确认后一次性提交并打里程碑 tag `v0.y.0`（纯快照标记，不触发全仓 Maven 升版）。
+3. **推完即结束，无需再回头改 Epic 卡或二次提交**；若前端已接入工作流且有契约变更，再按需重发 `api-handoff`（`VERSION` 填本次实际 tag：`v0.y.0` 或 `{service}/v{x.y.z}`）。
 
 ---
 

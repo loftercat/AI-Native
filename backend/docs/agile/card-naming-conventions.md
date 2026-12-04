@@ -1,6 +1,6 @@
 # 敏捷卡片命名约定
 
-工件主键：**Epic 编号** `E{nn}`（例 `E01`）。Epic 卡是编号与目标版本的**唯一事实源**；是否已发布以 `git tag v{目标版本}` 为准。
+工件主键：**Epic 编号** `E{nn}`（例 `E01`）。Epic 卡是编号与目标版本的**唯一事实源**；是否已发布按画像 `§5.4 P-1` 发布模式以 `git tag` 为准（`v{目标版本}` 或多服务混仓 `{service}/v{x.y.z}`）。
 
 > 本文件是命名/落点契约；工作流全景见 [AI-Native/README.md](../../../README.md) 与 [rules/project-layout.md](../../rules/project-layout.md)。
 
@@ -40,22 +40,26 @@
 | `story-splitting` | 输入的 HLD / Epic 卡表头「编号」 |
 | `detail-design` / `test-spec-alignment` / `feature-coding` / `integration-test-design` / QA 专线 | Story 所在目录名 |
 | `bugfix` | 受影响 Story 所属 Epic；推不出时询问 |
-| `api-handoff` | Epic 对应的 `v{目标版本}` git tag（未打 tag 时 `v{目标版本}-rc1`） |
+| `api-handoff` | Epic 对应的 `git tag`（`v{目标版本}` 或 `per-service` 下的 `{service}/v{x.y.z}`；未打 tag 时用短 SHA 并标注「未打 tag」） |
 | `frontend-*` | 后端 `docs/handoff/stories-index.md` 中的 `STORY-E{nn}-*` / 对应 Epic 卡；纯 UI 卡询问用户 |
 
 > `config/current-sprint` 与 `docs/agile/sprint-registry.yaml` 已废弃；校验器发现它们重新出现即 FAIL。
 
 ## 版本与发布
 
-Epic 卡表头必含：`编号`、`状态`（文档评审：草稿 / 评审中 / 已确认）、`交付状态`（`规划中 / 进行中 / 已完成`）、`前置 Epic`、`目标版本`（语义化版本 `x.y.z`）。
+Epic 卡表头必含：`编号`、`状态`（文档评审：草稿 / 评审中 / 已确认）、`交付状态`（`规划中 / 进行中 / 已完成`）、`前置 Epic`、`目标版本`（语义化版本 `x.y.z`；`per-service` 模式可填业务里程碑 `x.y.z` 或 `per-service`）。
 
-- **是否已发布直接看 `git tag`**（如 `v0.2.0`）：不在 Epic 卡里维护「已发布」状态、不手填 commit SHA，避免「先打 tag 还是先改文档」的二次提交死循环。
+- **三种发布模式（在画像 `§5.4 P-1` 声明，缺省 `unified`）**：
+  - **`unified`（全仓统一版本，默认）**：全仓共用一套版本号；是否已发布看 `git tag v{目标版本}`；若根/一级 POM 声明了 `<revision>x.y.z-SNAPSHOT</revision>`，门禁校验其与当前 Epic `{目标版本}-SNAPSHOT` 一致。
+  - **`per-service`（多服务混仓独立版本）**：Epic 表头须增加 **`发布服务版本`**（如 `order-service@1.2.0, bff-admin@0.5.0`，规划中可写 `[TBD]`，纯基线/文档 Epic 写 `无`），按服务分别打 **`{service}/v{x.y.z}`** tag；判重与 OpenAPI `info.version` 均按服务维度独立校验，仅校验本 Epic 声明的受影响服务 POM（不碰未改动服务）。
+  - **`milestone-only`（多服务混仓固定 POM · 纯镜像发布）**：Epic 表头可增加 **`涉及服务`**；所有 POM 保持常驻版本永不随 Epic 升版，跳过全部 POM `<revision>` 校验，`目标版本` 仅作业务里程碑 tag `v{目标版本}`。
+- **多服务混仓共享父 POM / BOM 防误改阻断（FAIL）**：在 `per-service` / `milestone-only` 模式下，`epic_registry.py` 自动识别并保护根 `pom.xml`、一级共享 `*-parent`/`*-bom`/`*-dependencies` POM 以及被多模块跨目录引用的共享父 POM，精准比对 `HEAD` 与 `merge-base(HEAD, @{upstream})` 的顶层 `<version>` 及 `<properties>/<revision>`（改第三方 `<dependencyManagement>` 依赖版本不误报）；若检测到变更且当前活跃 Epic 未显式声明 `| 允许升级父POM | 是 |`，直接 **`[FAIL]` 阻断并提示停下交由用户决策**（回滚共享父 POM 版本，或确认属全仓基线升级后补充声明放行）。
+- **是否已发布直接看 `git tag`**（`v{x.y.z}` 或 `{service}/v{x.y.z}`）：不在 Epic 卡里维护「已发布」状态、不手填 commit SHA，避免「先打 tag 还是先改文档」的二次提交死循环。
 - **版本说明（可选）**：卡内 `## 发布记录` 仅用于记录补丁版本（`0.x.1`）或合并发布备注（如「并入 `v0.2.0`」），不作为发布门禁；归档摘要 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 同样为可选（需要复盘时再生成）。
-- 约定：一个 Epic 完成 = 一次 minor 发布（E01→`0.1.0`、E02→`0.2.0`…，首个正式里程碑发 `1.0.0`）。
-- **同一时刻最多 1 个 Epic 处于「进行中」**（FAIL）。
-- **目标版本不得重复**（FAIL）；应随编号递增（不递增 WARN，允许「规划中」Epic 调整顺序）。
-- **Maven `<revision>` 自适应校验**（FAIL）：若项目使用 Maven `${revision}`（如 `0.x.0-SNAPSHOT`），`<revision>` 须等于「进行中」Epic（无则取编号最大的「已完成」Epic）的 `{目标版本}-SNAPSHOT`；不使用 `${revision}` 的项目自动跳过。
-- **OpenAPI `info.version` 校验**（FAIL）：`docs/api/*/openapi.yaml` 的 `info.version` 须为干净的 `x.y.z`（禁止 `-Snn` 等后缀），且不高于当前最大 Epic 目标版本。
-- **收尾 / 前置未打 tag 提醒**（WARN）：进行中 Epic 全部 Story 表头状态为「已完成」时提醒可收尾；前置 Epic 未「已完成」或未打 `v{目标版本}` tag 时提醒。
+- 约定：`unified` / `milestone-only` 下一个 Epic 完成 = 一次 minor 推进（E01→`0.1.0`、E02→`0.2.0`…，首个正式里程碑发 `1.0.0`）；`per-service` 下各服务各自遵循 SemVer 独立推进。
+- **并发「进行中」Epic 约束（FAIL）**：`unified` 模式全仓同一时刻最多 1 个「进行中」Epic；多服务混仓（`per-service` / `milestone-only`）当各进行中 Epic 均明确声明了服务范围（`发布服务版本` / `涉及服务`）、**服务集合互不相交**且均不涉及全仓父 POM 升级时允许并行，同一服务重叠、未声明范围或涉及父 POM 升级即 FAIL。
+- **版本不得重复**（FAIL）：`unified` / `milestone-only` 全局不重复、`per-service` 按 `(service, version)` 维度不重复；未随编号递增给 WARN（允许「规划中」Epic 调整顺序）。
+- **OpenAPI `info.version` 校验**（FAIL）：`docs/api/*/openapi.yaml` 的 `info.version` 须为干净的 `x.y.z`（禁止 `-Snn` 等后缀），且不高于对应最大目标版本（`per-service` 按服务自身最大版本比对）。
+- **收尾 / 前置未打 tag 提醒**（WARN）：进行中 Epic 全部 Story 表头状态为「已完成」时提醒可收尾；前置 Epic 未「已完成」或未打齐对应 tag 时提醒。
 - **编号连续、不跳号**（FAIL）：要先做后面的内容，就把中间的 Epic 建卡置「规划中」占位。
-- **进度与总览**：随时运行 `python AI-Native/backend/scripts/epic_registry.py --status` 查看实时进度、git tag 与下一步命令；修改 Epic 卡后运行 `--write` 刷新 `docs/requirements/epics/README.md`（禁止手改，校验器比对不一致即 FAIL）。
+- **进度与总览**：随时运行 `python AI-Native/backend/scripts/epic_registry.py --status` 查看实时进度、发布模式、git tag 与下一步命令；修改 Epic 卡或切换发布模式后运行 `--write` 刷新 `docs/requirements/epics/README.md`（禁止手改，校验器比对不一致即 FAIL）。
