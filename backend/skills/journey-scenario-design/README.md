@@ -5,6 +5,7 @@
 | [jsd-template.md](templates/jsd-template.md) | JSD 落盘模板（Persona + 旅程图 + 场景矩阵） |
 | [concepts-guide.md](references/concepts-guide.md) | 概念定义与划分标准（官方权威出处；旅程/场景分几条的判定标准） |
 | [scenario-branch-checklist.md](references/scenario-branch-checklist.md) | 场景分支挖掘清单（24 维度逐场景扫描） |
+| [glossary-intake.md](references/glossary-intake.md) | 外部领域词表探测、筛选与增量接入（JSD / HLD 条件步骤） |
 
 执行 Skill：`skills/journey-scenario-design/SKILL.md`
 
