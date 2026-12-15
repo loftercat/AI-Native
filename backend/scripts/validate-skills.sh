@@ -37,7 +37,7 @@ $PY - <<'PYEOF'
 import os, pathlib, re, sys
 
 sys.path.insert(0, os.environ["SCRIPTS_DIR"])
-from openapi_ops import extract_operations
+from openapi_ops import check_openapi_refs, extract_operations_from_text
 
 ROOT = pathlib.Path(".").resolve()
 SCAN_ROOTS = [ROOT / d for d in
@@ -357,11 +357,23 @@ def handoff_gate():
         if source is None:
             errs.append(f"  [FAIL] {snap.name} 找不到权威源 docs/api/{service}/openapi.yaml")
             continue
-        if normalized_text(snap) != normalized_text(source):
+        snap_text = normalized_text(snap)
+        if snap_text != normalized_text(source):
             errs.append(f"  [FAIL] {snap.name} 与 {source} 不一致（契约已变更但 handoff 未重发）")
-        parsed, parse_errors = extract_operations(snap)
+        parsed, parse_errors = extract_operations_from_text(snap_text, snap.name)
+        ref_errors, _ = check_openapi_refs(snap_text, snap.name)
         for item in parse_errors:
             errs.append("  [FAIL] " + item)
+        for item in ref_errors:
+            if "tab 缩进" in item.lower() and any("tab 缩进" in x.lower() for x in parse_errors):
+                continue
+            errs.append("  [FAIL] " + item)
+        seen_snap_ops = set()
+        for operation in parsed:
+            oid = operation["operation_id"]
+            if oid in seen_snap_ops:
+                errs.append(f"  [FAIL] {snap.name}: 重复的 operationId -> {oid}")
+            seen_snap_ops.add(oid)
         ops = [operation["operation_id"] for operation in parsed]
         if not ops and not parse_errors:
             errs.append(f"  [FAIL] {snap.name} 无 operationId（契约不完整，回 detail-design 补）")
@@ -392,6 +404,31 @@ def handoff_gate():
 h_errs, h_warns = handoff_gate()
 errors.extend(h_errs)
 warnings.extend(h_warns)
+
+# ── 5b) 项目根 OpenAPI 契约 $ref / operationId 轻量提醒（仅 WARN，零破坏兼容老项目）─────────────
+def openapi_source_warn_gate():
+    warns = []
+    if PROJ_DOCS is None:
+        return warns
+    api_dir = PROJ_DOCS / "api"
+    if not api_dir.is_dir():
+        return warns
+    for spec in sorted(api_dir.glob("*/openapi.yaml")):
+        rel_spec = str(spec.relative_to(_PROJECT_ROOT)).replace("\\", "/")
+        text = normalized_text(spec)
+        ref_errs, _ = check_openapi_refs(text, rel_spec)
+        for item in ref_errs:
+            warns.append("  [WARN] " + item)
+        ops, _ = extract_operations_from_text(text, rel_spec)
+        seen_ids = set()
+        for op in ops:
+            oid = op["operation_id"]
+            if oid in seen_ids:
+                warns.append(f"  [WARN] {rel_spec}: 重复的 operationId -> {oid}")
+            seen_ids.add(oid)
+    return warns
+
+warnings.extend(openapi_source_warn_gate())
 
 # ── 6) Lombok 白名单（rules/java-project.md「Lombok 使用约定」）─────────────
 # Lombok 注解为 SOURCE 级，ArchUnit 无法检查；扫描项目根全部 Java 源码（含多模块与单模块仓；无 Java 项目静默跳过）。

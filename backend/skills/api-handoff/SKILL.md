@@ -70,9 +70,9 @@ description: >-
 
 | 检查 | 判定 |
 |------|------|
-| 文件存在且 YAML 可解析 | `python -c "yaml.safe_load(...)"` 或等价 |
-| 每个 operation 有 `operationId` 且**全局唯一** | 缺失/重复 → 阻断，提示回 `detail-design` 补 |
-| 每个 operation 有 `x-stories` | 缺失 → 阻断（索引无法生成） |
+| 文件存在、零 Tab、结构合法且全量 `$ref` 零悬空 | 运行 `python scripts/openapi_ops.py --check docs/api/{服务标识}/openapi.yaml`（零三方依赖，一站式校验 Tab / `$ref` / `operationId` / `x-stories`） |
+| 每个 operation 有 `operationId` 且**文档内全局唯一** | 缺失/重复 → 阻断，提示回 `detail-design` 补 |
+| 每个 operation 有 `x-stories`（行内数组） | 缺失或块状写法 → 阻断（索引无法生成） |
 | `info.description` 含全局约定 | 至少覆盖 Result 语义、对外 ID、幂等、额度、错误码分段；缺任一项 → 阻断 |
 
 > 契约缺元数据时**不要**在本 Skill 里补写契约——那属于 `detail-design`。阻断并给出要补的清单。

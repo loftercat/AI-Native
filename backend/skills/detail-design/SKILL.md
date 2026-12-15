@@ -97,7 +97,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
    - 异步事件契约（若有）：按画像 §5.4 E-4
    - 表结构：`docs/schema/{服务标识}/schema.md`（每服务独立数据库与迁移脚本）
 4. **存量代码扫描**（增量场景）：
-   - 扫描归属服务的 BFF、`*-api`、`*-impl` 已有接口、Client、Service、持久化代码，供 §8.4 修改清单对齐
+   - 扫描归属服务的 BFF、`*-api`、`*-impl` 已有接口、Client、Service、持久化代码，供 §8.4 修改清单对齐；优先运行 `python scripts/gen_code_map.py --stdout --service <涉及服务>`（或读已刷新的本地代码地图）1 秒获取路由、表/XML、DDL 下一版本号、枚举常量与跨模块接口签名，避免全仓 `glob` 漫游
 
 ### 步骤 4：信息缺口评估与提问
 
@@ -211,7 +211,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
    - §4.4 填 **代码落点（§8）** + **薄/中/厚**；写操作 §6.2 用条件 `UPDATE`，非默认全量 save
 3. **Epic 编号**：用户指令 > Story 目录名 > 询问（无全局指针）
 4. **路径**：`docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-{slug}.md`
-5. **OpenAPI**：diff 摘要 → **用户确认** → 合并到 `docs/api/{服务标识}/openapi.yaml`
+5. **OpenAPI**：diff 摘要 → **用户确认** → 合并到 `docs/api/{服务标识}/openapi.yaml`；当主契约较大或为增量追加时，优先将本次增量写入独立临时 `.yaml` 并通过 `python scripts/merge_openapi_delta.py --target docs/api/{服务标识}/openapi.yaml --source <delta.yaml>` 预演（校验零 Tab、全量 `$ref` 零悬空、同 path 新 method 合并与 `operationId` 唯一）后加 `--write` 落盘并清理临时文件——**严禁把数百行完整 OpenAPI YAML 塞进 DD 正文**（守住 300–450 行精简目标、防双份契约源漂移）
 6. **同名 DD**：不静默覆盖，提示覆盖/重命名
 7. **安全边界**：仅写详设、OpenAPI、schema 约定路径
 8. **送审**：按 [rules/artifact-review.md](../../rules/artifact-review.md) §二 的 DD 三项必查派独立只读审查人（可与 TS 并行送审；要求首轮每批并行 6–10 个 `read_file`），在对话 / 子代理消息内闭环（**严禁落盘 `docs/reviews/` 报告文件**），通过后状态改「已确认」

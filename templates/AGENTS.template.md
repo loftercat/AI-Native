@@ -82,7 +82,7 @@
 8. **公共库边界**：严格遵守画像 §5.4 P-6，禁止向 `{common}` 塞入业务 DTO/DO 或业务代码。
 9. **文档与 Git 提交说明中文，代码标识符英文**；保持 diff 小。
 10. **工件编号 = Epic 编号 `E{nn}`**（`rules/card-naming-conventions.md`）：Epic 卡表头「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是唯一事实源，是否已发布按画像 §5.4 P-1 发布模式（`unified` 打 `v{目标版本}` / `per-service` 打 `{service}/v{x.y.z}` / `milestone-only` 打里程碑 tag `v{目标版本}`）以 `git tag` 为准（不设全局迭代指针）；**多服务混仓（`per-service` / `milestone-only`）严禁随业务 Epic 修改根/共享父 `pom.xml` 或 BOM 版本**（误改将被 `epic_registry.py` 直接阻断交人决策）。
-11. **执行节奏与薄调度红线**（`AI-Native/backend/USAGE.md`「执行节奏」）：不空等（L3 差量复审与全量 `clean verify` 并行）、卡内 `-pl` 不带 `-am` 且纯单测走 `mvn test`、编码与 L3 修复期含 IT 仅跑定点 `-Dit.test` 保 Cache TTL（纯单测 `*-api` 不跳单测；改共享装配/可选依赖须做下游烟雾验证）、全量验证每张 Story 收尾 1 次、复审按例外、审查首轮批量并行读文件；**主会话薄调度硬红线**：承担 ≥ 1 张 Story 详设（DD/TS）或编码/测试时，**严禁在主会话直接写详设/源码/测试**（仅豁免 L0 极小改、1–2 文件纯单点 `bugfix` 且上下文 `<30%`、或无子代理环境），须派执行子代理落地（默认 1 代理 / 仅高侵入大卡拆 2 段 + `send_message` 复用修 L3 + 写串读并）。
+11. **执行节奏与薄调度红线**（`AI-Native/backend/USAGE.md`「执行节奏」）：不空等（L3 差量复审与全量 `clean verify` 并行）、卡内 `-pl` 不带 `-am` 且纯单测走 `mvn test`、编码与 L3 修复期含 IT 仅跑定点 `-Dit.test` 保 Cache TTL（纯单测 `*-api` 不跳单测；改共享装配/可选依赖须做下游烟雾验证）、全量验证每张 Story 收尾 1 次、复审按例外、审查首轮批量并行读文件；派发前可用 `python AI-Native/backend/scripts/gen_code_map.py --stdout [--service <服务>]` 1 秒取精确坐标与样板（防子代理全仓漫游），大 OpenAPI 增量合并优先用 `merge_openapi_delta.py`；**主会话薄调度硬红线**：承担 ≥ 1 张 Story 详设（DD/TS）或编码/测试时，**严禁在主会话直接写详设/源码/测试**（仅豁免 L0 极小改、1–2 文件纯单点 `bugfix` 且上下文 `<30%`、或无子代理环境），须派执行子代理落地（默认 1 代理 / 仅高侵入大卡拆 2 段 + `send_message` 复用修 L3 + 写串读并）。
 
 ---
 
@@ -122,7 +122,7 @@
 - **代码审查**：`AI-Native/backend/rules/code-review.md`（L0–L3；P0–P3 按档位闭环；审查通过前禁止 commit/push，仅消息内闭环不落盘）。
 - **Story 审查**：`AI-Native/backend/rules/story-review.md`（拆卡后、进详设前；Blocker=0 后将 Story 状态改「已确认」，仅消息内闭环不落盘）。
 - **阶段工件审查**：`AI-Native/backend/rules/artifact-review.md`（JSD / HLD / DD / TS 进入下一环前；P0/P1 必修，修完回复闭环记录即通过，仅例外情形复审，不落盘）。
-- **自动门禁**：`mvn verify`（或等价）、`bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick`（含 §4 Epic 编号门禁、§5 handoff 一致性、§6 Lombok 白名单扫描）、相对链接 0 断链。
+- **自动门禁**：`mvn verify`（或等价）、`bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick`（含 §4 Epic 编号门禁、§5 handoff 一致性与 `$ref` 零悬空、§6 Lombok 白名单扫描）、相对链接 0 断链。
 
 ---
 

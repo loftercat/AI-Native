@@ -142,7 +142,7 @@ description: >-
 | 入口 API 测试 | 各 BFF 或领域服务 `src/test/java/` — `@WebMvcTest` / MockMvc |
 | 单服务集成测试 | 各微服务 `src/test/java/`（`{Scenario}IT`/`*ScenarioIT`，归 `integration-test-design` Skill） |
 
-扫描现有 Java 与测试，对照 AC 产出**缺口清单**。
+扫描现有 Java 与测试，对照 AC 产出**缺口清单**（若派发简报未附代码坐标，优先运行 `python scripts/gen_code_map.py --stdout --service <涉及服务>` 1 秒速查既有路由、表/XML、领域枚举常量、跨模块接口签名与推荐样板，避免全仓 `glob` 漫游）。
 
 #### 缺口三分法
 

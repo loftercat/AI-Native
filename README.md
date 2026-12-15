@@ -160,6 +160,8 @@ AI 会读取模板仓的接入引导，带你走完手动步骤；你只在画�
 | `backend/hooks/` | 机制化强制 Hook（公共代码保护 / diff 超限 / 漏测提醒） |
 | `{backend,frontend}/scripts/validate-skills.sh` | 各线资产完整性校验（frontmatter + 引用可达 + 坏链检测） |
 | `backend/scripts/epic_registry.py` | Epic 编号门禁、版本总览生成（`--write`）与进度指引（`--status`）；不设 `config/current-sprint` |
+| `backend/scripts/gen_code_map.py` | 轻量代码地图扫描脚本（纯标准库，多服务通用）：1 秒输出路由/模块/表/DDL/枚举/契约签名与样板，支持 `--stdout [--service]` 即时直查（推荐）与 `--write`/`--check` 可选本地派生索引 |
+| `backend/scripts/merge_openapi_delta.py` + `openapi_ops.py` | OpenAPI 3.0.3 确定性增量合并与共享校验底库（支持同 path 追加新 method、2/4 空格自适应、零 Tab、全量 `$ref` 零悬空与 `operationId` 唯一） |
 
 > 系统画像与词表模板不在 `templates/`：分别是 `backend/architecture/system-landscape.md`、`backend/glossary/domain-glossary.md`；Skill 直接读这两个路径，`templates/` 只放需要生成到目标项目根的文件。
 

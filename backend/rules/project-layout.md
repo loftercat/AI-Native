@@ -8,7 +8,7 @@
 |------|------|------|
 | 工作流方法 | `AI-Native/{线}/` 下 `skills/`、`rules/`、`templates/`、`reference/`、`hooks/`、`scripts/`、`docs/{methodology,agile,training,_golden}`（`agile`、`training` 仅后端线） | 工作流层 |
 | 项目上下文（线根） | `AI-Native/{线}/` 下 `architecture/`（画像）、`glossary/`（词表）；前端 `docs/{handoff,prototype}`（契约快照与设计稿） | 工作流层（项目数据，模板升级不覆盖） |
-| 项目产物 | **项目根** `docs/{requirements,design,test-spec,qa,api,schema,archive}`；前端线为前端工程根 `docs/{requirements,design}`（4 道独立只读审查在对话内闭环，严禁落盘 `docs/reviews/`） | **项目根**（多仓模式下跨服务总文档归文档总仓，见 §四） |
+| 项目产物 | **项目根** `docs/{requirements,design,test-spec,qa,api,schema,archive}`；前端线为前端工程根 `docs/{requirements,design}`（4 道独立只读审查在对话内闭环，严禁落盘 `docs/reviews/`；若项目按需用 `scripts/gen_code_map.py --write` 生成本地代码索引 `docs/code-map.md`，属可选只读派生视图，推荐直接 `--stdout` 即时直查或加入 `.gitignore`，不纳入强制门禁） | **项目根**（多仓模式下跨服务总文档归文档总仓，见 §四） |
 | 可执行测试 | **项目根** `tests/{blackbox,data}` | **项目根**（或独立 QA/总仓） |
 | 业务代码 | 网关、BFF、领域微服务工程与构建文件 | 路径以画像 §二 服务表为准 |
 
