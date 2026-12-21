@@ -38,7 +38,7 @@ description: >-
 
 ```text
 1. 读 Epic/PRD/原型 → 划定页面/用户价值 → 候选 STORY-FE
-2. 读 docs/handoff/stories-index.md（**只读**；由后端 `api-handoff` 生成，手工增删会在下次重发时被整文件覆盖）或按关键字检索 openapi.yaml 定位本页 paths 与 operationId 行号（**超大 openapi.yaml 仅按行号局部 read_file，严禁整文件通读**）
+2. 读 docs/handoff/stories-index.md（**只读**；由后端 `api-handoff` 生成，手工增删会在下次重发时被整文件覆盖）或按关键字检索 openapi.yaml 定位本页 paths 与 operationId 行号（**超大 openapi.yaml 仅按行号局部读取，严禁整文件通读**）
 3. 读每个 operation 的局部 schema / examples → 把分支写成可验收 AC（Given/When/Then）
 4. 视觉项在「设计稿」节登记稿件位置与状态（§6）；无稿的项标 `UI: TBD`；不调 API 的 Story 可不绑 operationId
 5. 产出 STORY-FE-*.md（文首须含表头元信息：`Epic` 与 `状态`，见 §6），每条 API 相关 AC 附追溯（§7 格式）

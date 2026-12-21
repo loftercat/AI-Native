@@ -14,7 +14,11 @@
 | 时机 | MR 每次 PR（`mvn test`） | 发版后/提测后（独立 deploy stage） |
 | Mock | 外部系统 `@MockBean`/WireMock | 环境级沙箱（外部系统测试沙箱、认证服务） |
 | 断言粒度 | DB + 错误码 + 状态机细断言 | HTTP 200 + `result.code==200` + 关键字段 |
+<!-- arch:microservices -->
 | 覆盖目标 | PR 逻辑正确性 | 部署态可用性（网关/Filter/认证鉴权/配置） |
+<!-- arch:monolith -->
+| 覆盖目标 | PR 逻辑正确性 | 部署态可用性（反向代理/Filter/认证鉴权/配置） |
+<!-- arch:end -->
 | 同场景 | **优先 IT**；IT 已覆盖 → pytest 不复制 | 仅域级 1 条主路径冒烟 |
 | `ci_covered` 行 | qa-acceptance-case-design 已判定 TS 全覆盖 **且** 无部署态独有（BR-05 双条件） | **不生成 pytest**；Then 以 MR `mvn test` 通过为准 |
 | `manual`/`frontend_only`/`obsolete` 行 | 非黑盒 | **不生成 pytest**（归 qa-acceptance-case-design GWT / 前端仓） |
@@ -42,12 +46,20 @@
 |------|----------|----------------|
 | 参数非法全组合 | IT / `*ServiceTest`（PR 白盒） | — |
 | 业务错误码全表 | IT / `*ServiceTest`（PR 白盒） | — |
+<!-- arch:microservices -->
 | 真实网关/Filter 链路 | — | **必进黑盒**（IT 不经真实 Filter） |
+<!-- arch:monolith -->
+| 真实反向代理/Filter 链路 | — | **必进黑盒**（IT 不经真实 Filter） |
+<!-- arch:end -->
 | 真实认证鉴权 | — | **必进黑盒**（IT 用 Mock） |
 | 真实外部系统沙箱联调 | — | **进回归 manifest**（注理由） |
 | 历史缺陷路径 | — | **进回归 manifest**（注理由） |
 
+<!-- arch:microservices -->
 **判定原则**：仅当「环境/网关/真实认证鉴权特有」**且**「IT 无法覆盖」时，方进黑盒 manifest。
+<!-- arch:monolith -->
+**判定原则**：仅当「环境/反向代理/真实认证鉴权特有」**且**「IT 无法覆盖」时，方进黑盒 manifest。
+<!-- arch:end -->
 
 ## 4. manifest 规模原则
 

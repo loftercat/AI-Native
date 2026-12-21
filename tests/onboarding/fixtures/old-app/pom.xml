@@ -1,0 +1,3 @@
+<project><modelVersion>4.0.0</modelVersion>
+<parent><groupId>com.example.platform</groupId><artifactId>demo-parent</artifactId><version>1.0.0</version></parent>
+<groupId>com.example</groupId><artifactId>old-app</artifactId><version>1.0.0</version></project>

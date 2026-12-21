@@ -12,7 +12,7 @@ description: >-
 
 **把 STORY-FE + OpenAPI 转成页面详设：路由、组件树、状态机、AC→operationId 映射、错误展示。不改 Story 卡、不写页面代码。**
 
-> **执行位置红线**：承担 **≥ 1 张 Story 的 `DD-FE` 详设**或连续推进多卡/多 Epic 时，**主会话严禁直接编写 `DD-FE`**，须由主会话按 [USAGE.md](../../USAGE.md)「子代理调度规范」派发执行子代理运行本 Skill（豁免项见 `USAGE.md`）。
+> **执行位置红线**：承担 **≥ 1 张 Story 的 `DD-FE` 详设**或连续推进多卡/多 Epic 时，**主会话严禁直接编写 `DD-FE`**，须由主会话按 [execution-cadence.md](../../rules/execution-cadence.md)「子代理调度规范」派发执行子代理运行本 Skill（豁免项见同一文件）。
 
 ## 2. 何时触发
 
@@ -26,7 +26,7 @@ description: >-
 | # | 资产 | 路径 |
 |---|------|------|
 | 1 | STORY-FE | `docs/requirements/{Epic编号}/STORY-FE-*.md` |
-| 2 | OpenAPI | `docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION`（超大 YAML 仅按本卡 `operationId` 行号局部 `read_file`，严禁整文件通读） |
+| 2 | OpenAPI | `docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION`（超大 YAML 仅按本卡 `operationId` 行号局部读取，严禁整文件通读） |
 | 3 | 系统画像 | `architecture/system-landscape.md` |
 | 4 | 设计稿 | 按 STORY-FE「设计稿」节登记的位置（`docs/prototype/`）或 handoff |
 | 5 | Rule | `rules/miniprogram-project.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md`、`rules/miniprogram-performance.md` |

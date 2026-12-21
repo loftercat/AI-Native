@@ -19,24 +19,7 @@ Skill 与 Rule 按 **微信小程序原生（wxml/wxss/js + 微信开发者工�
 
 ## 2. 方法论总体架构
 
-```text
-                    ┌─────────────────────────────────────┐
-                    │         横切 Rule（rules/）         │
-                    │  miniprogram-project / performance  │
-                    │  api-client / error-display         │
-                    └─────────────────┬───────────────────┘
-                                      │ 约束所有 Skill 产出
-    Epic/PRD/原型 + 后端 OpenAPI handoff
-                         │
-                         ▼
-              frontend-story-splitting ──► STORY-FE-*.md（AC + operationId 范围）
-                         │
-                         ▼
-              frontend-detail-design  ──► DD-FE-*.md（页面状态机、组件树、AC→operationId）
-                         │
-                         ▼
-              frontend-feature-coding ──► 页面/组件 + 测试
-```
+三段流程见 [README.md](../../README.md)「工作流」，横切规则在 `rules/`（工程结构、性能、请求层、错误展示、代码审查、执行节奏）。本节只讲资产怎么分层。
 
 ### 2.1 四层资产模型
 
@@ -123,7 +106,7 @@ images/            静态资源
 | 维度 | 后端线（Java 微服务） | 前端线（小程序） |
 |------|-----------------------|------------------|
 | 运行时 | Spring Boot / Spring Cloud 微服务群 | 微信小程序运行时 |
-| 分层 Rule | `rules/java-project.md` | `rules/miniprogram-project.md` |
+| 分层 Rule | `standards/coding.md` | `rules/miniprogram-project.md` |
 | 测试 | JUnit 5 + Mockito + Testcontainers + `mvn test` | jest（utils/services）+ 开发者工具预览（页面） |
 | 契约来源 | 自产对外/对内接口契约 | **消费**后端 handoff OpenAPI |
 | 跨服务调用 | 远程协议（画像 P-2） | 仅 HTTP 调 BFF（经 API 网关） |

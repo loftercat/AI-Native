@@ -16,7 +16,11 @@ description: >-
 ## 定位与边界
 
 - **做什么**：从 blackbox 行 Given + OpenAPI 生成 DP（YAML）+ seed 脚本（Python，按服务独立数据源生成 SQL 或 API 造数脚本）；标 `seed_key` 幂等可重跑
+<!-- arch:microservices -->
 - **微服务造数原则**：遵循每服务独立数据库边界——每个服务的 SQL 造数脚本只操作该服务独占的表（环境变量按服务区分，如 `SEED_{DOMAIN_A}_DB_URL`、`SEED_{DOMAIN_B}_DB_URL`）；**涉及跨服务强关联的前置数据，优先通过调用对应微服务的 API 准备**，禁止跨库直插绕过业务状态机
+<!-- arch:monolith -->
+- **造数原则**：遵循模块的表归属——每个模块的 SQL 造数脚本只操作该模块独占的表（同一个库用同一组连接环境变量，脚本按模块分文件）；**涉及其他模块强关联的前置数据，优先通过调用对外 API 准备**，禁止直插绕过业务状态机
+<!-- arch:end -->
 - **不做**：写 Java 测试（归 `feature-coding` / `integration-test-design`）
 - **不做**：进程内 `@Sql`/`TestDataFactory`（归 `integration-test-design`，MR 进程内）
 - **不做**：直连 DB 执行造数（首版生成 SQL 文本，执行由运维/CI）
@@ -80,7 +84,7 @@ description: >-
 
 ### 步骤 2：核对输入
 
-- 按 Story 编号在 `docs/qa/{Epic编号}/` 下 glob `AC-STORY-{Epic编号}-{序号}-*.md` 自动加载
+- 按 Story 编号在 `docs/qa/{Epic编号}/` 下按 `AC-STORY-{Epic编号}-{序号}-*.md` 查找并自动加载
 - 无 `AC-STORY-*.md` → **阻断**，提示提供 qa-acceptance-case-design 产出
 - 解析 AC-STORY「来源」字段取 OpenAPI 路径并加载
 - **只处理 `execution=blackbox` 行**的 Given；`ci_covered`/`manual`/`frontend_only`/`obsolete` 行 **跳过**（不造数）

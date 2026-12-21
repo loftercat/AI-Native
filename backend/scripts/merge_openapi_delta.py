@@ -574,7 +574,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.write:
-        target_path.write_text(merged_text, encoding="utf-8", newline="\n")
+        with open(target_path, "w", encoding="utf-8", newline="\n") as fh:      # 兼容 Python 3.9（write_text 的 newline 参数要 3.10）
+            fh.write(merged_text)
         print(
             f"[OK] 已合并落盘: {target_path} "
             f"(operations={stats['operations']}, schemas={stats['schemas']}, "

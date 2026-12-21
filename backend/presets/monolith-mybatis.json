@@ -1,0 +1,14 @@
+{
+  "name": "monolith-mybatis",
+  "title": "单体标准套：一个制品多模块 + MyBatis-Plus/XML",
+  "fit": "中小团队或业务起步期：一个可部署制品，按业务模块划分，模块间进程内调用",
+  "arch": "modular-monolith",
+  "P-1": "仓库形态: 单仓多模块（一个制品）；发布模式: unified",
+  "P-2": "模块间: 进程内调用（只经对方模块的对外接口，不走网络）；跨系统: RestClient / WebClient（HTTPS）",
+  "P-3": "ORM: MyBatis + XML（主键 CRUD 可用 MyBatis-Plus BaseMapper）；主键: 数据库自增；删除: 软删",
+  "3.7": {
+    "对外响应形态": "统一包装体，按业务码判成功",
+    "内部调用响应形态": "模块间直接返回对象、失败抛业务异常；调外部系统由 Client 统一解包",
+    "下游错误码策略": "外部系统的错误映射为本系统错误码"
+  }
+}

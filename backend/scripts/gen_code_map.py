@@ -5,7 +5,7 @@
   1 秒内静态扫描仓库源码、ORM/XML、DDL 迁移、测试文件与核心契约文档，输出面向 AI 主会话与
   子代理的精简坐标索引。主会话派发执行子代理前运行本脚本（推荐即时 `--stdout` 按服务切片，
   或按需 `--write` 落盘为本地派生索引 `docs/code-map.md`），直接在简报中附带精确目标路径、
-  关联表/DDL/枚举/跨模块接口签名与 1 套标准样板，避免子代理全仓 `glob` 漫游。
+  关联表/DDL/枚举/跨模块接口签名与 1 套标准样板，避免子代理全仓按文件名漫游搜索。
 
 设计原则（跨项目、多服务微服务原生通用）：
   - 纯 Python 3 标准库，零第三方依赖，跨 Windows / macOS / Linux 运行；
@@ -1369,7 +1369,7 @@ def render_markdown(
         "",
         "> **用途**：面向 AI 主会话与子代理的轻量代码坐标索引。主会话派发执行子代理前，优先即时运行",
         "> `python AI-Native/backend/scripts/gen_code_map.py --stdout [--service <服务>]`（或读本地已刷新的 `docs/code-map.md`），",
-        "> 在简报中附带**精确目标路径 + 关联表/DDL/枚举/接口签名 + 1 套样板文件**，严禁子代理全仓 `glob` 漫游。",
+        "> 在简报中附带**精确目标路径 + 关联表/DDL/枚举/接口签名 + 1 套样板文件**，严禁子代理全仓按文件名漫游搜索。",
         "",
         f"- **仓库快照**：模块/服务数 `{len(scans)}` ｜ 主源码 `{total_main}` 个 Java ｜ 测试 `{total_test}` 个 Java ｜ HTTP 路由 `{total_routes}` 个 ｜ ORM 表 `{total_tables}` 张 ｜ DDL 迁移 `{total_ddls}` 份",
     ]
@@ -1601,7 +1601,7 @@ def render_markdown(
     # ── §5 子代理标准样板速查 ───────────────────────────────────
     out.append("## 5. 子代理标准样板速查（直接复制到派发简报）")
     out.append("")
-    out.append("> 主会话派发执行子代理时，**仅挑 1 套样板**填入简报，并明确“首轮并行 `read_file` 读给定路径，禁止全仓 `glob` 扫描其他模块”。")
+    out.append("> 主会话派发执行子代理时，**仅挑 1 套样板**填入简报，并明确“首轮并行读给定路径，禁止全仓按文件名扫描其他模块”。")
     out.append("")
     samples = pick_golden_samples(scans)
     if not samples:
@@ -1689,7 +1689,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.write:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(content, encoding="utf-8", newline="\n")
+        with open(out_path, "w", encoding="utf-8", newline="\n") as fh:      # 兼容 Python 3.9（write_text 的 newline 参数要 3.10）
+            fh.write(content)
         line_count = len(content.splitlines())
         print(f"[OK] 已生成代码地图: {display_path(out_path, repo_root)}（{line_count} 行，扫描 {len(scans)} 个服务/模块）")
         return 0

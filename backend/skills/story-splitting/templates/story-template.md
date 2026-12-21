@@ -3,11 +3,16 @@
 | 字段 | 值 |
 |------|-----|
 | Epic | {Epic编号} |
-| 状态 | 草稿 / 评审中 / 已确认 / 已完成（「已确认」= 独立只读审查 Blocker=0 且对话闭环通过，见 [rules/story-review.md](../../../rules/story-review.md)；「已完成」= 代码与 IT 经独立审查闭环且全量门禁全绿；严禁落盘 `docs/reviews/` 报告） |
+| 状态 | 草稿 / 评审中 / 已确认 / 已完成（「已确认」= 独立只读审查 Blocker=0 且对话闭环通过，见 [rules/story-review.md](../../../AI-Native/backend/rules/story-review.md)；「已完成」= 代码与 IT 经独立审查闭环且全量门禁全绿；严禁落盘 `docs/reviews/` 报告） |
 | 实现波次 | W0 Foundation / W1 主链路 / W2 扩展 / W3 低耦合 |
-| 来源 | {Epic / PRD} · {HLD 建议 Story 若有} · 原型「{工程名}」`{主 HTML 路径}`（如 `{主页面}.html`） |
+| 来源 | {Epic / PRD} · {HLD 建议 Story 若有} · 原型「{工程名}」`{主 HTML 路径或在线画布页面}`（如 `{主页面}.html`，墨刀等在线原型写页面名或链接） |
 | 复杂度 | 简单 / 中等 / 高复杂 |
+| 风险 | 高（R1/R2…，命中的条件）/ 低 / 低·抽检（判法见 [artifact-review.md](../../../AI-Native/backend/rules/artifact-review.md) §七；用户改过的加「用户确认」） |
+<!-- arch:microservices -->
 | 服务/模块 | {project}-gateway / {project}-bff-app / {project}-bff-admin / {project}-{domain-a} / {project}-{domain-b} / {project}-adapter / {project}-common / 集成 |
+<!-- arch:monolith -->
+| 服务/模块 | {project}-module-{domain-a} / {project}-module-{domain-b} / 适配模块 / 共享模块 / 集成 |
+<!-- arch:end -->
 
 ## 1. 用户故事
 
@@ -34,7 +39,7 @@
 ## 4. 验收标准（AC）
 
 > 格式见 `rules/story-ac-conventions.md`。失败类须写具体用户可见文案。  
-> 落盘前按 [ac-completeness-checklist.md](../references/ac-completeness-checklist.md) 补全异常/边界 AC（主路径、BR 失败语义、参数校验、查询类输入规范化等）。
+> 落盘前按 [ac-completeness-checklist.md](../../../AI-Native/backend/skills/story-splitting/references/ac-completeness-checklist.md) 补全异常/边界 AC（主路径、BR 失败语义、参数校验、查询类输入规范化等）。
 
 ### AC-01：{标题}
 
@@ -48,13 +53,13 @@
 
 | 类型 | 引用 |
 |------|------|
-| 原型页 | `{主 HTML}` — 对齐检查见 story-splitting §5.4 |
+| 原型页 | `{主 HTML 或在线画布页面}` — 对齐检查见 story-splitting §5.4 |
 | **阻塞依赖 Story** | `STORY-{Epic编号}-{序号}-{slug}`（无此前置不可验收本卡） |
 | **消费方 Story** | `STORY-{Epic编号}-{序号}-{slug}`（本卡产出被其使用；本卡序号更小） |
 | 后续 Story（同旅程） | |
 | 引用 BR | `STORY-xxx.BRn` |
-| 交付计划 | [README-{Epic编号}-交付计划.md](../README-{Epic编号}-交付计划.md) |
-| 系统画像 | [system-landscape.md](../../../architecture/system-landscape.md) |
+| 交付计划 | [README-{Epic编号}-交付计划.md](README-{Epic编号}-交付计划.md) |
+| 系统画像 | [system-landscape.md](../../../AI-Native/backend/architecture/system-landscape.md) |
 
 ## 6. 测试关注点（可选）
 

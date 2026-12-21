@@ -86,7 +86,11 @@ INSERT INTO {table_root} (id, name, ..., seed_key) VALUES (...);
 
 ## 3. Admin API 后续演进（规划）
 
+<!-- arch:microservices -->
 - 依赖各领域 BFF/Admin 写入接口在测试环境稳定开放
+<!-- arch:monolith -->
+- 依赖各模块的管理端写入接口在测试环境稳定开放
+<!-- arch:end -->
 - 优势：经业务校验（如唯一约束、状态机），避免脏数据
 - 落地后：`seed_*.py` 可选 `--channel=sql|admin-api`；优先 Admin API
 
@@ -96,7 +100,11 @@ INSERT INTO {table_root} (id, name, ..., seed_key) VALUES (...);
 |------|---------------------|--------------------------|
 | 环境 | H2/测试库（MR 进程内） | 已部署测试环境 DB |
 | 时机 | MR 每次 PR | 发版前/提测前 |
+<!-- arch:microservices -->
 | 维护 | `{project}-*-impl/src/test/resources/` | `tests/data/` + `docs/qa/data-profiles/` |
+<!-- arch:monolith -->
+| 维护 | 制品 `src/test/resources/db/test-data/` | `tests/data/` + `docs/qa/data-profiles/` |
+<!-- arch:end -->
 | 边界 | 不归本 Skill | 本 Skill |
 
 **禁止**把进程内 `@Sql` 搬到 `tests/data/`；**禁止**把部署环境 seed 嵌入 Java `*IT`。

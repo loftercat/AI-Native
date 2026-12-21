@@ -42,7 +42,7 @@ description: >-
 | 3 | 目标语言 adapter（`adapters/{lang}.md`）存在 | 缺 → `gate=G4` + `blocker=缺 {lang} adapter` |
 | 4 | 用例量是否 > 200 | 是 → 分批（见 Batch 规则） |
 
-- 缺失项用 `AskQuestion` 澄清，最多 2 轮；超 2 轮仍缺 → **阻断**
+- 缺失项用 `问用户` 澄清，最多 2 轮；超 2 轮仍缺 → **阻断**
 - **禁止** 在无用例导出的情况下「凭模块名猜用例」
 
 ## 前置加载（按序点名）
@@ -103,7 +103,7 @@ description: >-
 | 白盒 | 层义 | 落点 |
 |------|------|------|
 | W1 | 单元（单类/方法） | `*ServiceTest` → `feature-coding` |
-| W2 | BFF 接口（HTTP 入口） | `*ControllerTest` → `feature-coding` |
+| W2 | 入口 API（HTTP 入口） | `*ControllerTest` → `feature-coding` |
 | W3 | 集成（跨模块，真实上下文 + DB） | `*IT` → `integration-test-design` |
 | W4 | 场景集成（多步骤端到端，进程内） | `*ScenarioIT` → `integration-test-design` |
 | W5 | 持久层切片（Mapper SQL） | Mapper 测试 → `feature-coding` |
@@ -111,13 +111,21 @@ description: >-
 
 | 黑盒 | 桶义 | 落点 |
 |------|------|------|
+<!-- arch:microservices -->
 | B1 | 部署态 HTTP API（网关/鉴权链/契约） | `api-blackbox-test` |
+<!-- arch:monolith -->
+| B1 | 部署态 HTTP API（鉴权链/契约） | `api-blackbox-test` |
+<!-- arch:end -->
 | B2 | UI 端到端 | 前端另仓 `e2e-test` |
 | B3 | 真实第三方联调（认证服务/外部支付/第三方渠道） | `api-blackbox-test` |
 | B4 | 性能/压力 | `performance-test`（规划） |
 | B5 | 数据批处理/定时/对账 | `integration-test-design` + `test-data-design` |
 
+<!-- arch:microservices -->
 > 白/黑裁决（ADR-7，仅 W vs B1/B3）：部署态**无增量** → W；**有增量**（网关/证书/配置/外部集成/多进程）→ B1/B3。B2/B4/B5 按场景属性直接成桶。
+<!-- arch:monolith -->
+> 白/黑裁决（ADR-7，仅 W vs B1/B3）：部署态**无增量** → W；**有增量**（证书/配置/外部集成/反向代理）→ B1/B3。B2/B4/B5 按场景属性直接成桶。
+<!-- arch:end -->
 > 分类编号（G/W/B）为本 Skill `[AI推断]`，层义对齐培训材料；详见 `classification-guide.md`。
 
 ## 标准流程（六步）
@@ -212,7 +220,7 @@ TC-0001,查询{实体}-正常返回,ok,W2,smoke,automated,{Entity}QueryControlle
 
 ## 硬性禁令（违反即停）
 
-1. **禁止** 无用例导出就「凭模块名猜用例」（须阻断或 AskQuestion）
+1. **禁止** 无用例导出就「凭模块名猜用例」（须阻断或问用户）
 2. **禁止** 缺预期/预期矛盾时猜断言（须标 `G1`）
 3. **禁止** 归属不可判定时强行落层（须 `layer=—` + 待确认）
 4. **禁止** 在本 Skill 生成任何测试代码（`.java`/`.py`）

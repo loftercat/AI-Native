@@ -1,0 +1,2889 @@
+#!/usr/bin/env python3
+"""AI-Native 接入脚本：由 AI 代用户执行（纯标准库，跨平台）。详见 AI-Native/ONBOARDING.md。
+
+分工：脚本做机械活（复制、解析构建文件与基座、写画像单元格、自检）；
+      执行接入的 AI 从项目文档里替用户找答案；用户只看一段大白话摘要并回复一次。
+脚本每一步的输出都分成「给用户看」和「给 AI 的下一步」两段，AI 照着做即可。
+
+    # 在模板仓内：安装 + 起草 + 分发，一条命令
+    python3 scripts/onboard.py --target <项目根> --agent <执行接入的 Agent>
+
+    # 用户回复后，在项目根：回填答案 + 去掉 [待确认] + 自检，一条命令
+    python3 AI-Native/scripts/onboard.py confirm --set "键=值" [--set …]
+
+    # 项目有现成的技术规范文档：让它接管对应的规范槽位（槽位见 AI-Native/backend/standards/README.md）
+    python3 AI-Native/scripts/onboard.py adopt --standard "<槽位>=<项目内文档路径>" [--standard …]
+
+    # 其他
+    python3 AI-Native/scripts/onboard.py draft [--preset <名>] [--base <基座仓>]             # 重新起草（只覆盖未确认的格）
+    python3 scripts/onboard.py --target <项目根> --arch <结构>                               # 换架构形态（在模板仓内运行，重装对应结构的内容）
+    python3 AI-Native/scripts/onboard.py check                                               # 单独自检（退出码非 0 = 有 FAIL）
+    python3 AI-Native/scripts/onboard.py distribute --agent <名>                              # 刷新技能指针
+    python3 AI-Native/scripts/onboard.py presets                                             # 列出新项目预设
+    python3 scripts/onboard.py template [--out <路径>|--check]                                # 生成《项目技术约定》填写模板（问题来自 slots.json）
+
+    # 用户按填写模板写好了技术约定：接入时带上，AI 不再追问里面写到的项
+    python3 scripts/onboard.py --target <项目根> --agent <Agent> --conventions <技术约定路径>
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import pathlib
+import posixpath
+import re
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from collections import Counter
+
+AI = pathlib.Path(__file__).resolve().parents[1]          # 本脚本所在的 AI-Native 目录
+TEMPLATE_MODE = (AI / ".git").exists()                    # 模板仓自带 .git；接入后的副本不带
+LINES = ("backend", "frontend")
+PENDING, TBD = "[待确认]", "[TBD]"
+PEND_CELL = "`[待确认]` "
+COPY_IGNORE = {".git", ".idea", ".vscode", "__pycache__", "node_modules", ".DS_Store"}
+# 模板仓自己用、不该进目标项目的文件（相对 AI-Native 根）
+COPY_SKIP_FILES = {".gitignore"}                         # 模板仓自己的忽略规则
+AGENTS_STUB = ("# AI-Native 目录说明\n\n这里放 AI-Native 工作流资产（Skill、Rule、项目画像、脚本）。"
+               "**本项目的 AI 入口是项目根的 `AGENTS.md`，不是本文件**；本文件只是让各 Rule 里指向 `AGENTS.md` 的相对链接有落点。\n")
+COPY_SKIP_PREFIX = ("tests/",)                           # 模板仓自己的回归用例，不装进项目（培训幻灯片被 Skill 链接引用，不能不带）
+SCAN_IGNORE = {".git", ".idea", ".vscode", "target", "build", "out", "dist", "node_modules",
+               "__pycache__", "AI-Native", "miniprogram_npm"}
+AGENT_ENV = {  # agent 名 → 它运行命令时带的环境变量（全名或前缀）；用来识别「正在执行接入的是谁」
+    "claude": ("CLAUDECODE", "CLAUDE_CODE_"),
+    "cursor": ("CURSOR_AGENT", "CURSOR_TRACE_ID"),
+    "codex": ("CODEX_",),
+    "copilot": ("COPILOT_AGENT", "GITHUB_COPILOT_"),
+}
+AGENT_DIRS = {  # agent 名 → (已不用于判断，仅保留标志名, 技能目录)
+    "cursor": ((".cursor",), ".cursor/skills"),
+    "claude": ((".claude", "CLAUDE.md"), ".claude/skills"),
+    "codex": ((".agents", ".codex"), ".agents/skills"),
+    "copilot": ((".github/skills", ".github/copilot-instructions.md"), ".github/skills"),
+}
+NOISE_DIRS = {"verification", "example", "examples", "sample", "samples", "demo", "demos", "test", "tests",
+              "benchmark", "benchmarks", "it", "e2e"}
+NOISE_SUFFIX = ("-test", "-tests", "-example", "-examples", "-sample", "-samples", "-demo", "-benchmark")
+ARCH_NAMES = {"microservices": "微服务", "modular-monolith": "模块化单体", "monolith": "单体"}
+ARCH_ALIASES = {"微服务": "microservices", "microservices": "microservices", "单体": "modular-monolith",
+                "模块化单体": "modular-monolith", "modular-monolith": "modular-monolith", "monolith": "monolith"}
+MICRO_ONLY_MARKS = ("对外 HTTP 只在 BFF", "禁止假设服务同进程直调")   # 微服务版 AGENTS 约束的特征句
+MONO_ONLY_MARKS = ("架构形态是单体", "模块间在进程内直接调用")          # 单体版 AGENTS 约束的特征句
+# 模板里随架构形态不同的段落：<!-- arch:microservices --> … <!-- arch:monolith --> … <!-- arch:end -->
+ARCH_MARK = re.compile(r"^[ \t]*<!--\s*arch:(microservices|monolith|end)\s*-->[ \t]*\n?", re.M)
+ADOPT_MARK = "（项目规范接管）"
+SVC_HEADERS = ("| 服务 | 服务标识（简称）", "| 类型 | 标识（简称）")   # 画像 §二 表头：微服务版 / 单体版
+STUB_BANNER = "<!-- 由 AI-Native/scripts/onboard.py distribute 生成，勿手改；正文单点维护在下方路径 -->"
+BLOCK_BEGIN, BLOCK_END = "<!-- AI-Native:begin -->", "<!-- AI-Native:end -->"
+DRAFT_BEGIN, DRAFT_END = "<!-- onboard:draft:begin -->", "<!-- onboard:draft:end -->"
+
+
+# ───────────────────────── 基础工具 ─────────────────────────
+def rd(p: pathlib.Path) -> str:
+    return p.read_text(encoding="utf-8", errors="replace")
+
+
+def wr(p: pathlib.Path, s: str) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "w", encoding="utf-8", newline="\n") as f:      # Path.write_text 的 newline 参数要 Python 3.10，这里要兼容 3.9
+        f.write(s)
+
+
+def rel(p: pathlib.Path, root: pathlib.Path) -> str:
+    try:
+        return p.relative_to(root).as_posix()
+    except ValueError:
+        return str(p)
+
+
+def walk_files(root: pathlib.Path, names=None, suffixes=None, max_depth: int = 8):
+    """遍历项目文件，跳过构建产物与 AI-Native 自身。"""
+    def rec(d: pathlib.Path, depth: int):
+        if depth > max_depth:
+            return
+        try:
+            children = sorted(d.iterdir(), key=lambda x: x.name)
+        except OSError:
+            return
+        for c in children:
+            if c.is_dir():
+                if c.name in SCAN_IGNORE or (c.name.startswith(".") and c.name != ".ai-native"):
+                    continue
+                yield from rec(c, depth + 1)
+            elif (names and c.name in names) or (suffixes and c.suffix in suffixes):
+                yield c
+    yield from rec(root, 0)
+
+
+def cell(s: str) -> str:
+    """表格单元格安全化：去掉竖线与换行。"""
+    return s.replace("|", "/").replace("\n", " ").strip()
+
+
+def arch_pack(arch: str) -> str:
+    """架构形态 → 内容包：模块化单体与单体共用「单体」一套内容。"""
+    return "microservices" if arch == "microservices" else "monolith"
+
+
+def render_arch(text: str, pack: str) -> str:
+    """只保留对应结构的段落并去掉标记行；没有标记的文本原样返回。"""
+    out, pos, cur = [], 0, None
+    for m in ARCH_MARK.finditer(text):
+        if cur in (None, pack):
+            out.append(text[pos:m.start()])
+        cur = None if m.group(1) == "end" else m.group(1)
+        pos = m.end()
+    if cur in (None, pack):
+        out.append(text[pos:])
+    return "".join(out)
+
+
+LINE_NAMES = {"backend": "后端", "frontend": "前端"}
+MD_LINK = re.compile(r"(?<!!)\[([^\]\n]+)\]\(([^)\s]+)\)")
+LINE_ONLY = {"templates/AGENTS.template.md": "backend"}   # 只有接了这条线才装的线外文件（前端入口由脚本直接生成）
+
+
+def render_lines(text: str, posix: str, lines) -> str:
+    """只接一条线时，把指向另一条线目录的 Markdown 链接换成「文字（接了某线才有）」，免得装进项目后点了是死链。"""
+    if all(l in lines for l in LINES):
+        return text
+    base = posixpath.dirname(posix)
+
+    def sub(m: re.Match) -> str:
+        tgt = m.group(2)
+        if re.match(r"[a-z]+:|#", tgt):
+            return m.group(0)
+        path = posixpath.normpath(posixpath.join(base, tgt.split("#")[0]))
+        top = path.split("/")[0]
+        if top in LINES and top not in lines:
+            return f"{m.group(1)}（接了{LINE_NAMES[top]}线才有）"
+        return m.group(0)
+    return MD_LINK.sub(sub, text)
+
+
+def render_doc(text: str, posix: str, pack: str, lines) -> str:
+    """装进项目的 Markdown：按架构形态取一套，再处理指向没接的那条线的链接。"""
+    return render_lines(render_arch(text, pack) if ARCH_MARK.search(text) else text, posix, lines)
+
+
+LOCAL_KEYS = ("template", "base_path")   # 本机才有意义的位置，存 .ai-native/local.json
+KNOWN_COORDS: set[str] = set()          # 本次识别出的基座坐标（groupId:artifactId），摘要里缩写成「基座」
+NO_BASE = ("无", "没有", "不依赖", "否", "none", "无基座")
+
+
+def parse_coord(v: str) -> tuple[str, str, str] | None:
+    """「groupId:artifactId[:版本]」，groupId 和 artifactId 必填。"""
+    m = re.fullmatch(r"`?([\w.\-]+):([\w.\-]+)(?::([\w.\-${}]+))?`?", (v or "").strip())
+    return (m.group(1), m.group(2), m.group(3) or "") if m else None
+
+
+def coord_label(c: tuple[str, str, str] | None) -> str:
+    return f"{c[0]}:{c[1]}" if c else ""
+
+
+class Ctx:
+    """一次运行的上下文：项目根、接入后的 AI-Native 目录、状态文件。"""
+
+    def __init__(self, project: pathlib.Path, ai: pathlib.Path):
+        self.project, self.ai = project, ai
+        self.state_path = project / ".ai-native" / "onboard.json"
+        self.local_path = project / ".ai-native" / "local.json"
+        self.reload()
+        if self.state.get("base") not in (None, "none"):    # 旧格式：基座仓位置和项目事实混在 onboard.json 里，下次保存时拆开
+            self.state["base_path"] = self.state.pop("base")
+        self.notes: list[str] = []
+        self.base_info: dict = {}       # 起草时识别出的基座：{"path": 基座仓或 None, "label": 父 POM 坐标}
+        self.base_how = ("", "")        # (基座仓怎么找到的：given / adjacent / neighbor, 坐标出处)
+        self.std: dict = {}             # 起草时对规范槽位的处理结果，供 screen 输出
+        self.switched = False           # 本次 confirm 里换过架构形态：画像已重起草，要让用户再看一遍
+        self.conv: dict = {}            # 用户技术约定的解析结果（parse_conventions）
+        self.mw: dict = {}              # 中间件登记结果：{added, covered, open}
+
+    def reload(self) -> None:
+        self.state = json.loads(rd(self.state_path)) if self.state_path.is_file() else {}
+        if self.local_path.is_file():
+            self.state.update(json.loads(rd(self.local_path)))
+
+    def save(self) -> None:
+        """onboard.json 只放项目事实（随代码入库）；本机位置（基座仓、模板仓）放 local.json，不入库。"""
+        facts = {k: v for k, v in self.state.items() if k not in LOCAL_KEYS}
+        local = {k: v for k, v in self.state.items() if k in LOCAL_KEYS}
+        wr(self.state_path, json.dumps(facts, ensure_ascii=False, indent=2) + "\n")
+        if local:
+            wr(self.local_path, json.dumps(local, ensure_ascii=False, indent=2) + "\n")
+            ign = self.state_path.parent / ".gitignore"
+            cur = rd(ign) if ign.is_file() else ""
+            if "local.json" not in cur.split():
+                wr(ign, cur + ("" if not cur or cur.endswith("\n") else "\n") + "local.json\n")
+
+    @property
+    def lines(self) -> list[str]:
+        return [l for l in LINES if (self.ai / l).is_dir()]
+
+    def landscape(self, line: str) -> pathlib.Path:
+        return self.ai / line / "architecture" / "system-landscape.md"
+
+
+def resolve_ctx(args) -> Ctx:
+    if args.target:
+        project = pathlib.Path(args.target).expanduser().resolve()
+        return Ctx(project, project / "AI-Native")
+    if TEMPLATE_MODE:
+        sys.exit("[ERROR] 当前在模板仓内运行：请加 --target <项目根> 指定要接入的项目。")
+    return Ctx(AI.parent, AI)
+
+
+# ───────────────────────── 1. 安装 ─────────────────────────
+def detect_form(project: pathlib.Path) -> tuple[str, list[str]]:
+    """返回 (existing|new, 依据列表)。"""
+    marks = ("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "app.json", "package.json",
+             "go.mod", "Cargo.toml", "pyproject.toml", "requirements.txt")   # 非 Java 工程也算存量：不拿 Java 基座的约定去套
+    hits = [rel(p, project) for p in walk_files(project, names=set(marks), max_depth=3)]
+    if hits or (project / "src").is_dir():
+        return "existing", hits[:5] or ["src/"]
+    return "new", []
+
+
+def find_miniprogram_root(project: pathlib.Path) -> pathlib.Path | None:
+    for p in walk_files(project, names={"app.json"}, max_depth=4):
+        try:
+            if "pages" in json.loads(rd(p)):
+                return p.parent
+        except (ValueError, OSError):
+            continue
+    return None
+
+
+def detect_lines(project: pathlib.Path, form: str) -> list[str]:
+    if form == "new":
+        return ["backend"]
+    lines = []
+    if any(walk_files(project, names={"pom.xml", "build.gradle", "build.gradle.kts"}, max_depth=3)):
+        lines.append("backend")
+    if find_miniprogram_root(project):
+        lines.append("frontend")
+    return lines or ["backend"]
+
+
+def template_files() -> list[pathlib.Path]:
+    try:
+        out = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files", "-co", "--exclude-standard"],
+                             cwd=AI, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+        files = [AI / l for l in out.splitlines() if l.strip()]
+        if files:
+            return [f for f in files if f.is_file()]
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return [p for p in AI.rglob("*") if p.is_file() and not (set(p.relative_to(AI).parts) & COPY_IGNORE)]
+
+
+# ── 模板版本与安装文件校验值（升级时据此判断哪些文件项目没改过，可以直接替换）──
+FILES_JSON = "template-files.json"        # .ai-native/ 下：每个装进项目的模板文件 → 安装时内容的 sha256
+UPGRADE_DOC = "UPGRADE.md"                # 模板仓根：每版升级说明（新检查从哪版生效、在途文档要补什么）
+PROJECT_ASSETS = ("backend/architecture/", "frontend/architecture/", "backend/glossary/", "frontend/glossary/",
+                  "frontend/docs/handoff/", "AGENTS.md")   # 项目资产：升级不碰（另有 _golden/ 与已接管的规范）
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+# 项目写的段落：模板里用 <!-- project:名字 --> … <!-- /project:名字 --> 包起来（如基座事实表、编号预留、既成做法）。
+# 校验值只算标记以外的部分；升级时换掉标记以外的规则文字，标记里的项目内容原样搬到新版里。
+PB_RE = re.compile(r"(<!-- project:([\w-]+) -->\n)(.*?)(<!-- /project:\2 -->)", re.S)
+
+
+def norm_text(data: bytes) -> str | None:
+    try:
+        return data.decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        return None
+
+
+def skeleton(text: str) -> str:
+    return PB_RE.sub(lambda m: m.group(1) + m.group(4), text)
+
+
+def fhash(data: bytes) -> str:
+    """升级比对用的校验值：换行统一成 \\n（Windows 自动转换换行不算改动），项目段落不算。"""
+    t = norm_text(data)
+    return sha(data) if t is None else sha(skeleton(t).encode("utf-8"))
+
+
+def lost_blocks(new: bytes, cur: bytes) -> list[str]:
+    """项目当前文件里有、新版模板里没有的项目段落名（模板删掉或改名了标记）：换新会丢内容，要手工合并。"""
+    nt, ct = norm_text(new), norm_text(cur)
+    if nt is None or ct is None:
+        return []
+    have = {m.group(2) for m in PB_RE.finditer(nt)}
+    return [m.group(2) for m in PB_RE.finditer(ct) if m.group(2) not in have and m.group(3).strip()]
+
+
+def transplant(new: bytes, cur: bytes) -> bytes:
+    """新版模板文字 + 项目当前文件里各个项目段落的内容。"""
+    nt, ct = norm_text(new), norm_text(cur)
+    if nt is None or ct is None or "<!-- project:" not in nt:
+        return new
+    blocks = {m.group(2): m.group(3) for m in PB_RE.finditer(ct)}
+    return PB_RE.sub(lambda m: m.group(1) + blocks.get(m.group(2), m.group(3)) + m.group(4), nt).encode("utf-8")
+
+
+def template_rev() -> tuple[str, str]:
+    """模板仓当前提交号和提交日期；不是 git 仓时返回空。"""
+    try:
+        out = subprocess.run(["git", "log", "-1", "--format=%H %cs"], cwd=AI, capture_output=True, text=True, check=True).stdout.split()
+        return (out[0], out[1]) if len(out) == 2 else ("", "")
+    except (OSError, subprocess.CalledProcessError):
+        return ("", "")
+
+
+def load_hashes(ctx: Ctx) -> dict:
+    f = ctx.state_path.parent / FILES_JSON
+    try:
+        return json.loads(rd(f)) if f.is_file() else {}
+    except ValueError:
+        return {}
+
+
+def save_hashes(ctx: Ctx, hashes: dict) -> None:
+    wr(ctx.state_path.parent / FILES_JSON, json.dumps(dict(sorted(hashes.items())), ensure_ascii=False, indent=1) + "\n")
+
+
+def record_rev(ctx: Ctx, force: bool = False) -> None:
+    rev, day = template_rev()
+    if rev and (force or not ctx.state.get("template_rev")):
+        ctx.state.update({"template_rev": rev, "template_date": day})
+
+
+def install(ctx: Ctx, lines: list[str], form: str = "existing", pack: str = "microservices",
+            reset: tuple[str, ...] = ()) -> None:
+    if not TEMPLATE_MODE:
+        missing = [l for l in lines if not (ctx.ai / l).is_dir()]
+        if missing:
+            sys.exit(f"[ERROR] AI-Native/ 下缺少 {missing}：请回到模板仓用 --target 追加该线。")
+        print("[安装] AI-Native/ 已就位，跳过复制")
+        return
+    if ctx.ai.resolve() == AI.resolve():
+        sys.exit("[ERROR] --target 不能指向模板仓自身的上级目录。")
+    ctx.project.mkdir(parents=True, exist_ok=True)
+    old_pack = ctx.state.get("pack")
+    switching = bool(old_pack) and old_pack != pack          # 换架构形态：把随结构变化的文件换成另一套
+    confirmed = bool(ctx.state.get("confirmed"))
+    adopted = {f"backend/standards/{s['file']}" for s in template_slots() if s["id"] in ctx.state.get("standards", {})}
+    resets = {f"backend/standards/{s['file']}" for s in template_slots() if s["id"] in reset}
+    profile = "backend/architecture/system-landscape.md"
+    copied = skipped = swapped = 0
+    kept: list[str] = []
+    hashes = load_hashes(ctx)
+    old_present = [l for l in LINES if (ctx.ai / l).is_dir()]
+    present = [l for l in LINES if l in lines or l in old_present]     # 这次装的线加上项目里已有的线
+    added = [l for l in present if l not in old_present] if old_present else []   # 追加的另一条线
+    ctx.added_lines = added
+    refreshed = 0
+    for src in template_files():
+        r = src.relative_to(AI)
+        if set(r.parts) & COPY_IGNORE:
+            continue
+        posix = r.as_posix()
+        if added and src.suffix == ".md" and (ctx.ai / r).is_file() and posix not in adopted:
+            # 追加另一条线：没改过的文档里「接了某线才有」的文字换回链接
+            raw = rd(src)
+            before, after = render_doc(raw, posix, old_pack or pack, old_present), render_doc(raw, posix, pack, present)
+            if before != after and rd(ctx.ai / r) == before:
+                wr(ctx.ai / r, after)
+                hashes[posix] = fhash((ctx.ai / r).read_bytes())
+                refreshed += 1
+                continue
+        if r.parts[0] in LINES and r.parts[0] not in lines:
+            continue
+        if posix in COPY_SKIP_FILES or posix.startswith(COPY_SKIP_PREFIX):
+            continue
+        if posix in LINE_ONLY and LINE_ONLY[posix] not in present:
+            continue
+        if any(x.startswith(".") for x in r.parts[:-1]):        # 任何点目录（编辑器 / 工具残留）
+            continue
+        if posix.startswith("backend/presets/") and form != "new":   # 预设只有新项目用得上
+            continue
+        dst = ctx.ai / r
+        if posix == "AGENTS.md":    # 模板仓自己的入口不进项目（它开头写着「本仓库是模板」），放一个说明占位
+            if not dst.exists():
+                wr(dst, AGENTS_STUB)
+                copied += 1
+            continue
+        raw = rd(src) if src.suffix == ".md" else ""
+        has_arch = bool(raw) and bool(ARCH_MARK.search(raw))
+        out = render_doc(raw, posix, pack, present) if raw else ""
+        if dst.exists():
+            if posix in resets:                                   # 恢复某个规范槽位的模板默认内容
+                wr(dst, out)
+                hashes[posix] = fhash(dst.read_bytes())
+                swapped += 1
+            elif switching and has_arch and posix not in adopted:
+                # 只换没被人改过的文件；画像未确认时整份重起草，确认过的不动
+                if rd(dst) == render_doc(raw, posix, old_pack, present) or (posix == profile and not confirmed):
+                    wr(dst, out)
+                    hashes[posix] = fhash(dst.read_bytes())
+                    swapped += 1
+                else:
+                    kept.append(posix)
+            else:                   # 重跑或追加另一条线：已有文件一律不覆盖
+                skipped += 1
+            continue
+        if raw and out != raw:
+            wr(dst, out)
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+        hashes[posix] = fhash(dst.read_bytes())
+        copied += 1
+    save_hashes(ctx, hashes)
+    if copied:          # 一个文件都没复制（早期接入的项目重跑）时不记版本号，否则会把旧文件记成最新版
+        record_rev(ctx)
+    for sid in reset:
+        ctx.state.get("standards", {}).pop(sid, None)
+    ctx.state.update({"pack": pack, "template": str(AI)})
+    print(f"[安装] 复制 {copied} 个文件到 {ctx.ai}（已存在跳过 {skipped} 个，不带 .git；随架构形态变化的内容按「{'微服务' if pack == 'microservices' else '单体'}」安装）")
+    if swapped:
+        print(f"[安装] 已换成对应结构或恢复默认的文件 {swapped} 个")
+    if added:
+        print(f"[安装] 追加了{'、'.join(LINE_NAMES[l] for l in added)}线：{refreshed} 个没改过的文档里「接了某线才有」的文字已换回链接；"
+              "项目改过的文档没动，在模板仓里运行 upgrade 预演可以列出来")
+    if kept:
+        print(f"[安装] 这 {len(kept)} 个文件在项目里被改过，没有自动替换，请对照模板手工处理：" + "、".join(kept[:8]) + (" 等" if len(kept) > 8 else ""))
+
+
+def template_history(posix: str, pack: str, cache: dict, lines=LINES) -> set[str]:
+    """模板仓里这个文件历史上每一版（按本项目的结构渲染后）的校验值：早期接入没记校验值时，用它认出没改过的旧版。"""
+    if posix in cache:
+        return cache[posix]
+    out: set[str] = set()
+    try:
+        revs = subprocess.run(["git", "log", "--format=%H", "--", posix], cwd=AI, capture_output=True, text=True).stdout.split()
+        for rv in revs:
+            r = subprocess.run(["git", "show", f"{rv}:{posix}"], cwd=AI, capture_output=True)
+            if r.returncode != 0:
+                continue
+            data = r.stdout
+            t = norm_text(data)
+            if t is not None and posix.endswith(".md"):
+                out.add(fhash(render_arch(t, pack).encode("utf-8") if ARCH_MARK.search(t) else data))   # 旧版安装脚本不处理跨线链接
+                data = render_doc(t, posix, pack, lines).encode("utf-8")
+            out.add(fhash(data))
+    except OSError:
+        pass
+    cache[posix] = out
+    return out
+
+
+def project_dirty(project: pathlib.Path) -> list[str]:
+    try:
+        r = subprocess.run(["git", "-C", str(project), "status", "--porcelain"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    return [l for l in r.stdout.splitlines() if l.strip()] if r.returncode == 0 else []
+
+
+def upgrade(ctx: Ctx, apply: bool = False) -> int:
+    """模板升级（在新版模板仓内运行）。默认只预演；加 --apply 才写入。
+    项目没改过的文件换成新版（项目段落原样保留）；模板没动的不提示；项目删掉的不装回；项目资产不碰。"""
+    if not TEMPLATE_MODE:
+        sys.exit("[ERROR] upgrade 要在新版模板仓内运行：python3 scripts/onboard.py upgrade --target <项目根> [--apply]")
+    if not ctx.ai.is_dir():
+        sys.exit(f"[ERROR] {ctx.ai} 不存在：这个项目还没接入，先运行 onboard.py --target <项目根>。")
+    if apply:
+        dirty = project_dirty(ctx.project)
+        if dirty:
+            print(f"[升级] 项目工作区有 {len(dirty)} 处未提交的改动，先提交或暂存再升级，便于升级后对比和回退：\n  " + "\n  ".join(dirty[:10]))
+            return 1
+    lines, pack, form = ctx.lines, ctx.state.get("pack", "microservices"), ctx.state.get("form", "existing")
+    adopted = {f"backend/standards/{s['file']}" for s in template_slots() if s["id"] in ctx.state.get("standards", {})}
+    hashes = load_hashes(ctx)
+    old_rev, old_day = ctx.state.get("template_rev", ""), ctx.state.get("template_date", "")
+    # 项目整个删掉的技能目录：校验值表里有它的文件、项目里目录已不在
+    cut_dirs = {"/".join(k.split("/")[:3]) for k in hashes if re.match(r"^(backend|frontend)/skills/[^/]+/", k)
+                and not (ctx.ai / "/".join(k.split("/")[:3])).is_dir()}
+    plan: list[tuple[str, str, bytes]] = []        # (动作, 路径, 写入内容)
+    added, replaced, old_ok, conflict, unknown, removed = [], [], [], [], [], []
+    same = assets = kept = 0
+    seen, hist = set(), {}
+    for src in template_files():
+        r = src.relative_to(AI)
+        posix = r.as_posix()
+        if set(r.parts) & COPY_IGNORE or posix in COPY_SKIP_FILES or posix.startswith(COPY_SKIP_PREFIX):
+            continue
+        if any(x.startswith(".") for x in r.parts[:-1]) or (r.parts[0] in LINES and r.parts[0] not in lines):
+            continue
+        if posix.startswith("backend/presets/") and form != "new":
+            continue
+        if posix in LINE_ONLY and LINE_ONLY[posix] not in lines:
+            continue
+        seen.add(posix)
+        if posix.startswith(PROJECT_ASSETS) or "/_golden/" in f"/{posix}" or posix in adopted:
+            assets += 1
+            continue
+        raw = rd(src) if src.suffix == ".md" else ""
+        new = render_doc(raw, posix, pack, lines).encode("utf-8") if raw else src.read_bytes()
+        dst, rec, h_new = ctx.ai / r, hashes.get(posix), fhash(new)
+        if not dst.exists():
+            if rec or "/".join(posix.split("/")[:3]) in cut_dirs:
+                removed.append(posix)               # 项目删掉的（裁剪），不装回
+            else:
+                plan.append(("add", posix, new))
+                added.append(posix)
+            continue
+        cur = dst.read_bytes()
+        h_cur = fhash(cur)
+        if h_cur == h_new:
+            hashes[posix] = h_new
+            same += 1
+        elif lost_blocks(new, cur):                 # 新版模板删掉或改名了项目段落标记：换新会丢项目内容
+            conflict.append(f"{posix}（新版模板里没有项目段落 {'、'.join(lost_blocks(new, cur))}，自动替换会丢掉这些内容）")
+        elif rec and h_cur == rec:                  # 项目没改过规则部分：换新，项目段落搬过去
+            plan.append(("put", posix, transplant(new, cur)))
+            replaced.append(posix)
+        elif rec and h_new == rec:                  # 模板这一侧没变，是项目自己改的：不提示
+            kept += 1
+        elif rec:
+            conflict.append(posix)
+        elif h_cur in template_history(posix, pack, hist, lines):   # 早期接入没记校验值：内容等于模板某个旧版，就是没改过
+            plan.append(("put", posix, transplant(new, cur)))
+            old_ok.append(posix)
+        else:
+            unknown.append(posix)
+    name = ctx.state.get("name") or ctx.project.name
+    for fn in ("AGENTS.md", "AGENTS.ai-native.md"):           # 项目根入口
+        f, key = ctx.project / fn, ROOT_KEY.format(fn)
+        if not f.is_file() or (fn == "AGENTS.md" and (ctx.project / "AGENTS.ai-native.md").is_file()):
+            continue
+        new_tpl = rd(AI / "templates" / "AGENTS.template.md")       # 用新版模板仓里的入口模板，一次升到位
+        cur_t, body = rd(f), render_agents(ctx, name, render_arch(new_tpl, pack) if ARCH_MARK.search(new_tpl) else new_tpl)
+        if re.sub(r"\d{4}-\d{2}-\d{2}", "", cur_t) == re.sub(r"\d{4}-\d{2}-\d{2}", "", body):
+            same += 1
+        elif hashes.get(key) == fhash(f.read_bytes()):
+            plan.append(("put", f"../{fn}", body.encode("utf-8")))
+            replaced.append(fn)
+        else:
+            conflict.append(f"{fn}（项目根入口{'，接入时没记校验值' if key not in hashes else '，项目改过'}；对照 AI-Native/templates/AGENTS.template.md）")
+    gone = sorted(k for k in hashes if not k.startswith("../") and k not in seen and (ctx.ai / k).exists())
+    new_rev = template_rev()[0]
+    head = "[升级]" if apply else "[升级预演]"
+    print(f"{head} 模板 {old_rev[:8] or '（接入时没记版本）'} → {new_rev[:8] or '（模板仓不是 git 仓）'}")
+    print(f"{head} 新增 {len(added)} 个，替换 {len(replaced) + len(old_ok)} 个项目没改过的文件，{same} 个已是新版，"
+          f"项目改过而模板没变的 {kept} 个不动，项目资产 {assets} 个不碰")
+
+    def show(title: str, items: list[str]) -> None:
+        if items:
+            print(f"{head} {title}（{len(items)} 个）：\n  " + "\n  ".join(items))
+    show("新增", added)
+    show("替换成新版（项目段落原样保留）", replaced)
+    show("接入时没记校验值，内容等于模板旧版，替换成新版", old_ok)
+    show("项目改过、模板也改了，请对照模板手工合并", conflict)
+    show("接入时没记校验值、也不等于模板任何旧版，请对照后手工处理", unknown)
+    show("项目删掉的（裁剪），不装回", removed)
+    show("模板里已删除、项目里还在，确认没用后删掉", gone)
+    log = ""
+    if old_rev:
+        try:
+            log = subprocess.run(["git", "log", "--format=  %h %s", f"{old_rev}..HEAD"], cwd=AI, capture_output=True,
+                                 text=True, encoding="utf-8").stdout.rstrip()
+        except OSError:
+            pass
+    if log:
+        print(f"{head} 这次跨过的模板提交：\n" + log)
+    doc = rd(AI / UPGRADE_DOC)
+    due = [b for b in re.split(r"(?m)^(?=## \d{4}-\d{2}-\d{2})", doc) if re.match(r"## (\d{4}-\d{2}-\d{2})", b)
+           and (not old_day or re.match(r"## (\d{4}-\d{2}-\d{2})", b).group(1) >= old_day)]
+    if due:
+        print(f"{head} 升级说明（{UPGRADE_DOC}，{'接入或上次升级以来' if old_day else '全部'}）：\n" + "\n".join(b.rstrip() for b in due))
+    if not apply:
+        print(f"{head} 以上只是预演，没有改任何文件。确认后加 --apply 再跑一次（项目工作区要先提交干净）。")
+        return 0
+    for _, posix, data in plan:
+        dst = ctx.ai / posix if not posix.startswith("../") else ctx.project / posix[3:]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(data)
+        key = posix if not posix.startswith("../") else ROOT_KEY.format(posix[3:])
+        hashes[key] = fhash(data)
+    save_hashes(ctx, hashes)
+    record_rev(ctx, force=True)
+    for n in distribute(ctx, "auto"):
+        print(n)
+    ctx.save()
+    print("[升级] 下一步：处理上面列出的文件，跑 bash AI-Native/backend/scripts/validate-skills.sh 和 onboard.py check，再提交。")
+    return 0
+
+
+def template_slots() -> list[dict]:
+    f = AI / "backend" / "standards" / "slots.json"
+    try:
+        return json.loads(rd(f))["slots"] if f.is_file() else []
+    except (ValueError, KeyError):
+        return []
+
+
+def render_agents(ctx: Ctx, name: str, tpl: str | None = None) -> str:
+    """tpl：入口模板原文（升级时传新版模板仓里按架构形态渲染好的那份）；不传就用项目里已装的。"""
+    today = datetime.date.today().isoformat()
+    if "backend" in ctx.lines:
+        s = tpl if tpl is not None else rd(ctx.ai / "templates" / "AGENTS.template.md")   # 安装时已按架构形态取好对应的那一套
+        arch = ctx.state.get("arch", "microservices")
+        s = s.replace("架构形态：单体）", f"架构形态：{ARCH_NAMES.get(arch, '单体')}）")
+        if "frontend" not in ctx.lines:     # 只接后端线：入口里不指向前端线的文件
+            s = "\n".join(l for l in s.split("\n") if not (l.startswith("|") and "AI-Native/frontend/" in l))
+        return s.replace("{项目名}", name).replace("{YYYY-MM-DD}", today)
+    return (f"# {name} — AI 协作者入口（前端线）\n\n"
+            "> 项目事实只写在 `AI-Native/frontend/architecture/system-landscape.md`；契约只认 `docs/handoff/`，前端不定义接口。\n"
+            "> 日常用法见 `AI-Native/frontend/USAGE.md`；技能正文在 `AI-Native/frontend/skills/<技能名>/SKILL.md`。\n"
+            "> 主会话怎么派子代理、什么能并行、构建跑多大范围，按 `AI-Native/frontend/rules/execution-cadence.md`。\n"
+            "> 画像里标 `[TBD]` / `[待确认]` 的项尚未定稿：命中时停下来问人，不要猜。\n\n"
+            f"| 日期 | 变更 |\n|------|------|\n| {today} | 初版（由 AI-Native 模板生成） |\n")
+
+
+ROOT_KEY = "../{}"                         # 项目根下由模板生成的入口文件，在校验值表里的键
+
+
+def note_root(ctx: Ctx, f: pathlib.Path) -> None:
+    h = load_hashes(ctx)
+    h[ROOT_KEY.format(f.name)] = fhash(f.read_bytes())
+    save_hashes(ctx, h)
+
+
+def write_agents(ctx: Ctx, name: str) -> str:
+    target = ctx.project / "AGENTS.md"
+    body = render_agents(ctx, name)
+    if not target.exists():
+        wr(target, body)
+        note_root(ctx, target)
+        return "已生成项目根 AGENTS.md"
+    cur = rd(target)
+    rec = load_hashes(ctx).get(ROOT_KEY.format("AGENTS.md"))
+    undated = lambda t: re.sub(r"\d{4}-\d{2}-\d{2}", "", t)
+    if getattr(ctx, "added_lines", None) and undated(cur) != undated(body):
+        if rec and rec == fhash(target.read_bytes()):
+            wr(target, body)
+            note_root(ctx, target)
+            return "追加了另一条线：项目根 AGENTS.md 是脚本生成、没改过的，已按现在接的线重新生成"
+        return ("追加了另一条线：项目根 AGENTS.md 改过，没动；对照 " +
+                ("AI-Native/templates/AGENTS.template.md" if "backend" in ctx.lines else "前端入口") + " 手工补上另一条线的指向")
+    if "AI-Native/" in cur and BLOCK_BEGIN not in cur and not (ctx.project / "AGENTS.ai-native.md").exists():
+        wrong = MICRO_ONLY_MARKS if arch_pack(ctx.state.get("arch", "microservices")) == "monolith" else MONO_ONLY_MARKS
+        if "（由 AI-Native" in cur and any(k in cur for k in wrong) and "backend" in ctx.lines:
+            wr(target, body)        # 本脚本生成的入口，但编码约束是另一种结构的：整份重生成
+            note_root(ctx, target)
+            return "项目根 AGENTS.md 的编码约束与架构形态不符，已按当前形态重新生成"
+        return "项目根 AGENTS.md 已指向 AI-Native，保持不动"
+    wr(ctx.project / "AGENTS.ai-native.md", body)
+    note_root(ctx, ctx.project / "AGENTS.ai-native.md")
+    block = (f"{BLOCK_BEGIN}\n## AI-Native 工作流\n\n"
+             "本项目已接入 AI-Native 工作流。做需求、设计、编码、测试、修缺陷前，**先读 [AGENTS.ai-native.md](AGENTS.ai-native.md)**"
+             "（编码约束、流水线与审查门禁）；项目事实只写在 `AI-Native/*/architecture/system-landscape.md`。\n"
+             f"{BLOCK_END}\n")
+    if BLOCK_BEGIN in cur:
+        cur = re.sub(re.escape(BLOCK_BEGIN) + r".*?" + re.escape(BLOCK_END) + r"\n?", block, cur, flags=re.S)
+    else:
+        cur = cur.rstrip("\n") + "\n\n" + block
+    wr(target, cur)
+    return "项目已有 AGENTS.md：原文不动，追加指针块并生成 AGENTS.ai-native.md（是否合并成一份由你决定）"
+
+
+# ───────────────────────── Agent 技能指针 ─────────────────────────
+def detect_agents(project: pathlib.Path) -> list[str]:
+    """识别正在执行本命令的 Agent（看它注入的环境变量），不看项目里有哪些目录。
+    目录只说明项目曾被哪个工具打开过，不说明现在是谁在用；识别不到时交给执行者用 --agent 自报。"""
+    return [a for a, keys in AGENT_ENV.items() if any(k == e or (k.endswith("_") and e.startswith(k)) for e in os.environ for k in keys)]
+
+
+def frontmatter(skill_md: pathlib.Path) -> str | None:
+    m = re.match(r"---\n(.*?)\n---\n", rd(skill_md), flags=re.S)
+    return m.group(1) if m else None
+
+
+def distribute(ctx: Ctx, agent: str) -> list[str]:
+    """在 Agent 技能目录生成指针文件：只带 name/description，正文指回 AI-Native 下的单一来源。"""
+    if agent == "auto":       # 正在执行的 Agent + 以前分发过的（刷新指针用）
+        agents = list(dict.fromkeys(detect_agents(ctx.project) + [a for a in ctx.state.get("agents", []) if a in AGENT_DIRS]))
+    else:
+        agents = [] if agent == "none" else [a.strip() for a in agent.split(",") if a.strip()]
+    notes = []
+    for a in agents:
+        if a not in AGENT_DIRS:
+            sys.exit(f"[ERROR] 未知 Agent「{a}」，可选：{' / '.join(AGENT_DIRS)} / auto / none")
+        skills_dir = ctx.project / AGENT_DIRS[a][1]
+        n = 0
+        for line in ctx.lines:
+            for sk in sorted((ctx.ai / line / "skills").glob("*/SKILL.md")):
+                fm = frontmatter(sk)
+                if fm is None:
+                    continue
+                src_rel = rel(sk, ctx.project)
+                stub = skills_dir / sk.parent.name / "SKILL.md"
+                if stub.exists() and STUB_BANNER not in rd(stub):
+                    notes.append(f"  [跳过] {rel(stub, ctx.project)} 已存在且非本脚本生成")
+                    continue
+                wr(stub, f"---\n{fm}\n---\n{STUB_BANNER}\n# {sk.parent.name}（指针）\n\n"
+                         f"本技能正文在 `{src_rel}`（相对项目根）。\n\n"
+                         "执行前**完整读取该文件**并按其步骤执行；文中的相对路径（`references/`、`templates/`、"
+                         "`../../rules/` 等）一律以该文件所在目录为基准解析。不要只凭本指针的描述行事。\n")
+                n += 1
+        if a == "claude" and not (ctx.project / "CLAUDE.md").exists():
+            wr(ctx.project / "CLAUDE.md", "@AGENTS.md\n")
+            notes.append("  已生成 CLAUDE.md（@AGENTS.md）")
+        notes.insert(0, f"[分发] {a}：{n} 个技能指针 → {AGENT_DIRS[a][1]}/")
+    if not agents and agent == "auto":
+        notes.append("[分发] 没识别出是哪个 Agent 在执行接入，技能指针未分发。执行接入的 AI 请用自己的身份补一条："
+                     "`onboard.py distribute --agent <cursor|claude|codex|copilot>`（团队里还有人用别的 Agent 就用逗号列全）。"
+                     "不分发也能用：读 AGENTS.md 的 Agent 可按路径直呼 SKILL.md")
+    if agent != "none":
+        ctx.state["agents"] = agents
+    return notes
+
+
+# ───────────────────────── 画像表格读写 ─────────────────────────
+def unconfirmed(value: str) -> bool:
+    """单元格是否仍可被脚本覆盖：占位、[TBD] 或 [待确认]。人确认过的值一律不动。"""
+    return TBD in value or PENDING in value or "{" in value
+
+
+def last_cell(line: str) -> tuple[str, str]:
+    head, _, tail = line.rstrip().rstrip("|").rpartition("|")
+    return head, tail.strip()
+
+
+def set_row(text: str, prefix: str, value: str) -> tuple[str, bool]:
+    """把以 prefix 开头的表格行的最后一格改成 value（仅当该格尚未确认）。"""
+    lines = text.split("\n")
+    for i, l in enumerate(lines):
+        if l.startswith(prefix):
+            head, cur = last_cell(l)
+            if not unconfirmed(cur):
+                return text, False
+            lines[i] = f"{head}| {cell(value)} |"
+            return "\n".join(lines), True
+    return text, False
+
+
+def get_row(text: str, prefix: str) -> str | None:
+    for l in text.split("\n"):
+        if l.startswith(prefix):
+            return last_cell(l)[1]
+    return None
+
+
+def replace_rows(text: str, header_prefix: str, rows: list[str]) -> tuple[str, bool]:
+    """整表替换数据行（仅当现有行仍含 {占位}）。"""
+    lines = text.split("\n")
+    for i, l in enumerate(lines):
+        if l.startswith(header_prefix):
+            j = i + 2
+            while j < len(lines) and lines[j].startswith("|"):
+                j += 1
+            if not rows or not any("{" in x or PENDING in x for x in lines[i + 2:j]):
+                return text, False
+            lines[i + 2:j] = rows
+            return "\n".join(lines), True
+    return text, False
+
+
+def table_rows(text: str, header_prefix: str) -> list[str]:
+    lines = text.split("\n")
+    for i, l in enumerate(lines):
+        if l.startswith(header_prefix):
+            j = i + 2
+            while j < len(lines) and lines[j].startswith("|"):
+                j += 1
+            return lines[i + 2:j]
+    return []
+
+
+def pending_rows(text: str) -> list[str]:
+    return [l for l in text.split("\n") if l.startswith("|") and PENDING in l]
+
+
+def row_id(line: str) -> str:
+    first = line.strip().strip("|").split("|")[0]
+    return re.sub(r"[*`\s]", "", first)
+
+
+# ───────────────────────── 2a. 后端：存量扫码 ─────────────────────────
+RESULT_NAMES = r"(?:Result|R|ApiResponse|ApiResult|CommonResult|AjaxResult|RestResult|ResponseResult)"
+
+
+def pom_info(pom: pathlib.Path) -> tuple[str, set[tuple[str, str]]]:
+    try:
+        root = ET.fromstring(rd(pom))
+    except ET.ParseError:
+        return pom.parent.name, set()
+    strip = lambda t: t.split("}")[-1]
+    aid = next((c.text.strip() for c in root if strip(c.tag) == "artifactId" and c.text), pom.parent.name)
+    deps = set()
+    for el in root.iter():
+        if strip(el.tag) == "dependency":
+            kv = {strip(c.tag): (c.text or "").strip() for c in el}
+            if kv.get("artifactId"):
+                deps.add((kv.get("groupId", ""), kv["artifactId"]))
+    return aid, deps
+
+
+def pom_parent(pom: pathlib.Path) -> tuple[str, str, str] | None:
+    try:
+        root = ET.fromstring(rd(pom))
+    except (ET.ParseError, OSError):
+        return None
+    strip = lambda t: t.split("}")[-1]
+    for el in root:
+        if strip(el.tag) == "parent":
+            kv = {strip(c.tag): (c.text or "").strip() for c in el}
+            if kv.get("artifactId"):
+                return kv.get("groupId", ""), kv["artifactId"], kv.get("version", "")
+    return None
+
+
+def is_noise(md: pathlib.Path, project: pathlib.Path) -> bool:
+    parts = [x.lower() for x in md.relative_to(project).parts]
+    return any(x in NOISE_DIRS for x in parts) or (bool(parts) and parts[-1].endswith(NOISE_SUFFIX))
+
+
+def adjacent_repos(project: pathlib.Path, cap: int = 300) -> list[pathlib.Path]:
+    """项目同级目录、以及上一级目录下各目录的子目录里，带 pom.xml 的仓库（只列目录，读不了的跳过）。"""
+    def kids(d: pathlib.Path) -> list[pathlib.Path]:
+        try:
+            return [x for x in sorted(d.iterdir()) if x.is_dir() and not x.name.startswith(".")][:cap]
+        except OSError:
+            return []
+    out, seen = [], {project.resolve()}
+    level1 = kids(project.parent)
+    level2 = [y for x in kids(project.parent.parent) for y in kids(x)] if project.parent.parent != project.parent else []
+    for d in level1 + level2[:cap]:
+        try:
+            r = d.resolve()
+            if r not in seen and (d / "pom.xml").is_file():
+                out.append(d)
+            seen.add(r)
+        except OSError:
+            continue
+    return out
+
+
+def find_base_repo(project: pathlib.Path, parent: tuple[str, str, str]) -> pathlib.Path | None:
+    """在相邻仓库里找定义了外部父 POM 的那个仓库（只读各仓的 pom.xml）。"""
+    gid, aid = parent[0], parent[1]
+
+    def same(pom: pathlib.Path) -> bool:
+        if pom_info(pom)[0] != aid:
+            return False
+        c = repo_coord(pom.parent)
+        return not gid or not c or c[0] == gid
+    for d in adjacent_repos(project):
+        if same(d / "pom.xml") or ((d / aid / "pom.xml").is_file() and same(d / aid / "pom.xml")):
+            return d
+    return None
+
+
+def find_org_base(project: pathlib.Path) -> list[tuple[pathlib.Path, tuple[str, str, str], str]]:
+    """新项目没有 POM 可查：看相邻仓库都继承谁。返回 [(基座仓, 父 POM 坐标, 哪个相邻项目在用)]。"""
+    found: dict[pathlib.Path, tuple] = {}
+    for d in adjacent_repos(project):
+        par = pom_parent(d / "pom.xml")
+        if not par or (d / par[1] / "pom.xml").is_file() or pom_info(d / "pom.xml")[0] == par[1]:
+            continue
+        b = find_base_repo(d, par)
+        if b and b.resolve() != d.resolve():
+            found.setdefault(b.resolve(), (b, par, d.name))
+    return list(found.values())
+
+
+def pom_stack(poms: list[pathlib.Path]) -> dict:
+    """从 POM 读 Java 版本和 Spring Boot 版本（读不到的不填）。"""
+    props: dict[str, str] = {}
+    texts = [rd(p) for p in poms]
+    for t in texts:
+        m = re.search(r"<properties>([\s\S]*?)</properties>", t)
+        for k, v in re.findall(r"<([\w.\-]+)>\s*([^<\s]+)\s*</\1>", m.group(1) if m else ""):
+            props.setdefault(k, v)
+
+    def val(v: str) -> str:
+        m = re.fullmatch(r"\$\{([\w.\-]+)\}", v or "")
+        return props.get(m.group(1), "") if m else v
+    java = next((val(props[k]) for k in ("maven.compiler.release", "java.version", "maven.compiler.source", "maven.compiler.target") if k in props), "")
+    boot = ""
+    for t in texts:
+        m = re.search(r"<artifactId>spring-boot-(?:dependencies|starter-parent)</artifactId>\s*<version>([^<]+)</version>", t)
+        if m and val(m.group(1).strip()):
+            boot = val(m.group(1).strip())
+            break
+    cloud = any("spring-cloud" in t for t in texts)
+    return {k: v for k, v in (("java", java), ("boot", boot), ("cloud", "y" if cloud else "")) if v and "$" not in v}
+
+
+def base_profile(base: pathlib.Path) -> dict:
+    """基座仓若自己接入过且画像已确认，直接取它的结论（比扫代码可靠）。"""
+    f = base / "AI-Native" / "backend" / "architecture" / "system-landscape.md"
+    if not f.is_file():
+        return {}
+    t, out = rd(f), {}
+    for key, prefix in (("P-1", "| **P-1** |"), ("P-2", "| **P-2** |"), ("P-3", "| **P-3** |"), ("P-4", "| **P-4** |"),
+                        ("对外响应形态", "| 对外响应形态 |"), ("内部调用响应形态", "| 内部调用响应形态 |"),
+                        ("下游错误码策略", "| 下游错误码策略 |"),
+                        # 旧版画像的行名
+                        ("内部调用响应形态", "| 内部服务间响应形态 |"), ("下游错误码策略", "| 跨服务错误码策略 |")):
+        v = get_row(t, prefix)
+        if v and not unconfirmed(v) and "{" not in v:
+            out.setdefault(key, cell(v))
+    return out
+
+
+def module_kind(name: str) -> str:
+    n = name.lower()
+    for key, kind in (("-api", "契约"), ("-impl", "领域服务实现"), ("gateway", "API 网关"), ("bff", "BFF"),
+                      ("-common", "公共库"), ("-core", "公共库")):
+        if key in n:
+            return kind
+    return "服务"
+
+
+def scan_backend(project: pathlib.Path, base: pathlib.Path | None = None, arch_override: str | None = None,
+                 base_name: str = "") -> dict:
+    poms = list(walk_files(project, names={"pom.xml"}, max_depth=5))
+    gradles = list(walk_files(project, names={"build.gradle", "build.gradle.kts"}, max_depth=5))
+    build_text = "\n".join(rd(p) for p in poms + gradles).lower()
+    deps: set[tuple[str, str]] = set()
+    own_artifacts = set()
+    for p in poms:
+        aid, d = pom_info(p)
+        own_artifacts.add(aid)
+        deps |= d
+
+    # 服务/模块：含 src/main/java 的目录
+    modules = []
+    all_dirs = sorted({x for x in (pp.parent for pp in poms + gradles) if (x / "src" / "main" / "java").is_dir()})
+    mod_dirs = [x for x in all_dirs if not is_noise(x, project)]
+    noise_n = len(all_dirs) - len(mod_dirs)
+    if not mod_dirs and (project / "src" / "main" / "java").is_dir():
+        mod_dirs = [project]
+    root_parent = pom_parent(project / "pom.xml") if (project / "pom.xml").is_file() else None
+    ext_parent = root_parent if root_parent and root_parent[1] not in own_artifacts else None
+
+    c = Counter()
+    ev: dict[str, list[str]] = {}
+    found: dict[str, str] = {}
+    found_mod: dict[str, pathlib.Path] = {}      # 锚点类在哪个模块里定义：用来写依赖坐标
+    result_imports: Counter = Counter()
+    error_codes = []
+
+    def note(key: str, f: pathlib.Path):
+        c[key] += 1
+        ev.setdefault(key, []).append(rel(f, project))
+
+    for md in mod_dirs:
+        name = pom_info(md / "pom.xml")[0] if (md / "pom.xml").is_file() else md.name
+        info = {"name": name, "dir": rel(md, project) or ".", "kind": module_kind(name), "boot": False,
+                "tables": [], "port": "", "deps": set()}
+        if (md / "pom.xml").is_file():
+            info["deps"] = {a for _, a in pom_info(md / "pom.xml")[1]}
+        for f in walk_files(md / "src" / "main", suffixes={".java"}, max_depth=14):
+            t = rd(f)
+            pkg = (re.search(r"^\s*package\s+([\w.]+)\s*;", t, re.M) or [None, ""])[1]
+            if "@SpringBootApplication" in t:
+                info["boot"] = True
+                note("boot", f)
+            for key, pat in (("feign", r"@FeignClient\b"), ("dubbo", r"@Dubbo(?:Service|Reference)\b"),
+                             ("grpc", r"@GrpcService\b|extends\s+\w+ImplBase\b"), ("httpx", r"@HttpExchange\b"),
+                             ("id_auto", r"IdType\.AUTO\b|GenerationType\.IDENTITY\b"),
+                             ("id_app", r"IdType\.ASSIGN_(?:ID|UUID)\b|class\s+\w*(?:IdGenerator|Snowflake\w*)\b"),
+                             ("logic_del", r"@TableLogic\b|@SQLDelete\b"), ("decoder", r"implements\s+ErrorDecoder\b"),
+                             ("jpa_entity", r"@Entity\b"), ("anno_sql", r"@(?:Select|Update|Insert|Delete)\s*\(")):
+                if re.search(pat, t):
+                    note(key, f)
+            for key, pat in (("result", rf"public\s+(?:final\s+)?(?:class|record)\s+({RESULT_NAMES})\s*<"),
+                             ("bizex", r"class\s+(\w*(?:BizException|BusinessException|ServiceException))\s+extends"),
+                             ("handler", r"@(?:Rest)?ControllerAdvice[\s\S]{0,200}?class\s+(\w+)"),
+                             ("page_req", r"public\s+(?:final\s+)?(?:class|record)\s+(Page(?:Query|Request|Req|Param|Params))\b"),
+                             ("page_resp", r"public\s+(?:final\s+)?(?:class|record)\s+(Page(?:Result|Response|Resp|Data|Info))\b"),
+                             ("idgen", r"public\s+(?:final\s+)?class\s+(\w*IdGenerator)\b")):
+                m = re.search(pat, t)
+                if m:
+                    if key not in found:
+                        found[key], found_mod[key] = (f"{pkg}.{m.group(1)}" if pkg else m.group(1)), md
+                    note(key, f)
+            for m in re.finditer(rf"^\s*import\s+([\w.]+\.{RESULT_NAMES})\s*;", t, re.M):
+                result_imports[m.group(1)] += 1
+            m = re.search(r"\benum\s+(\w*ErrorCode)\b", t)
+            if m:
+                nums = [int(n) for n in re.findall(r"\(\s*(\d{3,12})\s*,", t)]
+                if nums:
+                    error_codes.append((min(nums), max(nums), name, f"{rel(f, project)} → {m.group(1)}"))
+        res = md / "src" / "main" / "resources"
+        if res.is_dir():
+            for f in walk_files(res, suffixes={".sql"}, max_depth=8):
+                t = rd(f)
+                info["tables"] += re.findall(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`\"]?(\w+)[`\"]?", t, re.I)
+                c["ddl_tables"] += len(re.findall(r"CREATE\s+TABLE", t, re.I))
+                c["ddl_auto_inc"] += len(re.findall(r"AUTO_INCREMENT", t, re.I))
+                if re.search(r"[`\s](?:deleted|is_deleted|del_flag|is_del)[`\s]", t, re.I):
+                    note("del_col", f)
+            for f in walk_files(res, suffixes={".yml", ".yaml", ".properties"}, max_depth=3):
+                m = re.search(r"server:\s*\n(?:\s+.*\n)*?\s+port:\s*\$?\{?(?:[\w.]+:)?(\d{2,5})|server\.port\s*=\s*(\d{2,5})", rd(f))
+                if m and not info["port"]:
+                    info["port"] = m.group(1) or m.group(2)
+            if any(walk_files(res, suffixes={".xml"}, max_depth=6)):
+                c["mapper_xml"] += sum(1 for f in walk_files(res, suffixes={".xml"}, max_depth=6)
+                                       if "<mapper" in rd(f)[:2000])
+        modules.append(info)
+
+    # ── 基座：外部父 POM 指向的仓库（选型事实常常定义在那里） ──
+    bscan, bprof, base_label = None, {}, base_name
+    if ext_parent:
+        base_label = ":".join(x for x in ext_parent if x)
+    if base is not None:
+        bscan = scan_backend(base)
+        bprof = base_profile(base)
+        base_label = base_label or base.name
+    braw = bscan["raw"] if bscan else None
+
+    def has(*keys: str) -> bool:
+        return any(k in build_text for k in keys)
+
+    def bhas(*keys: str) -> bool:
+        return bool(braw) and any(k in braw["build_text"] for k in keys)
+
+    def first(key: str) -> str:
+        return ev.get(key, ["?"])[0]
+
+    def bfirst(key: str) -> str:
+        return braw["ev"].get(key, ["?"])[0]
+
+    out: dict = {"modules": modules, "items": {}, "unknown": [], "anchors": {}, "ranges": [], "p4": {},
+                 "raw": {"c": c, "ev": ev, "found": found, "found_mod": found_mod, "build_text": build_text,
+                         "result_imports": result_imports, "stack": pom_stack(poms)}}
+    items, unknown = out["items"], out["unknown"]
+    boot_n = sum(1 for m in modules if m["boot"])
+
+    # ── 架构形态：制品（可独立部署的单元）与归属它的模块 ──
+    names = {m["name"] for m in modules}
+    by_name = {m["name"]: m for m in modules}
+    for m in modules:
+        m["deps"] = (m["deps"] & names) - {m["name"]}
+    depended = set().union(*(m["deps"] for m in modules)) if modules else set()
+    tops = [m for m in modules if m["boot"]] if boot_n else [m for m in modules if m["name"] not in depended]
+
+    def closure(m: dict) -> set[str]:
+        seen, stack = set(), list(m["deps"])
+        while stack:
+            x = stack.pop()
+            if x not in seen:
+                seen.add(x)
+                stack += list(by_name[x]["deps"])
+        return seen
+
+    members = {t["name"]: closure(t) for t in tops}
+    owner_count = Counter(x for ms in members.values() for x in ms)
+    remote = bool(c["feign"] or c["dubbo"] or c["grpc"])
+    mono_top = next((t for t in tops if sum(1 for x in members[t["name"]]
+                                             if owner_count[x] == 1 and by_name[x]["kind"] not in ("契约", "公共库")) >= 2), None)
+    if arch_override:
+        arch = arch_override
+    elif not modules and "进程内" in bprof.get("P-2", ""):     # 还没有代码：按基座约定的调用方式判断
+        arch = "modular-monolith"
+    elif mono_top and not remote:
+        arch = "modular-monolith"
+    elif len(tops) >= 2 or remote:
+        arch = "microservices"
+    elif len(tops) == 1:
+        arch = "monolith"
+    else:
+        arch = "microservices"
+    if arch != "microservices":
+        top_names = {t["name"] for t in tops}
+        for m in modules:
+            if m["name"] in top_names:
+                m["kind"] = "制品"
+            elif owner_count.get(m["name"]) == 1:
+                m["kind"] = "模块（属 `%s`）" % next(t for t, ms in members.items() if m["name"] in ms)
+            elif owner_count.get(m["name"], 0) > 1:
+                m["kind"] = "共享模块"
+        modules.sort(key=lambda m: (0 if m["kind"] == "制品" else 1, m["dir"]))
+    out.update({"arch": arch, "tops": [t["name"] for t in tops], "noise_n": noise_n,
+                "arch_ev": (f"`{mono_top['name']}` 依赖 {len(members[mono_top['name']])} 个仓内模块，未见 OpenFeign / Dubbo / gRPC"
+                            if mono_top and arch == "modular-monolith" else
+                            f"基座 `{base_label}` 约定模块间进程内调用" if not modules and arch == "modular-monolith" else
+                            f"{len(tops)} 个制品" + ("，有远程调用注解" if remote else ""))})
+    top_list = "、".join(f"`{t['name']}`" for t in tops[:6])
+
+    # P-1 仓库形态与发布模式（两个子项分开判断）
+    rev = "${revision}" in build_text
+    mode_ev = "根 POM 使用 ${revision}" if rev else "未见按服务独立版本的迹象，按缺省；若各服务独立发版请改 per-service"
+    unit_ev = (f"{boot_n} 个可启动服务（@SpringBootApplication）" if boot_n
+               else f"未见启动类，按模块依赖推断 {len(tops)} 个制品（{top_list}）")
+    if not tops and bprof.get("P-1"):
+        items["P-1"] = (f"沿用基座 `{base_label}` 的惯例：{bprof['P-1']}", "基座画像 §5.4 P-1（基座侧已确认）；本仓还没有可识别的制品")
+    elif not tops:
+        unknown.append("P-1：没有找到可作为制品的模块，仓库形态需人填" + ("；发布模式可按 unified（根 POM 使用 ${revision}）" if rev else ""))
+    elif arch == "modular-monolith":
+        items["P-1"] = (f"仓库形态: 单仓多模块（{len(tops)} 个制品：{top_list}）；发布模式: unified", f"{unit_ev}；{mode_ev}")
+    elif len(tops) >= 2:
+        items["P-1"] = ("仓库形态: 单仓库多服务；发布模式: unified", f"{unit_ev}；{mode_ev}")
+    else:
+        items["P-1"] = ("仓库形态: 一服务一独立仓库；发布模式: unified", f"仓内只有 1 个制品（{top_list}）；{mode_ev}")
+        unknown.append("P-1：若确为多仓模式，还要补 3 件事——跨服务文档总仓位置、`*-api` 契约发布方式、各仓校验脚本复用方式")
+
+    # P-2 服务间调用协议
+    protos = []
+    if c["feign"] or has("openfeign"):
+        protos.append(("Spring Cloud OpenFeign（HTTP）", f"@FeignClient × {c['feign']}" if c["feign"] else "依赖含 openfeign"))
+    if c["dubbo"] or has("dubbo"):
+        protos.append(("Apache Dubbo", f"@DubboService/@DubboReference × {c['dubbo']}" if c["dubbo"] else "依赖含 dubbo"))
+    if c["grpc"] or has("grpc-"):
+        protos.append(("gRPC", f"gRPC 服务实现 × {c['grpc']}" if c["grpc"] else "依赖含 grpc"))
+    if c["httpx"]:
+        protos.append(("Spring HTTP Interface（RestClient）", f"@HttpExchange × {c['httpx']}"))
+    if arch == "modular-monolith":
+        cross = (protos[0][0] if len(protos) == 1 else "混合：" + " + ".join(x[0] for x in protos)) if protos else TBD
+        cross_ev = [x[1] for x in protos]
+        if not protos and bprof.get("P-2"):
+            cross, cross_ev = f"沿用基座 `{base_label}` 的约定（{bprof['P-2']}）", ["跨系统一项取自基座画像 §5.4 P-2（基座侧已确认）"]
+        items["P-2"] = (f"模块间: 进程内调用（只经对方模块的对外接口，不走网络）；跨系统: {cross}",
+                        "；".join([out["arch_ev"]] + cross_ev))
+        if cross == TBD:
+            unknown.append("P-2 跨系统：模块间已按进程内调用起草；调用外部系统用什么协议需人填（没有跨系统调用就写「无」）")
+    elif protos:
+        val = protos[0][0] if len(protos) == 1 else "混合：" + " + ".join(x[0] for x in protos)
+        items["P-2"] = (val, "；".join(x[1] for x in protos))
+    elif bprof.get("P-2"):
+        items["P-2"] = (f"沿用基座 `{base_label}` 的约定：{bprof['P-2']}", "基座画像 §5.4 P-2（基座侧已确认）；本仓未见远程调用注解")
+    else:
+        unknown.append("P-2：未发现 OpenFeign / Dubbo / gRPC 的依赖或注解（单服务仓可能确实没有服务间调用），协议需人填")
+
+    # P-3 ORM / 主键 / 删除（本仓有证据用本仓的；没有再看基座）
+    def orm_of(h, mapper_xml: int, jpa: int) -> list[str]:
+        r = []
+        if h("mybatis-plus"):
+            r.append("MyBatis-Plus" + ("（业务 SQL 在 XML）" if mapper_xml else ""))
+        elif h("mybatis"):
+            r.append("MyBatis + XML")
+        if h("spring-boot-starter-data-jpa", "spring-data-jpa") or jpa:
+            r.append("Spring Data JPA")
+        if h("jooq"):
+            r.append("jOOQ")
+        return r
+
+    def pk_of(cc, fst) -> tuple[str, str, str]:
+        auto = cc["ddl_auto_inc"] + cc["id_auto"]
+        if cc["id_app"] and not auto:
+            return "应用侧分布式 ID", f"发现应用侧 ID 生成（{fst('id_app')}），DDL 无 AUTO_INCREMENT", ""
+        if auto and not cc["id_app"]:
+            return "数据库自增", f"DDL AUTO_INCREMENT × {cc['ddl_auto_inc']}，IdType.AUTO/IDENTITY × {cc['id_auto']}", ""
+        if auto and cc["id_app"]:
+            return TBD, "", f"自增（{auto} 处）与应用侧生成（{cc['id_app']} 处）并存，新表用哪种需人定"
+        return TBD, "", ""
+
+    p3_from_base_profile = False
+    orms = orm_of(has, c["mapper_xml"], c["jpa_entity"])
+    orm_ev = ["构建文件含 " + "/".join(o.split("（")[0] for o in orms)] if orms else []
+    if c["mapper_xml"]:
+        orm_ev.append(f"Mapper XML × {c['mapper_xml']}")
+    if c["anno_sql"]:
+        orm_ev.append(f"注解 SQL × {c['anno_sql']}（与「SQL 仅 XML」约定不符，需确认）")
+    pk, pk_ev, pk_q = pk_of(c, first)
+    own_del = bool(c["logic_del"] or c["del_col"])
+    dele, del_ev = ("软删", f"发现软删标记（{first('logic_del') if c['logic_del'] else first('del_col')}）") if own_del else (TBD, "")
+    own_p3 = bool(orms or pk != TBD or pk_q or own_del)
+    if not own_p3 and bprof.get("P-3"):
+        # 本仓没有任何持久化证据，而基座画像已确认：整格沿用，交人确认
+        p3_from_base_profile = True
+        items["P-3"] = (f"ORM、主键、删除沿用基座 `{base_label}`：{bprof['P-3']}", "基座画像 §5.4 P-3（基座侧已确认）；本仓尚无持久化代码")
+    else:
+        if braw:
+            bc = braw["c"]
+            if not orms:
+                borms = orm_of(bhas, bc["mapper_xml"], bc["jpa_entity"])
+                if borms:
+                    orms, orm_ev = borms, [f"基座 `{base_label}` 的构建文件含 " + "/".join(o.split("（")[0] for o in borms)]
+            if pk == TBD and not pk_q:
+                bpk, bpk_ev, bpk_q = pk_of(bc, bfirst)
+                if bpk != TBD:
+                    pk, pk_ev = bpk, f"基座：{bpk_ev}"
+                elif bpk_q:
+                    pk_q = "基座里" + bpk_q
+            if not own_del and (bc["logic_del"] or bc["del_col"]):
+                dele, del_ev = "软删", f"基座发现软删标记（{bfirst('logic_del') if bc['logic_del'] else bfirst('del_col')}）"
+        orm = " + ".join(orms) if orms else TBD
+        if pk == TBD:
+            unknown.append("P-3 主键：" + (pk_q or "DDL 与实体里都没看到主键生成方式，需人填"))
+        if dele == TBD:
+            unknown.append("P-3 删除：没看到 deleted 列或 @TableLogic；是「状态作废」还是「软删」需人定（状态作废无法从代码判断）")
+        if orms or pk != TBD or dele != TBD:
+            items["P-3"] = (f"ORM: {orm}；主键: {pk}；删除: {dele}", "；".join(x for x in orm_ev + [pk_ev, del_ev] if x))
+        if not orms:
+            unknown.append("P-3 ORM：构建文件里没找到 MyBatis / JPA / jOOQ，需人填")
+
+    # P-4 / §3.7 响应、异常、公共库
+    src_found, src_tag = found, ""
+    result = found.get("result") or (result_imports.most_common(1)[0][0] if result_imports else "")
+    if result:
+        src = f"仓内定义（{first('result')}）" if found.get("result") else f"import × {result_imports[result]}（外部公共库）"
+    elif braw and braw["found"].get("result"):
+        result, src = braw["found"]["result"], f"基座 `{base_label}` 中定义（{bfirst('result')}）"
+    if braw:
+        src_found = {**braw["found"], **found}
+        src_tag = "（基座）"
+    for label in ("对外响应形态", "内部调用响应形态", "下游错误码策略"):
+        if bprof.get(label):
+            out["p4"][label] = (bprof[label], f"基座画像 §3.7「{label}」（基座侧已确认）")
+    if bprof.get("P-4"):        # 旧版基座画像只有 P-4 一格：带成两行草稿，交人确认
+        why = "基座画像 §5.4 P-4（基座侧已确认）"
+        out["p4"].setdefault("内部调用响应形态", (f"与对外一致，沿用基座 `{base_label}`（基座 P-4：{bprof['P-4']}）", why))
+        out["p4"].setdefault("下游错误码策略", (f"沿用基座 `{base_label}`（基座 P-4：{bprof['P-4']}）", why))
+    if result:
+        short = result.rsplit(".", 1)[-1]
+        out["shape_ev"] = f"`{result}` {src}"
+        out["anchors"]["| 统一响应 |"] = f"`{result}`"
+        out["p4"]["对外响应形态"] = out["p4"].get("对外响应形态") or (f"统一包装体 `{short}<T>`", out["shape_ev"])
+        out["p4"] = {k: out["p4"][k] for k in ("对外响应形态", "内部调用响应形态", "下游错误码策略") if k in out["p4"]}
+        if len(out["p4"]) < 3:
+            unknown.append("P-4：内部调用的响应形态、下游错误码「透传 / 映射」、成功判据（如 code === 200）无法从代码可靠判断，需人填"
+                           + (f"（已发现统一解包层 {first('decoder')}，可据此判断）" if c["decoder"] else ""))
+    elif not out["p4"]:
+        unknown.append("P-4：没找到统一响应体类（Result / R / ApiResponse 等）；若用裸 DTO + HTTP 状态码请直接写明")
+    if src_found.get("bizex"):
+        ec = f" / `{error_codes[0][3].split(' → ')[-1]}`" if error_codes else ""
+        out["anchors"]["| 错误码 / 异常 |"] = f"`{src_found['bizex']}`{ec}"
+    for key, prefix in (("handler", "| 全局异常处理 |"), ("idgen", "| ID 生成器 |")):
+        if src_found.get(key):
+            out["anchors"][prefix] = f"`{src_found[key]}`" + ("" if found.get(key) else src_tag)
+    if src_found.get("page_req") or src_found.get("page_resp"):
+        out["anchors"]["| 分页 |"] = " / ".join(f"`{src_found.get(k) or TBD}`" for k in ("page_req", "page_resp")) \
+            + ("" if found.get("page_req") or found.get("page_resp") else src_tag)
+    ext = {f"{g}:{a}" for g, a in deps if "common" in a.lower() and a not in own_artifacts and g
+           and not g.startswith(("org.apache", "org.springframework", "commons-", "com.google"))}
+    if ext_parent and ext_parent[0]:
+        ext |= {f"{g}:{a}" for g, a in deps if g == ext_parent[0] and a not in own_artifacts}
+    if braw and not modules:        # 新项目：锚点类在基座的哪个模块里定义，那个模块就是要依赖的公共库
+        for key in ("result", "bizex", "page_req", "page_resp"):
+            md = braw["found_mod"].get(key)
+            co = repo_coord(md) if md and key in braw["found"] and not found.get(key) else None
+            if co:
+                ext.add(coord_label(co))
+    if ext:
+        out["anchors"]["| 依赖坐标 |"] = "、".join(f"`{x}`" for x in sorted(ext)[:6])
+    if ext_parent or (bscan and not modules):
+        out["anchors"]["| 版本属性 |"] = f"继承父 POM `{base_label}`"
+    if result and "." in result:
+        out["anchors"]["| 包根 |"] = f"`{result.rsplit('.', 2)[0]}`"
+    out["ranges"] = sorted(error_codes)
+    stack, stack_src = out["raw"]["stack"], "本仓 POM"
+    if braw and not (stack.get("java") or stack.get("boot")):
+        stack, stack_src = braw["stack"], f"基座 `{base_label}` 的 POM"
+    out["stack"] = dict(stack, src=stack_src) if stack.get("java") or stack.get("boot") else {}
+    out["boot_n"] = boot_n
+    out["ext_parent"] = base_label if ext_parent else ""
+    out["base_used"] = bool(bscan)
+    out["p3_from_base_profile"] = p3_from_base_profile
+    if ext_parent and not bscan:
+        unknown.insert(0, f"本仓继承外部父 POM `{base_label}`，ORM、响应体、公共库多半定义在那个基座仓里，本仓扫不到。"
+                          "加 `--base <基座仓路径>` 重跑 `onboard.py draft` 可从基座带出")
+    return out
+
+
+BASELINE_RE = re.compile(r"^> \*\*架构形态：[^*\n]+\*\*（制品：[^）\n]*）", re.M)
+
+
+def fill_baseline(text: str, arch: str, tops: list[str]) -> str:
+    """单体版画像 §二 的架构形态行：填上识别出的形态与制品（人确认过的不动）。"""
+    m = BASELINE_RE.search(text)
+    if not m or not ("{" in m.group(0) or "待首个" in m.group(0)):
+        return text
+    names = "、".join(f"`{x}`" for x in tops) or "待首个 high-level-design 定稿后回写"
+    return text[:m.start()] + f"> **架构形态：{ARCH_NAMES[arch]}**（制品：{names}）" + text[m.end():]
+
+
+def decide_arch(ctx: Ctx, form: str, preset: str | None) -> tuple[str, str]:
+    """安装前先定架构形态（决定安装哪一套内容）。返回 (形态, 来源：指定 / 预设 / 基座 / 代码 / 默认)。"""
+    forced = ctx.state.get("arch_forced")
+    if forced:
+        return forced, "指定"
+    if "backend" not in (ctx.state.get("lines_wanted") or ["backend"]):
+        return ctx.state.get("arch", "microservices"), "默认"
+    base, _ = resolve_base(ctx)
+    if form == "new":
+        if preset:
+            return load_preset(ctx, preset).get("arch", "microservices"), "预设"
+        if conventions_arch(ctx):
+            return conventions_arch(ctx), "技术约定"
+        if base is not None:
+            bp = base_profile(base)
+            if bp.get("P-3"):
+                return ("modular-monolith" if "进程内" in bp.get("P-2", "") else "microservices"), "基座"
+        if ctx.state.get("arch") and not ctx.state.get("arch_open"):
+            return ctx.state["arch"], "指定"
+        return "microservices", "默认"
+    return scan_backend(ctx.project, base, None, base_label(ctx, base))["arch"], "代码"
+
+
+def set_base(ctx: Ctx, v: str) -> None:
+    """--base：none = 不依赖基座（项目事实，入库）；路径 = 基座仓在本机的位置（只存 local.json）。"""
+    if v == "none":
+        ctx.state["base"] = "none"
+        ctx.state.pop("base_path", None)
+        return
+    ctx.state.pop("base", None)
+    b = pathlib.Path(v).expanduser()
+    ctx.state["base_path"] = str((b if b.is_absolute() else pathlib.Path.cwd() / b).resolve())
+
+
+def project_coord(ctx: Ctx) -> tuple[tuple[str, str, str] | None, str]:
+    """基座坐标与出处：根 POM 的外部父 POM > 技术约定「基座」一行 > 上次记下的。返回 (坐标, 出处)。"""
+    root_pom = ctx.project / "pom.xml"
+    parent = pom_parent(root_pom) if root_pom.is_file() else None
+    if parent:
+        own = {pom_info(x)[0] for x in walk_files(ctx.project, names={"pom.xml"}, max_depth=5)}
+        return (None, "") if parent[1] in own else (parent, "根 POM")
+    cv = conventions_base(ctx)
+    if cv == "none":                    # 技术约定后来改成「无」：以它为准，不再用上次记下的
+        return None, "技术约定无"
+    if cv and parse_coord(cv):
+        return parse_coord(cv), "技术约定"
+    c = parse_coord(ctx.state.get("base_coord", ""))
+    return (c, "上次记录") if c else (None, "")
+
+
+WHO_SAYS = {"根 POM": "根 POM 继承的", "技术约定": "技术约定写的", "上次记录": "记下的"}
+
+
+def remember_base(ctx: Ctx, coord: tuple[str, str, str] | None) -> None:
+    if coord and coord[0]:
+        ctx.state["base_coord"] = coord_label(coord) + (f":{coord[2]}" if coord[2] and "$" not in coord[2] else "")
+        KNOWN_COORDS.add(coord_label(coord))
+
+
+def resolve_base(ctx: Ctx) -> tuple[pathlib.Path | None, str]:
+    """基座仓：认坐标，不认目录名。--base 给的位置 > 按坐标在相邻目录找 > 新项目看相邻项目继承谁。返回 (路径, 提示)。"""
+    ctx.state.pop("base_coord_guess", None)
+    if ctx.state.get("base") == "none":
+        return None, ""
+    coord, src = project_coord(ctx)
+    if src == "技术约定无":
+        dropped = [k for k in ("base_coord", "base_path") if ctx.state.pop(k, None)]
+        return None, ("[基座] 技术约定写了不依赖基座，已去掉之前记下的基座" if dropped else "")
+    lp = ctx.state.get("base_path")
+    if lp:
+        b = pathlib.Path(lp).expanduser()
+        if b.is_dir():
+            remember_base(ctx, coord or parent_coord(b))
+            ctx.base_how = ("given", src or "基座仓根 POM")
+            return b.resolve(), f"[基座] 使用 {b.resolve()}" + (f"（基座 `{coord_label(coord)}`）" if coord else "")
+        ctx.state.pop("base_path", None)
+        lost = f"[基座] 记下的基座仓位置 {lp} 不存在，已忽略；"
+    else:
+        lost = ""
+    if coord:
+        remember_base(ctx, coord)
+        b = find_base_repo(ctx.project, coord)
+        ctx.base_how = ("adjacent" if b else "", src)
+        if b:
+            return b, (lost + f"[基座] {WHO_SAYS.get(src, src)}基座 `{coord_label(coord)}`，在相邻目录找到它的仓库 {b}，已从中带出选型"
+                       "（只读，不改它；不对就加 --base <路径> 或 --base none）")
+        if src == "根 POM":
+            return None, lost
+        return None, (lost + f"[基座] {WHO_SAYS.get(src, src)}基座 `{coord_label(coord)}` 在本机相邻目录没找到仓库。"
+                      "请加 --base <基座仓路径> 重跑接入命令，AI 会从基座仓带出选型和基座接入规范；"
+                      "基座仓不在本机的，把基座文档放进项目（比如 docs/基座/），在技术约定「基座接入」一节第一行写路径。"
+                      "这次先按技术约定和预设起草")
+    if ctx.state.get("form") == "new" and conventions_base(ctx) != "none":
+        cands = find_org_base(ctx.project)
+        if cands:
+            b, par, user = cands[0]
+            ctx.state["base_coord_guess"] = coord_label(par) + (f":{par[2]}" if par[2] and "$" not in par[2] else "")
+            KNOWN_COORDS.add(coord_label(par))
+            ctx.base_how = ("neighbor", f"相邻项目 `{user}` 的根 POM")
+            more = f"；另有 {len(cands) - 1} 个候选：" + "、".join(str(c[0]) for c in cands[1:3]) if len(cands) > 1 else ""
+            return b, (lost + f"[基座] 新项目没有代码可扫：相邻项目 `{user}` 继承 `{coord_label(par)}`，已取该基座仓 {b} 的约定作为起点"
+                       f"{more}（只读；不对就加 --base <路径>，或 --base none / --preset 改走预设；"
+                       "想固定下来，在技术约定第一部分「基座」一行写上坐标）")
+    return None, lost
+
+
+def repo_coord(b: pathlib.Path) -> tuple[str, str, str] | None:
+    """用户直接给了基座仓位置、又没有别处写坐标时，用基座仓根 POM 的坐标。"""
+    pom = b / "pom.xml"
+    if not pom.is_file():
+        return None
+    try:
+        root = ET.fromstring(rd(pom))
+    except ET.ParseError:
+        return None
+    kv = {c.tag.split("}")[-1]: (c.text or "").strip() for c in root}
+    par = pom_parent(pom)
+    g = kv.get("groupId") or (par[0] if par else "")
+    return (g, kv.get("artifactId", ""), kv.get("version", "")) if g and kv.get("artifactId") else None
+
+
+def parent_coord(b: pathlib.Path) -> tuple[str, str, str] | None:
+    """用户只给了基座仓位置：基座仓根是聚合工程、下面有 *-parent 模块时，项目继承的是那个父 POM。"""
+    for d in sorted(b.glob("*-parent")):
+        if (d / "pom.xml").is_file() and repo_coord(d):
+            return repo_coord(d)
+    return repo_coord(b)
+
+
+def base_label(ctx: Ctx, base: pathlib.Path | None) -> str:
+    c = parse_coord(ctx.state.get("base_coord", "")) or parse_coord(ctx.state.get("base_coord_guess", ""))
+    return coord_label(c) if c else (base.name if base else "")
+
+
+def apply_backend(ctx: Ctx, name: str, preset: str | None) -> tuple[list, list]:
+    """返回 (已起草项 [(编号, 结论, 依据)], 需人补项 [str])。"""
+    path = ctx.landscape("backend")
+    text = rd(path)
+    text = text.replace("# 系统画像：{项目名}", f"# 系统画像：{name}", 1)
+    drafted, unknown = [], []
+    form = ctx.state.get("form", "existing")
+    base, base_note = resolve_base(ctx)
+    ctx.base_info = {"path": base, "label": base_label(ctx, base)}
+    use_base = form == "new" and base is not None and not preset and bool(base_profile(base).get("P-3"))
+    if use_base:
+        ctx.state.pop("preset", None)      # 上次没找到基座时走的预设，这次改由基座带出
+    if form == "new" and not use_base and base_note and base is not None:
+        base_note += "（基座画像还没有已确认的结论，改走预设）"
+
+    if form == "new" and not use_base:
+        if base_note and base is None:
+            ctx.notes.append(base_note)
+        want = ctx.state.get("arch_forced") or ctx.state.get("arch") or "microservices"
+        pre = load_preset(ctx, preset or ("feign-mybatis" if want == "microservices" else "monolith-mybatis"))
+        ctx.state["preset"] = pre["name"]
+        ctx.state["arch"] = ctx.state.get("arch_forced") or pre.get("arch", "microservices")
+        text = fill_baseline(text, ctx.state["arch"], [])
+        drafted.append(("形态", f"架构形态: {ARCH_NAMES[ctx.state['arch']]}",
+                        "技术约定" if ctx.state.get("arch_src") == "技术约定" else f"预设「{pre['title']}」"
+                        if not ctx.state.get("arch_open") else "没有代码也没有相邻项目可参考，先按微服务起草，等用户确认"))
+        for pid in ("P-1", "P-2", "P-3"):
+            text, ok = set_row(text, f"| **{pid}** |", f"{PEND_CELL}{pre[pid]}（预设：{pre['name']}）")
+            if ok:
+                drafted.append((pid, pre[pid], f"预设「{pre['title']}」"))
+        p4 = []
+        for label, val in pre.get("3.7", {}).items():
+            text, ok = set_row(text, f"| {label} |", f"{PEND_CELL}{val}")
+            if ok:
+                p4.append(f"{label}: {val}")
+        if p4:
+            drafted.append(("P-4", "；".join(p4) + "（写在 §3.7 选型结论）", f"预设「{pre['title']}」"))
+        unknown += ["§二 服务清单：新项目先不填，跑完首个 `high-level-design` 后把定稿的服务边界回写",
+                    "§3.7 公共基础库锚点与错误码号段：建好公共库后回写（首次 `detail-design` 命中时会阻断提问）"]
+        others = [p["name"] for p in list_presets(ctx) if p["name"] != pre["name"] and arch_pack(p.get("arch", "microservices")) == arch_pack(ctx.state["arch"])]
+        if others:
+            unknown.append(f"预设不合适可换：`onboard.py draft --preset <名>`（同结构的其他预设：{' / '.join(others)}；例外项直接改画像）")
+    else:
+        keep = ctx.state.get("arch") if form == "new" and ctx.state.get("arch_src") in ("技术约定", "指定", "预设") else None
+        scan = scan_backend(ctx.project, base, ctx.state.get("arch_forced") or keep, base_label(ctx, base))   # 新项目形态已由用户定：不让基座画像改掉
+        arch = scan["arch"]
+        ctx.state["arch"] = arch
+        if base_note:
+            ctx.notes.append(base_note)
+        if scan["modules"] or base:
+            drafted.append(("形态", f"架构形态: {ARCH_NAMES[arch]}", scan["arch_ev"] + "（不对就在模板仓内加 `--arch microservices|modular-monolith|monolith` 重跑接入命令）"))
+        if arch != "microservices":
+            text = fill_baseline(text, arch, scan["tops"])
+        for pid in ("P-1", "P-2", "P-3"):
+            if pid in scan["items"]:
+                val, why = scan["items"][pid]
+                text, ok = set_row(text, f"| **{pid}** |", f"{PEND_CELL}{val}（依据：{why}）")
+                if ok:
+                    drafted.append((pid, val, why))
+        for label, (val, why) in scan["p4"].items():
+            text, ok = set_row(text, f"| {label} |", f"{PEND_CELL}{val}")
+            if ok:
+                drafted.append(("P-4", f"{label}: {val}（写在 §3.7 选型结论）", why))
+        n_anchor = 0
+        for prefix, val in scan["anchors"].items():
+            text, ok = set_row(text, prefix, f"{PEND_CELL}{val}")
+            n_anchor += ok
+        if n_anchor:
+            drafted.append(("§3.7", f"公共库锚点 {n_anchor} 行", ("基座仓" if form == "new" and base else "") + "源码中的类定义 / import / 依赖坐标"))
+        rows = []
+        for m in scan["modules"]:
+            tables = "、".join(f"`{t}`" for t in sorted(set(m["tables"]))[:8]) or "—"
+            if arch != "microservices":
+                contract = f"`docs/api/{m['name']}/openapi.yaml`" if m["kind"] == "制品" else "同所属制品"
+            else:
+                contract = f"`docs/api/{m['name']}/openapi.yaml`" if m["kind"] == "BFF" else ("按 §5.4 P-2" if m["boot"] else "—")
+            rows.append(f"| {m['kind']} | `{m['name']}` | `{m['dir']}/` | {PEND_CELL}独占表：{tables}；职责：`{TBD}` | "
+                        f"{('`' + m['port'] + '`') if m['port'] else '—'} | {contract} |")
+        ok = False
+        for header in SVC_HEADERS:
+            text, ok = replace_rows(text, header, rows)
+            if ok:
+                break
+        if ok:
+            what = (f"{len(scan['tops'])} 个制品 + {len(rows) - len(scan['tops'])} 个模块" if arch != "microservices"
+                    else f"服务清单 {len(rows)} 行（{scan['boot_n']} 个可启动）")
+            drafted.append(("§二", what, "含 src/main/java 的模块 + 模块间依赖 + 迁移脚本中的 CREATE TABLE"
+                            + (f"；已排除 {scan['noise_n']} 个验证 / 示例 / 测试工程" if scan["noise_n"] else "")))
+            unknown.append("§二：每个服务 / 模块的「职责」一句话需人补（表与端口已从代码带出）；不补不挡接入，拆卡时会用到")
+        st5 = scan.get("stack") or {}
+        filled = []
+        if st5.get("java"):
+            text, ok = fill_stack_row(text, "| 开发语言 |", "Java", st5["java"], st5["src"])
+            filled += ["Java " + st5["java"]] if ok else []
+        if st5.get("boot"):
+            fw = "Spring Boot + Spring Cloud" if st5.get("cloud") and arch == "microservices" else "Spring Boot"
+            text, ok = fill_stack_row(text, "| 核心框架 |", fw, st5["boot"], st5["src"])
+            filled += [f"{fw} {st5['boot']}"] if ok else []
+        if filled:
+            drafted.append(("§5.1", "；".join(filled), st5["src"]))
+        rrows = [f"| {PEND_CELL}`{lo}`–`{hi}` | `{svc}` | `{where}` |" for lo, hi, svc, where in scan["ranges"]]
+        text, ok = replace_rows(text, "| 区间 / 前缀 | 责任服务 |", rrows)
+        if ok:
+            drafted.append(("§3.7", f"错误码号段 {len(rrows)} 行", "`*ErrorCode` 枚举中的数值范围"))
+        elif not scan["ranges"]:
+            unknown.append("§3.7 错误码号段：没找到带数值的 `*ErrorCode` 枚举，需人填")
+        unknown += scan["unknown"]
+        if form == "new":
+            unknown += ["§二 服务清单：新项目先不填，跑完首个 `high-level-design` 后把定稿的服务边界回写",
+                        "§3.7 错误码号段：宿主号段在首个需要业务错误码的 Story 前登记"]
+        if not scan["modules"] and base is None:
+            unknown[:] = ["没找到任何含 src/main/java 的模块：本脚本目前只会扫 Java（Maven / Gradle）工程。"
+                          "其他技术栈请手填最小画像三块——§二 服务 / 模块清单、§5.4 P-1~P-3、§3.7 选型结论与公共库锚点；"
+                          "`standards/` 里 Java 专属的默认规范也不适用，需由项目自己的规范接管"]
+        ctx.base_info = {"path": base, "label": scan.get("ext_parent") or base_label(ctx, base)}
+    wr(path, text)
+    return drafted, unknown
+
+
+ANCHOR_ROWS = ("依赖坐标", "包根", "成功判据", "统一响应", "错误码 / 异常", "分页", "ID 生成器", "全局异常处理")
+STACK_ROWS = ("开发语言", "核心框架", "数据库", "测试")
+
+
+def open_profile_rows(text: str) -> list[str]:
+    """画像里仍是占位或 [TBD] 的 §3.7 公共库锚点行与 §5.1 核心栈行（三行「…API / 构造器」首次详设时再登记，不算）。"""
+    out = []
+    for label in ANCHOR_ROWS:
+        v = get_row(text, f"| {label} |")
+        if v is not None and ("{" in v or TBD in v):
+            out.append(label)
+    for l in text.split("\n"):
+        for label in STACK_ROWS:
+            if l.startswith(f"| {label} |") and ("{" in l or TBD in l):
+                out.append(f"核心栈·{label}")
+    return out
+
+
+def fill_stack_row(text: str, prefix: str, tech: str, ver: str, src: str) -> tuple[str, bool]:
+    """§5.1 核心栈一行（分类 | 技术 | 版本 | 说明）：仍是模板占位时填上读到的技术与版本。"""
+    lines = text.split("\n")
+    for i, l in enumerate(lines):
+        if l.startswith(prefix) and "{" in l:
+            c = _cells(l)
+            note = re.sub(r"^如 [^；]*；?", "", c[3]) if len(c) > 3 else ""
+            lines[i] = f"| {c[0]} | `{tech}` | `{ver}` | 读自{src}" + (f"；{note}" if note else "") + " |"
+            return "\n".join(lines), True
+    return text, False
+
+
+def list_presets(ctx: Ctx) -> list[dict]:
+    d = ctx.ai / "backend" / "presets"
+    if not d.is_dir():              # 安装前先定架构形态时，项目里还没有预设：读模板仓的
+        d = AI / "backend" / "presets"
+    return [json.loads(rd(p)) for p in sorted(d.glob("*.json"))] if d.is_dir() else []
+
+
+def load_preset(ctx: Ctx, name: str) -> dict:
+    for p in list_presets(ctx):
+        if p["name"] == name:
+            return p
+    sys.exit(f"[ERROR] 没有预设「{name}」，可用：{' / '.join(p['name'] for p in list_presets(ctx)) or '（无）'}")
+
+
+# ───────────────────────── 2b. 前端：起草 ─────────────────────────
+def apply_frontend(ctx: Ctx, name: str) -> tuple[list, list]:
+    path = ctx.landscape("frontend")
+    text = rd(path)
+    text = re.sub(r"^# 系统画像：\{项目名\} 前端（\{端形态\}）", f"# 系统画像：{name} 前端（微信小程序）", text, count=1, flags=re.M)
+    drafted, unknown, facts = [], [], []
+    root = find_miniprogram_root(ctx.project)
+    if root:
+        app = json.loads(rd(root / "app.json"))
+        subs = app.get("subpackages") or app.get("subPackages") or []
+        facts.append(("工程根", f"`{rel(root, ctx.project) or '.'}/`"))
+        facts.append(("页面", f"主包 {len(app.get('pages', []))} 页；分包 {len(subs)} 个"
+                              + (f"（{'、'.join(s.get('root', '?') for s in subs[:6])}）" if subs else "")
+                              + ("；有 tabBar" if app.get("tabBar") else "")))
+        reqs = [rel(f, ctx.project) for f in walk_files(root, suffixes={".js", ".ts"}, max_depth=5)
+                if "wx.request(" in rd(f)][:4]
+        facts.append(("请求封装", "、".join(f"`{r}`" for r in reqs) if reqs else "未发现 `wx.request(` 调用"))
+        pkg = root / "package.json"
+        depnames = []
+        if pkg.is_file():
+            try:
+                pj = json.loads(rd(pkg))
+                depnames = sorted({**pj.get("dependencies", {}), **pj.get("devDependencies", {})})
+            except ValueError:
+                pass
+        if depnames:
+            facts.append(("依赖", "、".join(f"`{d}`" for d in depnames[:10])))
+        if "{" in (re.search(r"^\| 框架 \|.*$", text, re.M) or [""])[0]:
+            text = re.sub(r"^\| 框架 \|.*$", f"| 框架 | {PEND_CELL}微信小程序原生 | 依据：`{rel(root / 'app.json', ctx.project)}` |", text, count=1, flags=re.M)
+            drafted.append(("§3.1", "框架: 微信小程序原生", f"{rel(root / 'app.json', ctx.project)} 含 pages"))
+        test_row = (re.search(r"^\| 测试 \|.*$", text, re.M) or [""])[0]
+        if "jest" in depnames and "{" in test_row:
+            text = re.sub(r"^\| 测试 \|.*$", f"| 测试 | {PEND_CELL}Jest（services/utils 单测） | 依据：package.json |", text, count=1, flags=re.M)
+            drafted.append(("§3.1", "测试: Jest", "package.json 依赖"))
+        elif "jest" not in depnames:
+            unknown.append("§3.1 测试：package.json 里没有 jest，页面/逻辑层测试方案需人定")
+    elif ctx.state.get("form") == "new":
+        text = re.sub(r"^\| 框架 \| `\{.*$", f"| 框架 | {PEND_CELL}微信小程序原生 | 本线当前唯一覆盖的栈 |", text, count=1, flags=re.M)
+        drafted.append(("§3.1", "框架: 微信小程序原生", "前端线当前只覆盖这一种栈"))
+        unknown.append("§3.2 / §3.3 目录结构与分包：新项目按 `rules/miniprogram-project.md` 的默认约定起步即可，有例外再写")
+    else:
+        unknown.append("没找到含 pages 的 app.json：前端线目前只覆盖微信小程序原生；Vue / React / uni-app 需先重写 `frontend/rules/` 与 Skill 的栈相关步骤")
+    handoff = ctx.ai / "frontend" / "docs" / "handoff"
+    yamls = sorted((handoff / "openapi").glob("*.y*ml")) if (handoff / "openapi").is_dir() else []
+    version = handoff / "VERSION"
+    if yamls and version.is_file() and rd(version).strip() not in ("", "TBD"):
+        facts.append(("handoff", f"契约 {len(yamls)} 份（{'、'.join(y.name for y in yamls[:3])}）；VERSION = `{rd(version).strip().splitlines()[0][:60]}`"))
+    else:
+        if not version.is_file():
+            wr(version, "TBD\n")
+        facts.append(("handoff", "待补（`VERSION = TBD`）：向后端要 OpenAPI 快照 + 版本号；纯 UI 卡不受影响"))
+        unknown.append("§四 契约 / baseUrl / 鉴权 / 成功判据：等 handoff 包到位后再填（`frontend-story-splitting` 遇到有接口的卡会阻断提醒）")
+    if facts:
+        block = (f"{DRAFT_BEGIN}\n\n## 接入探测结果\n\n> 由 `onboard.py draft` 生成，供填写下面各节时取用；带 `[待确认]` 的行核对后运行 `onboard.py confirm`。\n\n"
+                 "| 探测项 | 结果 |\n|--------|------|\n"
+                 + "".join(f"| {k} | {PEND_CELL}{cell(v)} |\n" for k, v in facts) + f"\n{DRAFT_END}\n")
+        if DRAFT_BEGIN in text:
+            if PENDING in re.search(re.escape(DRAFT_BEGIN) + r".*?" + re.escape(DRAFT_END), text, re.S).group(0):
+                text = re.sub(re.escape(DRAFT_BEGIN) + r".*?" + re.escape(DRAFT_END) + r"\n", lambda m: block, text, flags=re.S)
+        else:
+            text = text.replace("\n---\n", "\n---\n\n" + block + "\n---\n", 1)
+        drafted.append(("探测", f"{len(facts)} 项工程事实", "app.json / package.json / handoff 目录"))
+    wr(path, text)
+    return drafted, unknown
+
+
+# ───────────────────────── 2c. 技术规范槽位 ─────────────────────────
+def load_slots(ctx: Ctx) -> list[dict]:
+    f = ctx.ai / "backend" / "standards" / "slots.json"
+    try:
+        return json.loads(rd(f))["slots"] if f.is_file() else []
+    except (ValueError, KeyError):
+        return []
+
+
+def slot_status(ctx: Ctx, slot: dict) -> tuple[str, int]:
+    """返回 (missing | default | adopted | na | base, 仍是 [TBD] 的必答项行数)。"""
+    f = ctx.ai / "backend" / "standards" / slot["file"]
+    if not f.is_file():
+        return "missing", 0
+    text = rd(f)
+    tbd = sum(1 for l in text.split("\n") if l.startswith("|") and TBD in l)
+    if text.split("\n", 1)[0].rstrip().endswith(ADOPT_MARK):
+        return "adopted", tbd
+    if slot["id"] == "base-integration":
+        return ("na", 0) if "**状态：不适用**" in text else ("base", tbd)
+    return "default", 0
+
+
+def find_standard_docs(ctx: Ctx, slots: list[dict]) -> dict[str, list[str]]:
+    """在项目里按文件名找可能是现成规范的文档（只看名字，是不是规范由执行接入的 AI 读了再判断）。"""
+    skip = {"requirements", "design", "test-spec", "qa", "archive", "_golden", "handoff", "prototype"}
+    found: dict[str, list[str]] = {}
+    for f in walk_files(ctx.project, suffixes={".md", ".adoc", ".docx", ".pdf", ".txt"}, max_depth=5):
+        parts = f.relative_to(ctx.project).parts
+        if set(parts[:-1]) & skip or f.name.upper().startswith(("README", "CHANGELOG", "AGENTS", "CLAUDE")):
+            continue
+        low = f.stem.lower()
+        for s in slots:
+            if any(k.lower() in low for k in s.get("keywords", [])):
+                found.setdefault(s["id"], []).append(rel(f, ctx.project))
+    return {k: v[:3] for k, v in found.items()}
+
+
+def base_facts_section() -> str:
+    """基座事实表与基座接入冒烟两节：与模板的 standards/base-integration.md 同文，从模板文件里取，不在脚本里抄一份。"""
+    t = rd(AI / "backend" / "standards" / "base-integration.md") if (AI / "backend" / "standards" / "base-integration.md").is_file() else ""
+    i = t.find("## 基座事实表")
+    return t[i:] if i >= 0 else ""
+
+
+def apply_standards(ctx: Ctx) -> None:
+    """起草时处理规范槽位：依赖基座就把基座接入规范切到「适用」，并列出项目里疑似现成规范的文档。"""
+    slots = load_slots(ctx)
+    if not slots:
+        return
+    info = ctx.base_info or {}
+    label, bpath = info.get("label", ""), info.get("path")
+    slot = next((s for s in slots if s["id"] == "base-integration"), None)
+    based = False
+    st = slot_status(ctx, slot) if slot else ("", 0)
+    untouched = st[0] == "base" and st[1] >= len(slot["must_answer"]) - 1     # 上次自动切成「适用」后还没人填：位置变了可以重写
+    if slot and not (label or bpath) and untouched:     # 之前自动切成「适用」、现在不依赖基座了：恢复成模板的「不适用」
+        for root in ([pathlib.Path(ctx.state["template"])] if ctx.state.get("template") else []) + [AI]:
+            src = root / "backend" / "standards" / slot["file"]
+            if src.is_file() and "**状态：不适用**" in rd(src):
+                wr(ctx.ai / "backend" / "standards" / slot["file"], rd(src))
+                break
+        st = slot_status(ctx, slot)
+    if slot and (label or bpath) and (st[0] == "na" or untouched):
+        try:    # 写相对路径：这个文件要提交入库，不能带某台机器的绝对路径
+            rel = pathlib.Path(os.path.relpath(bpath, ctx.project)).as_posix() if bpath else ""
+        except ValueError:
+            rel = ""
+        how, src = ctx.base_how
+        where = ("基座仓位置由 `--base` 指定，记在 `.ai-native/local.json`（只在本机，不入库）" if how == "given" and bpath
+                 else f"接入时在相邻目录找到基座仓：`{rel}`（相对项目根；换一台机器位置可能不同）" if rel
+                 else "基座仓不在本机，需要用户用 `--base` 给出位置，或把基座文档放进项目")
+        src = {"根 POM": "根 `pom.xml`", "技术约定": f"`{ctx.state.get('conventions', '技术约定')}` 第一部分「基座」"}.get(src, src or "根 `pom.xml`")
+        rows = [f"| {slot['must_answer'][0]} | 父 POM / 基座 `{label or bpath.name}`；升级规则 `{TBD}` | {src} |"]
+        rows += [f"| {q} | `{TBD}` | |" for q in slot["must_answer"][1:]]
+        wr(ctx.ai / "backend" / "standards" / slot["file"],
+           "# 基座 / 脚手架接入规范\n\n"
+           "> 规范槽位 `base-integration`（见 [README.md](README.md)）：项目依赖公司基座、脚手架或内部平台时，哪些能力直接用、怎么扩展、不许做什么。\n"
+           "<!-- project:head -->\n"
+           f"> **状态：适用**。本项目依赖基座 `{label or bpath.name}`（{where}）。下表由执行接入的 AI 读基座仓的 README 与文档后填写，只读基座仓，不改它。\n\n"
+           "| 必答项 | 本项目结论 | 出处 |\n|--------|------------|------|\n" + "\n".join(rows) + "\n\n"
+           "概设、详设、编码、修缺陷前必读本文件；表中仍是 `[TBD]` 的项被命中时停下来问人，问到后回写本表。基座有的能力直接用，不复制、不绕过，也不去改基座仓。\n"
+           "<!-- /project:head -->\n\n"
+           + base_facts_section())
+        based = True
+    ctx.std = {"slots": slots, "based": based or bool(slot and slot_status(ctx, slot)[0] == "base"),
+               "base_tbd": slot_status(ctx, slot)[1] if slot else 0,
+               "candidates": find_standard_docs(ctx, slots),
+               "adopted": [s for s in slots if slot_status(ctx, s)[0] == "adopted"]}
+
+
+def adopt(ctx: Ctx, pairs: list[str], fill: dict | None = None, quiet: bool = False) -> int:
+    """让项目自己的规范文档接管规范槽位：把槽位文件换成「来源 + 必答项对照表」，由 AI 读文档后填表。"""
+    slots = {s["id"]: s for s in load_slots(ctx)}
+    if not pairs:
+        print("可接管的规范槽位：")
+        for s in slots.values():
+            print(f"  {s['id']:<22} {s['title']}：{s['plain']}（现在：{ {'default': '模板默认', 'adopted': '已由项目规范接管', 'na': '不适用', 'base': '适用', 'missing': '缺文件'}[slot_status(ctx, s)[0]] }）")
+        print('用法：onboard.py adopt --standard "<槽位>=<项目内文档路径>"（可重复）')
+        return 0
+    errs, done = [], []
+    today = datetime.date.today().isoformat()
+    for kv in pairs:
+        sid, _, src = kv.partition("=")
+        sid, src = sid.strip(), src.strip()
+        slot = slots.get(sid)
+        if not slot:
+            errs.append(f"没有规范槽位「{sid}」；可用：" + "、".join(slots))
+            continue
+        sp = pathlib.Path(src).expanduser()
+        sp = (sp if sp.is_absolute() else ctx.project / sp).resolve()
+        if not sp.is_file():
+            errs.append(f"「{sid}」的来源文档不存在：{src}")
+            continue
+        try:
+            relsrc = sp.relative_to(ctx.project.resolve()).as_posix()
+        except ValueError:
+            errs.append(f"「{sid}」的来源文档不在项目里：{src}。请先把它放进项目（比如 docs/standards/），规范要跟着代码仓走")
+            continue
+        target = ctx.ai / "backend" / "standards" / slot["file"]
+        link = os.path.relpath(sp, target.parent.resolve()).replace(os.sep, "/")
+        link = f"<{link}>" if " " in link else link
+        prev = ctx.state.get("standards", {}).get(sid, {})
+        if prev.get("source") == relsrc and slot_status(ctx, slot)[0] == "adopted":
+            done.append((slot, relsrc, "已是接管状态，对照表保持不动"))
+            continue
+        given = (fill or {}).get(sid, {})
+        rows = "\n".join(f"| {q} | {cell(given[q][0])} | {given[q][1]} |" if q in given else f"| {q} | `{TBD}` | |"
+                         for q in slot["must_answer"])
+        wr(target,
+           f"# {slot['title']}{ADOPT_MARK}\n\n"
+           f"> 规范槽位 `{sid}`（见 [README.md](README.md)）。**本项目以 [{relsrc}]({link}) 为准**；下表是它对各必答项的结论摘要，供 Skill 快速取用。两者不一致时以来源文档为准，并回来修正本表。\n"
+           f"> 接管日期：{today}。模板默认内容已不适用。来源文档没写到的项保留 `[TBD]`，被命中时停下来问人，问到后回写本表。\n"
+           "> 项目根 `AGENTS.md`「编码约束」里的结构底线不受接管影响，仍然有效。\n\n"
+           "| 必答项 | 本项目结论 | 出处（章节） |\n|--------|------------|--------------|\n" + rows + "\n")
+        ctx.state.setdefault("standards", {})[sid] = {"source": relsrc, "date": today}
+        done.append((slot, relsrc, "已换成接管版"))
+    if quiet:
+        ctx.notes += [f"[技术约定] {e}" for e in errs]
+        ctx.notes += [f"[接管] {slot['title']} ← {relsrc}：{what}" for slot, relsrc, what in done]
+        if done:
+            ctx.save()
+        return 2 if errs else 0
+    if errs:
+        print("[ERROR] " + "\n[ERROR] ".join(errs))
+    for slot, relsrc, what in done:
+        print(f"[接管] {slot['title']}（{slot['file']}）← {relsrc}：{what}")
+    if done:
+        ctx.save()
+        print("【AI】下一步：逐个打开上面的来源文档，把对应槽位文件里的对照表填完——每行写一句结论和出处章节；"
+              "文档没写到的保留 [TBD]，不要拿模板默认内容去补。填完运行 onboard.py check（接入过程中则运行 confirm）。")
+    return 2 if errs else 0
+
+
+# ───────────────────────── 技术约定（用户按填写模板写的文档） ─────────────────────────
+CONV_FILE = "templates/项目技术约定模板.md"
+CONV_REQUIRED = ("架构形态", "P-1", "P-2", "P-3", "对外响应形态", "内部调用响应形态", "下游错误码策略", "统一响应", "错误码 / 异常")
+CONV_ROW = {"P-1": "| **P-1** |", "P-2": "| **P-2** |", "P-3": "| **P-3** |"}
+CONV_DOC_Q = "已有现成规范文档的路径（有就只填这一行）"
+CONV_E_ASKS = {   # 技术约定第三部分的固定行：用户事先多半知道的已有选型项（P-5、P-6、E-4、E-5 用到再问）
+    "E-1": ("配置中心或服务注册用什么", "本地配置文件 / Nacos / Consul / K8s ConfigMap"),
+    "E-2": ("消息队列用什么", "RocketMQ / Kafka / RabbitMQ / 进程内事件 / 暂不引入"),
+    "E-3": ("一次操作要同时改本库和外部系统（或其他服务）时，怎么保证一致", "本地事务 + 发件箱最终一致 / 同步调用 + 失败补偿 / 定时对账兜底 / Seata"),
+    "E-6": ("多实例部署时，定时任务怎么防重复执行", "单实例部署无需处理 / ShedLock / XXL-JOB / K8s CronJob / 自建 DB 锁表"),
+    "E-7": ("调用链追踪和日志排查怎么做", "日志打印并透传 X-Trace-Id / Micrometer + OpenTelemetry / SkyWalking"),
+}
+CONV_BASE_KEY = "基座"
+CONV_BASE_Q = "依赖哪个公司基座？写基座父 POM 的坐标"
+CONV_BASE_OPTS = "`groupId:artifactId`，版本可不写，比如 `com.xxx.platform:xxx-parent`；不依赖写「无」；不知道就留空"
+MW_HEADER = "| 组件 | 用途 | 项目里的封装类或入口 | 约束 | 来源 |"
+# 接入时扫依赖识别的中间件：(名称, artifactId 片段, 已有选型项)。已有选型项的只提示「用到时按该项问」，其余登记进画像 §3.10。
+# 只认这张表里的，普通工具库不登记；要识别新技术就往这里加一行。
+MIDDLEWARE = (
+    ("Redis", ("spring-boot-starter-data-redis", "redisson", "jedis", "lettuce-core"), ""),
+    ("Elasticsearch", ("elasticsearch", "easy-es"), ""),
+    ("MongoDB", ("mongodb",), ""),
+    ("对象存储", ("minio", "aliyun-sdk-oss", "aws-java-sdk-s3", "cos_api", "qiniu-java-sdk"), ""),
+    ("分库分表（ShardingSphere）", ("shardingsphere", "sharding-jdbc"), ""),
+    ("多数据源", ("dynamic-datasource",), ""),
+    ("响应式 Web（WebFlux）", ("spring-boot-starter-webflux",), ""),
+    ("WebSocket", ("spring-boot-starter-websocket",), ""),
+    ("本地缓存（Caffeine）", ("caffeine",), ""),
+    ("Quartz 定时任务", ("quartz",), ""),
+    ("限流熔断（Sentinel）", ("sentinel",), ""),
+    ("Canal 数据同步", ("canal",), ""),
+    ("ClickHouse", ("clickhouse",), ""),
+    ("Kafka", ("spring-kafka", "kafka-clients"), "E-2"),
+    ("RocketMQ", ("rocketmq",), "E-2"),
+    ("RabbitMQ", ("spring-boot-starter-amqp", "amqp-client"), "E-2"),
+    ("Nacos", ("nacos",), "E-1"),
+    ("Seata", ("seata",), "E-3"),
+    ("发件箱（Outbox）", ("outbox",), "E-3"),
+    ("XXL-JOB", ("xxl-job",), "E-6"),
+    ("ShedLock", ("shedlock",), "E-6"),
+    ("SkyWalking / OpenTelemetry", ("skywalking", "opentelemetry"), "E-7"),
+)
+
+
+def conventions_template() -> str:
+    """《项目技术约定》填写模板：问题全部取自 ASKS 与 slots.json，不手抄。"""
+    out = ["# 项目技术约定", "",
+           "<!-- 由 scripts/onboard.py template 生成：问题来自 scripts/onboard.py 的 ASKS 与 backend/standards/slots.json。不要手改本文件，改那两处后重新生成。 -->", "",
+           "这份文档写清楚整个系统怎么写代码，一次写好，之后偶尔更新。复制一份放进你的项目（比如 `docs/技术约定.md`），在「答案」列里填写，接入时告诉 AI 它在哪。", "",
+           "怎么填：", "",
+           "- 只改「答案」列，问题和标题不要改，AI 靠它们对号入座。",
+           "- 第一部分就是必须的 5 项选型（架构形态、仓库与发版、调用方式、数据访问、响应与错误码，后者拆成了 5 行）。不知道的先留空，接入时 AI 会从代码和基座里找，找不到再问你。最后一行「基座」写公司基座的坐标，不依赖写「无」，不知道就留空，都不挡接入。",
+           "- 第二部分可选。每一节要么不填（用模板自带的默认规范），要么填全；只填了一部分的，没填的项第一次用到时会问你。已经有现成规范文档的，只填那一节第一行的文档路径（放在项目里，写相对项目根的路径）。",
+           "- 依赖公司基座时，基座定好的照实写，并注明「沿用基座」；类名写全限定名（比如 `沿用基座：统一包装体 R<T>，code == 0 为成功`、`com.xxx.common.result.R`），不要只写「用基座的」。基座只提供了类、没规定做法的项（比如下游报错怎么处理）由项目自己定。第二部分「基座接入」一节可以不填，接入时 AI 会读基座仓的文档补上；基座仓不在本机时，把基座文档放进项目（比如 `docs/基座/`）再在那一节第一行写路径。",
+           "- 第三部分登记模板没有覆盖的中间件，比如 Redis、Elasticsearch、对象存储。不写也行，接入时会扫依赖列出来，用到时再问你。",
+           "- 不用写每个需求的技术方案（模块划分、接口、表结构），那部分由工作流从 PRD 产出，你只审核。", "",
+           "## 一、技术选型（必须）", "",
+           "| 问题 | 答案 | 可选项 |", "|------|------|--------|"]
+    for k in CONV_REQUIRED:
+        q, opts = ASKS[k]
+        out.append(f"| {cell(q)}（{k}） |  | {cell(opts)} |")
+    out.append(f"| {CONV_BASE_Q}（{CONV_BASE_KEY}） |  | {CONV_BASE_OPTS} |")
+    out += ["", "## 二、技术规范（可选，不填就用默认）", "",
+            "先看总览，和默认不同的那几份再到下面对应小节填写，其余不用管。", "",
+            "| 规范 | 管什么 | 不填时默认 |", "|------|--------|------------|"]
+    out += [f"| {s['title']} | {s['plain']} | {s.get('default', '模板自带规范')} |" for s in template_slots()]
+    out.append("")
+    for s in template_slots():
+        if s["id"] == "base-integration":
+            hint = "不用基座就不填。用了基座也可以不填，接入时 AI 会读基座仓补上；基座仓不在本机时，把基座文档放进项目，在第一行写路径。"
+        else:
+            hint = f"不填时默认：{s.get('default', '模板自带规范')}。和你们不同就填这一节，或在第一行写现成规范文档的路径。"
+        out += [f"### {s['title']}（{s['id']}）", "", f"{s['plain']}。", "", hint, "",
+                "| 问题 | 答案 |", "|------|------|", f"| {CONV_DOC_Q} |  |"]
+        out += [f"| {cell(q)} |  |" for q in s["must_answer"]]
+        out.append("")
+    out += ["## 三、中间件与基础设施（可选）", "",
+            "先看下面几项选型，知道就填，不知道留空，用到时会问你。", "",
+            "| 问题 | 答案 | 可选项 |", "|------|------|--------|"]
+    out += [f"| {q}（{k}） |  | {opts} |" for k, (q, opts) in CONV_E_ASKS.items()]
+    out += ["", "上面没有的技术写在这里，一行一个，比如 Redis、Elasticsearch、对象存储。「约束」写团队对它的用法要求，比如缓存键怎么命名、过期时间多长、哪些数据不许放。"
+            "写在这里的消息队列、定时任务框架等，接入时也会对应到上面那几项。", "",
+            "| 组件 | 用途 | 项目里的封装类或入口 | 约束 |", "|------|------|----------------------|------|",
+            "|  |  |  |  |", ""]
+    return "\n".join(out)
+
+
+UNDECIDED = ("tbd", "待补", "待定", "未定", "待确认", "不确定", "不知道", "无答案", "?", "？", "todo")
+
+
+def _cells(line: str) -> list[str]:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def _answer(v: str) -> str:
+    v = v.strip()
+    if len(v) > 1 and v[0] == v[-1] == "`" and "`" not in v[1:-1]:     # 整个答案是单独一段代码才去掉反引号；多段代码原样保留，否则反引号不配对
+        v = v[1:-1].strip()
+    core = v.strip("[]【】`* ").lower()
+    return "" if not v or v in (TBD, PENDING, "-", "—") or core in UNDECIDED or re.fullmatch(r"\{.*\}", v) else v
+
+
+def parse_conventions(path: pathlib.Path) -> dict:
+    """读用户按模板填的技术约定。返回 {required: {键: 答案}, slots: {槽位: {doc, answers}}, middleware: [[组件, 用途, 封装, 约束]]}。"""
+    res = {"required": {}, "slots": {}, "middleware": [], "base": "", "items": {}}
+    part, sid = "", ""
+    for line in rd(path).splitlines():
+        if line.startswith("## "):
+            part = "一" if "一" in line[:6] else "二" if "二" in line[:6] else "三" if "三" in line[:6] else ""
+            sid = ""
+            continue
+        if line.startswith("### ") and part == "二":
+            m = re.search(r"（([\w\-]+)）\s*$", line)
+            sid = m.group(1) if m else ""
+            continue
+        if not line.startswith("|") or re.match(r"^\|[\s\-:|]+\|$", line):
+            continue
+        c = _cells(line)
+        if c[0] in ("问题", "组件"):
+            continue
+        if part == "一" and len(c) >= 2:
+            m = re.search(r"（([^（）]+)）$", c[0])
+            if m and m.group(1) == CONV_BASE_KEY:
+                res["base"] = _answer(c[1])
+            elif m and m.group(1) in ASKS and _answer(c[1]):
+                res["required"][m.group(1)] = _answer(c[1])
+        elif part == "二" and sid and len(c) >= 2 and _answer(c[1]):
+            slot = res["slots"].setdefault(sid, {"doc": "", "answers": {}})
+            if c[0].startswith("已有现成规范文档"):
+                slot["doc"] = _answer(c[1])
+            else:
+                slot["answers"][c[0]] = _answer(c[1])
+        elif part == "三" and re.search(r"（(E-\d)）$", c[0]):
+            k = re.search(r"（(E-\d)）$", c[0]).group(1)
+            if len(c) >= 2 and _answer(c[1]):
+                res["items"][k] = _answer(c[1])
+        elif part == "三" and len(c) >= 4 and any(_answer(x) for x in c[:4]):
+            res["middleware"].append([_answer(x) for x in c[:4]])
+    return res
+
+
+def conventions_path(ctx: Ctx) -> pathlib.Path | None:
+    v = ctx.state.get("conventions")
+    if not v:
+        return None
+    p = pathlib.Path(v).expanduser()
+    p = p if p.is_absolute() else ctx.project / p
+    return p if p.is_file() else None
+
+
+def take_conventions(ctx: Ctx, src: str) -> None:
+    """记下技术约定的位置；不在项目里的复制进 docs/技术约定.md（技术约定要跟着代码仓走）。"""
+    sp = pathlib.Path(src).expanduser()
+    sp = (sp if sp.is_absolute() else pathlib.Path.cwd() / sp).resolve()
+    if not sp.is_file():
+        sys.exit(f"[ERROR] --conventions 指向的文件不存在：{src}")
+    try:
+        ctx.state["conventions"] = sp.relative_to(ctx.project.resolve()).as_posix()
+    except ValueError:
+        dst = ctx.project / "docs" / "技术约定.md"
+        if not dst.exists() or rd(dst) != rd(sp):
+            if dst.exists():
+                sys.exit(f"[ERROR] 技术约定不在项目里，而项目里已有不同内容的 {rel(dst, ctx.project)}：请把文档放进项目后再传路径")
+            wr(dst, rd(sp))
+            ctx.notes.append(f"[技术约定] 已把 {sp} 复制到项目里的 docs/技术约定.md（技术约定要跟着代码仓走，以后改这一份）")
+        ctx.state["conventions"] = "docs/技术约定.md"
+
+
+def conventions_base(ctx: Ctx) -> str:
+    """技术约定第一部分「基座」一行的答案；写「无」时返回 none。"""
+    cp = conventions_path(ctx)
+    v = parse_conventions(cp)["base"] if cp else ""
+    return "none" if v.strip().lower() in NO_BASE else v
+
+
+def conventions_arch(ctx: Ctx) -> str | None:
+    cp = conventions_path(ctx)
+    v = parse_conventions(cp)["required"].get("架构形态", "") if cp else ""
+    if "微服务" in v:
+        return "microservices"
+    if "单体" in v:
+        return "modular-monolith"
+    return None
+
+
+def middleware_item(comp: str) -> str:
+    """技术约定里写的组件名对应哪个已有选型项（E-x），对不上返回空。"""
+    c = comp.lower()
+    for name, keys, item in MIDDLEWARE:
+        if item and (name.split(" /")[0].lower() in c or any(k in c for k in keys)):
+            return item
+    return ""
+
+
+def detect_middleware(project: pathlib.Path) -> list[tuple[str, str, list[str]]]:
+    """扫构建文件，返回 [(中间件名, 已有选型项, 命中的依赖)]。"""
+    arts: set[str] = set()
+    for pom in walk_files(project, names={"pom.xml"}, max_depth=6):
+        arts |= {a.lower() for _, a in pom_info(pom)[1]}
+    gradle = " ".join(rd(g).lower() for g in walk_files(project, names={"build.gradle", "build.gradle.kts"}, max_depth=6))
+    hits = []
+    for name, keys, item in MIDDLEWARE:
+        found = sorted({a for a in arts for k in keys if k in a} | {k for k in keys if k in gradle})
+        if found:
+            hits.append((name, item, found))
+    return hits
+
+
+def success_clause(v: str) -> str:
+    """从「对外响应形态」的一句话里取判定成功的那一小句，比如「HTTP 2xx 且 code == 0 为成功」。取不到返回空。"""
+    for seg in re.split(r"[，,；;。（）()]", v.replace("`", "")):
+        seg = re.sub(r"^\s*(?:沿用基座|基座)\s*[:：]?\s*", "", seg).strip(" ：:")
+        if "成功" in seg and re.search(r"code|2xx|==|状态码|HTTP|success", seg, re.I) and len(seg) <= 60:
+            return seg
+    return ""
+
+
+def base_coords(base: pathlib.Path, conv_text: str) -> list[str]:
+    """依赖坐标里脚本能确定的另外两类：技术约定原文点名的基座模块，基座画像里写成完整坐标的公共库。"""
+    mods = {}
+    for pom in walk_files(base, names={"pom.xml"}, max_depth=4):
+        c = repo_coord(pom.parent)
+        if c and not re.search(r"<packaging>\s*pom\s*</packaging>", rd(pom)):     # 父 POM、BOM、聚合工程不是要依赖的库
+            mods[c[1]] = coord_label(c)
+    out = [mods[a] for a in sorted(mods, key=len, reverse=True)
+           if re.search(r"(?<![\w.\-])" + re.escape(a) + r"(?![\w\-])", conv_text)]
+    prof = base / "AI-Native" / "backend" / "architecture" / "system-landscape.md"
+    if prof.is_file():
+        for l in rd(prof).splitlines():
+            if l.startswith("|") and ("公共库" in l or "依赖坐标" in l):
+                out += [f"{g}:{a}" for g, a in re.findall(r"`([\w.\-]+):([\w.\-]+)`", l) if a in mods]
+    return list(dict.fromkeys(out))
+
+
+def test_stack(base: pathlib.Path) -> str:
+    """基座 BOM 管了哪些测试框架（只认常见的几种）。"""
+    t = " ".join(rd(p) for p in walk_files(base, names={"pom.xml"}, max_depth=4))
+    names = [n for n, k in (("JUnit 5", "junit-jupiter"), ("JUnit 5", "junit-bom"), ("Mockito", "mockito"),
+                            ("Testcontainers", "testcontainers"), ("WireMock", "wiremock")) if k in t]
+    return "、".join(dict.fromkeys(names))
+
+
+def fill_from_known(ctx: Ctx, text: str, conv: dict, drafted: list) -> str:
+    """画像里同一件事已在别处写了的，带过去：成功判据取自对外响应形态；依赖坐标、测试栈取自基座。"""
+    crel = ctx.state.get("conventions", "")
+    cur = get_row(text, "| 成功判据 |")
+    shape = get_row(text, "| 对外响应形态 |") or ""
+    if cur is not None and ("{" in cur or TBD in cur) and success_clause(shape):
+        mine = "对外响应形态" in conv.get("required", {})
+        why = f"技术约定 {crel}（取自「对外响应形态」）" if mine else "画像 §3.7「对外响应形态」"
+        text, ok = set_row(text, "| 成功判据 |", f"{PEND_CELL}{success_clause(shape)}")
+        if ok:
+            drafted.append(("§3.7", f"成功判据: {success_clause(shape)}", why))
+    base = (ctx.base_info or {}).get("path")
+    if base:
+        cp = conventions_path(ctx)
+        more = base_coords(base, rd(cp) if cp else "")
+        dep = get_row(text, "| 依赖坐标 |")
+        if more and dep is not None and unconfirmed(dep):
+            have = re.findall(r"`([\w.\-]+:[\w.\-]+)`", dep) if "{" not in dep else []
+            new = [x for x in more if x not in have]
+            if new:
+                text, _ = set_row(text, "| 依赖坐标 |", PEND_CELL + "、".join(f"`{x}`" for x in have + new))
+                drafted.append(("§3.7", "依赖坐标: " + "、".join(new), "基座仓模块名与基座画像（技术约定点名或基座画像列出的公共库）"))
+        ts = test_stack(base)
+        if ts:
+            lines = text.split("\n")
+            for i, l in enumerate(lines):
+                if l.startswith("| 测试 |") and "{" in l:
+                    c = _cells(l)
+                    lines[i] = f"| 测试 | `{ts}` | — | 读自基座 BOM；" + re.sub(r"^如 [^；]*；?", "", c[3]) + " |"
+                    text = "\n".join(lines)
+                    drafted.append(("§5.1", f"测试 {ts}", "基座仓 POM（BOM 管理的测试依赖）"))
+                    break
+    return text
+
+
+def apply_conventions(ctx: Ctx, report: tuple[list, list]) -> None:
+    """把技术约定与依赖扫描结果写进画像与规范槽位：选型进画像（待确认），规范接管槽位，中间件进 §3.10。"""
+    drafted, unknown = report
+    path = ctx.landscape("backend")
+    text = rd(path)
+    cp = conventions_path(ctx)
+    conv = parse_conventions(cp) if cp else {"required": {}, "slots": {}, "middleware": []}
+    crel = ctx.state.get("conventions", "")
+    ctx.conv = conv
+    new = ctx.state.get("form") == "new"
+    for k, ans in conv["required"].items():
+        if k == "架构形态":
+            continue
+        prefix = CONV_ROW.get(k, f"| {k} |")
+        cur = get_row(text, prefix)
+        if cur is None:
+            continue
+        seen_cur = EVID_RE.sub("", cur.replace(PEND_CELL, "").replace(PENDING, "")).strip()
+        placeholder = bool(re.search(r"(?<!\$)\{[^{}]*\}", seen_cur))       # 模板占位；依据里的 ${revision} 不算
+        if new or TBD in seen_cur or placeholder:
+            known = [re.split(r"[:：]", seg, 1)[-1].strip(" `") for seg in re.split(r"[；;]", seen_cur) if seg.strip() and TBD not in seg]
+            if not new and not placeholder and any(v and v.replace(" ", "").lower() not in ans.replace(" ", "").lower() for v in known):
+                ctx.notes.append(f"[技术约定] {k}：已按技术约定填「{ans}」；代码里读到的部分是「{_short(seen_cur, 80)}」，两者不一致时转述给用户，请用户定")
+            text, ok = set_row(text, prefix, f"{PEND_CELL}{ans}（依据：技术约定 {crel}）")
+            if ok:
+                pid = k if k in CONV_ROW else ("§3.7" if k in ("统一响应", "错误码 / 异常") else "P-4")
+                drafted[:] = [d for d in drafted if not (d[0] == pid and (pid in CONV_ROW or d[1].startswith(k)))]
+                drafted.append((pid, ans if pid in CONV_ROW else f"{k}: {ans}", f"技术约定 {crel}"))
+                if pid in CONV_ROW:
+                    unknown[:] = [u for u in unknown if not u.startswith(pid)]
+        elif ans.replace(" ", "") not in seen_cur.replace(" ", ""):
+            ctx.notes.append(f"[技术约定] {k}：技术约定写的是「{ans}」，代码里读到的是「{_short(seen_cur, 80)}」。转述时把两者都告诉用户，请用户定，再用 confirm --set 回填")
+    want = conventions_arch(ctx) if cp else None
+    if want and not new and arch_pack(want) != arch_pack(ctx.state.get("arch", want)):
+        ctx.notes.append(f"[技术约定] 架构形态：技术约定写的是「{ARCH_NAMES[want]}」，代码看起来是「{ARCH_NAMES[ctx.state['arch']]}」。转述时请用户定；"
+                         f"要按技术约定来，在模板仓内加 --arch {want} 重跑接入命令")
+    # 规范：写了文档路径的接管到那份文档；逐条填了答案的接管到技术约定本身，并把答案填进对照表
+    pairs, fill = [], {}
+    for sid, v in conv["slots"].items():
+        if v["doc"]:
+            pairs.append(f"{sid}={v['doc']}")
+        elif v["answers"] and cp:
+            pairs.append(f"{sid}={cp}")
+            fill[sid] = {q: (a, f"技术约定 §二") for q, a in v["answers"].items()}
+    if pairs:
+        adopt(ctx, pairs, fill=fill, quiet=True)
+    # 已有选型项：第三部分固定行直接对应；自由行按 MIDDLEWARE 认出来的也写进对应 E 项，不再进 §3.10
+    items = dict(conv.get("items", {}))
+    free = []
+    for comp, use, wrap, rule in conv["middleware"]:
+        item = middleware_item(comp)
+        if item and get_row(text, f"| **{item}** |") is not None:
+            desc = comp + "".join(f"；{x}" for x in (use, wrap, rule) if x)
+            items[item] = f"{items[item]}；{desc}" if item in items and comp.lower() not in items[item].lower() else items.get(item, desc)
+        else:
+            free.append([comp, use, wrap, rule])
+    for k, ans in items.items():
+        text, ok = set_row(text, f"| **{k}** |", f"{PEND_CELL}{ans}（依据：技术约定 {crel}）")
+        if ok:
+            drafted.append((k, ans, f"技术约定 {crel}"))
+    # 中间件：技术约定写的 + 依赖扫出来的模板未覆盖项，登记进 §3.10（已登记的不重复）
+    rows = [l for l in table_rows(text, MW_HEADER) if "{" not in l]
+    have = {_cells(l)[0].strip("`") for l in rows}
+    add = []
+    for comp, use, wrap, rule in free:
+        if comp and comp not in have:
+            add.append(f"| {cell(comp)} | {cell(use) or '`' + TBD + '`'} | {cell(wrap) or '`' + TBD + '`'} | {cell(rule) or '`' + TBD + '`'} | 技术约定 |")
+            have.add(comp)
+    covered = []
+    for name, item, deps in detect_middleware(ctx.project):
+        if item:
+            covered.append(f"{name}（对应选型项 {item}）")
+        elif not any(name.split("（")[0].lower() in h.lower() or h.lower() in name.lower() for h in have if h):
+            add.append(f"| {name} | `{TBD}` | `{TBD}` | `{TBD}` | 依赖扫描：{'、'.join(deps[:3])} |")
+            have.add(name)
+    if add:
+        lines = text.split("\n")
+        for i, l in enumerate(lines):
+            if l.startswith(MW_HEADER):
+                j = i + 2
+                while j < len(lines) and lines[j].startswith("|"):
+                    j += 1
+                keep = [x for x in lines[i + 2:j] if "{" not in x]
+                lines[i + 2:j] = keep + add
+                text = "\n".join(lines)
+                break
+    text = fill_from_known(ctx, text, conv, drafted)
+    ctx.mw = {"added": [_cells(a)[0] for a in add], "covered": covered,
+              "open": [_cells(l)[0] for l in table_rows(text, MW_HEADER) if TBD in l and "{" not in l]}
+    wr(path, text)
+
+
+def draft(ctx: Ctx, name: str, preset: str | None) -> dict:
+    report = {}
+    if "backend" in ctx.lines:
+        report["backend"] = apply_backend(ctx, name, preset)
+        apply_conventions(ctx, report["backend"])
+        apply_standards(ctx)
+    if "frontend" in ctx.lines:
+        report["frontend"] = apply_frontend(ctx, name)
+    return report
+
+
+# ───────────────────────── 3. 确认与自检 ─────────────────────────
+EVID_RE = re.compile(r"（(?:依据|预设)：[^（）|]*(?:（[^（）|]*）[^（）|]*)*）(?=\s*$)")
+ASKS = {  # 键 → (问用户的话, 可选项)；键同时是 confirm --set 的键
+    "架构形态": ("系统打算做成单体还是微服务", "单体（一个可部署的程序，内部按业务模块划分）/ 微服务（多个独立部署的服务）"),
+    "P-1": ("代码仓怎么组织、怎么发版", "单仓多模块 / 一服务一仓 / 按业务域分仓；发布模式 unified / per-service / milestone-only"),
+    "P-2": ("模块或服务之间怎么调用", "进程内调用 / OpenFeign / Dubbo / gRPC / RestClient（写成一句话，含跨系统调用方式）"),
+    "P-2跨系统": ("调用外部系统用什么协议", "纯 HTTPS（RestClient）/ OpenFeign / Dubbo / gRPC / 无外部调用"),
+    "P-3": ("数据访问怎么做", "须同时写明三项：ORM（MyBatis-Plus / MyBatis+XML / JPA / jOOQ）；主键（自增 / 雪花 / UUID）；删除（软删 / 状态作废）"),
+    "统一响应": ("项目里统一返回体是哪个类", "全限定类名（如 com.x.common.Result）；不用包装体就写 N/A"),
+    "错误码 / 异常": ("业务异常与错误码是哪几个类", "全限定类名，如 `BizException` / `ErrorCode`；没有就写 N/A"),
+    "对外响应形态": ("对外接口返回什么格式", "统一包装体（按业务码判成功）/ 裸 DTO + HTTP 状态码"),
+    "内部调用响应形态": ("内部之间或跨系统调用的返回格式", "同一包装体由调用层解包 / 裸 DTO + 状态码 / RPC 异常"),
+    "下游错误码策略": ("下游报错时，错误码怎么处理", "透传下游业务码 / 保留已登记语义、其余映射为本系统错误"),
+}
+ASK_ROWS = {"P-1": "| **P-1** |", "P-2": "| **P-2** |", "P-3": "| **P-3** |"}
+
+
+_FORM = {"v": "existing", "arch_open": False}
+
+
+def ctx_form_existing(_text: str) -> bool:
+    return _FORM["v"] == "existing"
+
+
+def open_asks(text: str) -> list[str]:
+    """画像里仍是 [TBD]、会让自检失败的格，按 --set 的键返回。"""
+    keys = ["架构形态"] if _FORM.get("arch_open") else []
+    for k in ("P-1", "P-2", "P-3"):
+        v = get_row(text, ASK_ROWS[k])
+        if v is not None and TBD in v:
+            keys.append("P-2跨系统" if k == "P-2" and re.search(r"跨系统:\s*" + re.escape(TBD), v) else k)
+    for label in ("对外响应形态", "内部调用响应形态", "下游错误码策略"):
+        if TBD in (get_row(text, f"| {label} |") or ""):
+            keys.append(label)
+    if "{" in (get_row(text, "| 统一响应 |") or "") and "{" in (get_row(text, "| 错误码 / 异常 |") or "") \
+            and ctx_form_existing(text):
+        keys += ["统一响应", "错误码 / 异常"]
+    return keys
+
+
+def force_row(text: str, prefix: str, value: str, transform=None) -> tuple[str, bool]:
+    lines = text.split("\n")
+    for i, l in enumerate(lines):
+        if l.startswith(prefix):
+            head, cur = last_cell(l)
+            lines[i] = f"{head}| {cell(transform(cur) if transform else value)} |"
+            return "\n".join(lines), True
+    return text, False
+
+
+HOLD_STOP, HOLD_GO = "[HOLD] stop", "[HOLD] go"
+
+
+def switch_arch(ctx: Ctx, want: str) -> str:
+    """用户说的架构形态与已安装的内容不是同一套：回模板仓重装对应结构的内容。返回错误信息（空 = 成功）。"""
+    tpl = pathlib.Path(ctx.state.get("template", "")) / "scripts" / "onboard.py"
+    if not ctx.state.get("template") or not tpl.is_file():
+        return (f"架构形态要换成「{ARCH_NAMES[want]}」，但找不到当初的模板仓（{ctx.state.get('template') or '未记录'}）。"
+                f"请在模板仓里运行：python3 scripts/onboard.py --target {ctx.project} --arch {want}，再回来 confirm")
+    r = subprocess.run([sys.executable, str(tpl), "--target", str(ctx.project), "--arch", want, "--agent", "none", "--hold"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        return f"换架构形态失败：{(r.stderr or r.stdout).strip()[-300:]}"
+    ctx.reload()
+    out = r.stdout.rstrip()
+    ctx.switched = HOLD_STOP in out          # 新摘要里有推断的或要问的：先给用户看；没有就接着确认
+    print(out.replace(HOLD_STOP, "").replace(HOLD_GO, "").rstrip())
+    print(f"\n[形态] 已按「{ARCH_NAMES[want]}」重装随结构变化的内容，画像也按新结构重新起草了（上面是新的摘要）")
+    return ""
+
+
+def apply_sets(ctx: Ctx, sets: list[str]) -> list[str]:
+    """把用户认可的答案写进画像。返回错误信息列表。"""
+    _FORM.update(v=ctx.state.get("form", "existing"), arch_open=bool(ctx.state.get("arch_open")))
+    errs = []
+    path = ctx.landscape("backend")
+    for kv in sets:                      # 架构形态先处理：换了结构，画像会整份重起草
+        k, _, v = kv.partition("=")
+        if k.strip() != "架构形态":
+            continue
+        want = ARCH_ALIASES.get(v.strip())
+        if not want:
+            return [f"架构形态只能是：{' / '.join(ARCH_ALIASES)}，收到「{v.strip()}」"]
+        if arch_pack(want) != ctx.state.get("pack", arch_pack(ctx.state.get("arch", "microservices"))):
+            err = switch_arch(ctx, want)
+            if err:
+                return [err]
+        if arch_pack(ctx.state.get("arch", "")) != arch_pack(want) or ctx.state.get("arch") not in ARCH_NAMES:
+            ctx.state["arch"] = want          # 同一套内容里（模块化单体 / 单体）保留探测出的细分
+        ctx.state["arch_open"] = False
+        _FORM["arch_open"] = False
+        ctx.save()
+    text = rd(path)
+    for kv in sets:
+        k, _, v = kv.partition("=")
+        k, v = k.strip(), v.strip()
+        if k == "架构形态":
+            continue
+        if not v:
+            errs.append(f"--set 「{kv}」缺少值（写法：键=值）")
+        elif k == "P-2跨系统":
+            def tr(cur, v=v):
+                cur = EVID_RE.sub("", cur.replace(PEND_CELL, ""))
+                new, n = re.subn(r"(跨系统:\s*).*$", lambda m: m.group(1) + v, cur, count=1)
+                return new if n else f"{cur}；跨系统: {v}"
+            text, ok = force_row(text, ASK_ROWS["P-2"], v, tr)
+        elif k in ASK_ROWS:
+            text, ok = force_row(text, ASK_ROWS[k], v)
+        elif k in ("对外响应形态", "内部调用响应形态", "下游错误码策略", "统一响应", "错误码 / 异常"):
+            text, ok = force_row(text, f"| {k} |", v)
+        else:
+            errs.append(f"--set 的键「{k}」不认识；可用：" + "、".join(ASKS))
+            continue
+        if not ok:
+            errs.append(f"画像里找不到「{k}」这一行")
+    if not errs:
+        wr(path, text)
+    return errs
+
+
+def confirm(ctx: Ctx, sets: list[str] | None = None) -> int:
+    """回填答案 → 去掉 [待确认] → 自检（含校验器）。仍有挡接入的 [TBD] 时不确认，列出还缺什么。"""
+    _FORM.update(v=ctx.state.get("form", "existing"), arch_open=bool(ctx.state.get("arch_open")))
+    if sets and "backend" in ctx.lines:
+        errs = apply_sets(ctx, sets)
+        if errs:
+            print("[ERROR] " + "\n[ERROR] ".join(errs))
+            return 2
+        print(f"[回填] 已写入 {len(sets)} 项用户确认的答案")
+        if ctx.switched:
+            print("[未确认] 架构形态换了，画像里的选型是按新结构重新起草的，用户还没看过。"
+                  "把上面【给用户看】的新摘要转述给用户，认可后再运行 confirm（不用再带「架构形态」）。")
+            return 2
+    if "backend" in ctx.lines:
+        left = open_asks(rd(ctx.landscape("backend")))
+        if left:
+            print("[未确认] 还缺这几项，画像未改动。先向用户问清（一次问完），再用 --set 回填：")
+            for k in left:
+                print(f"  --set \"{k}=<值>\"   # {ASKS[k][0]}：{ASKS[k][1]}")
+            return 2
+    total = 0
+    for line in ctx.lines:
+        path = ctx.landscape(line)
+        out = []
+        for l in rd(path).split("\n"):
+            if l.startswith("|") and PENDING in l:
+                total += 1
+                l = l.replace(PEND_CELL, "").replace(PENDING + " ", "").replace(PENDING, "")
+                l = re.sub(r"（(?:依据|预设)：[^（）|]*(?:（[^（）|]*）[^（）|]*)*）(?=\s*\|\s*$)", "", l)
+            out.append(l)
+        wr(path, "\n".join(out))
+    if ctx.state.get("base_coord_guess"):
+        ctx.state["base_coord"] = ctx.state.pop("base_coord_guess")
+    ctx.state["confirmed"] = datetime.date.today().isoformat()
+    ctx.save()
+    print(f"[确认] 已去掉 {total} 处 [待确认] 标记（依据说明一并清理，结论保留）")
+    return check(ctx, validate=True)
+
+
+def check(ctx: Ctx, validate: bool = True) -> int:
+    fails, warns, oks = [], [], []
+    form = ctx.state.get("form", "existing")
+    agents_md = ctx.project / "AGENTS.md"
+    if not agents_md.is_file():
+        fails.append("项目根缺 AGENTS.md（运行 onboard.py 重新生成）")
+    else:
+        t = rd(agents_md)
+        if "AI-Native/" not in t and "AGENTS.ai-native.md" not in t:
+            fails.append("项目根 AGENTS.md 没有指向 AI-Native 工作流")
+        if "{项目名}" in t:
+            fails.append("项目根 AGENTS.md 仍有未替换的 {项目名}")
+        oks.append("项目根 AGENTS.md")
+    arch = ctx.state.get("arch", "microservices")
+    pack = arch_pack(arch)
+    if "backend" in ctx.lines:
+        wrong, wrong_name = (MICRO_ONLY_MARKS, "微服务") if pack == "monolith" else (MONO_ONLY_MARKS, "单体")
+        for f in (agents_md, ctx.project / "AGENTS.ai-native.md"):
+            if f.is_file() and any(k in rd(f) for k in wrong):
+                fails.append(f"{f.name} 的「编码约束」是{wrong_name}版，与架构形态「{ARCH_NAMES[arch]}」矛盾："
+                             "把「编码约束」一节换成 AI-Native/templates/AGENTS.template.md 里的同名一节")
+        left = [rel(f, ctx.ai) for f in sorted(ctx.ai.rglob("*.md")) if ARCH_MARK.search(rd(f))]
+        if left:
+            fails.append(f"AI-Native/ 下有 {len(left)} 个文件还带着两套结构的原始标记（{'、'.join(left[:3])}{' 等' if len(left) > 3 else ''}）："
+                         "多半是手工复制了模板。请用模板仓的 onboard.py --target 安装，它会按架构形态只留一套")
+        if ctx.state.get("arch_open"):
+            fails.append("架构形态还没有经用户确认（现在按微服务起草）：问清后运行 onboard.py confirm --set \"架构形态=单体|微服务\"")
+
+    if "backend" in ctx.lines:
+        text = rd(ctx.landscape("backend"))
+        pend = pending_rows(text)
+        if pend:
+            fails.append(f"后端画像还有 {len(pend)} 行 [待确认]（{'、'.join(row_id(l).replace(PENDING, '') for l in pend[:6])}"
+                         f"{' 等' if len(pend) > 6 else ''}）：核对后运行 onboard.py confirm")
+        for pid in ("P-1", "P-2", "P-3"):
+            v = get_row(text, f"| **{pid}** |")
+            if v is None:
+                fails.append(f"后端画像缺 {pid} 行（§5.4 编号不可改）")
+            elif TBD in v:
+                fails.append(f"后端画像 §5.4 {pid} 还有 [TBD]：{cell(v)[:70]}")
+        p1 = get_row(text, "| **P-1** |") or ""
+        m = re.search(r"发布模式\s*[:：]\s*([^\s，。；,;（）()`]+)", p1)
+        if m and m.group(1) not in ("unified", "per-service", "milestone-only", TBD):
+            fails.append(f"后端画像 P-1 发布模式「{m.group(1)}」无效（unified / per-service / milestone-only）")
+        p2 = get_row(text, "| **P-2** |") or ""
+        if arch == "modular-monolith" and TBD not in p2 and "进程内" not in p2:
+            warns.append("架构形态是模块化单体，但 P-2 没写模块间「进程内」调用：两者不一致时 Agent 会按远程调用设计")
+        p3 = get_row(text, "| **P-3** |") or ""
+        if TBD not in p3 and not all(k in p3 for k in ("ORM", "主键", "删除")):
+            fails.append("后端画像 P-3 须同时写明「ORM / 主键 / 删除」三项")
+        slots = load_slots(ctx)
+        by_id = {s["id"]: s for s in slots}
+        for s in slots:
+            st, tbd = slot_status(ctx, s)
+            if st == "missing":
+                fails.append(f"缺规范文件 standards/{s['file']}（{s['title']}）：从模板仓重新运行接入命令补齐")
+            elif st == "adopted":
+                src = ctx.state.get("standards", {}).get(s["id"], {}).get("source", "")
+                if src and not (ctx.project / src).is_file():
+                    fails.append(f"规范「{s['title']}」由 {src} 接管，但这份文档不见了：恢复文档，或重新 adopt")
+                if tbd:
+                    warns.append(f"规范「{s['title']}」有 {tbd} 项来源文档没写到（[TBD]）：不挡接入，用到时会先问")
+            elif st == "base" and tbd:
+                warns.append(f"基座接入规范还有 {tbd} 项没填（[TBD]）：不挡接入；概设、详设用到基座能力时会先问")
+        if p3 and TBD not in p3 and "mybatis" not in p3.lower() and "persistence" in by_id \
+                and slot_status(ctx, by_id["persistence"])[0] == "default":
+            warns.append("P-3 不是 MyBatis，但 standards/persistence.md 还是默认内容（MyBatis）：有持久化规范文档就用 adopt 接管；没有的话首次详设会先问写法")
+        if slots:
+            n_adopt = sum(1 for s in slots if slot_status(ctx, s)[0] == "adopted")
+            oks.append(f"技术规范 {len(slots)} 个槽位（项目规范接管 {n_adopt} 个，其余用模板默认）")
+        for label in ("对外响应形态", "内部调用响应形态", "下游错误码策略"):
+            if TBD in (get_row(text, f"| {label} |") or ""):
+                fails.append(f"后端画像 P-4 未定：§3.7 选型结论「{label}」还是 [TBD]")
+        svc_rows = next((r for r in (table_rows(text, h) for h in SVC_HEADERS) if r), [])
+        svc_placeholder = any("{" in l for l in svc_rows)
+        no_duty = sum(1 for l in svc_rows if TBD in l)
+        if no_duty and not svc_placeholder:
+            warns.append(f"后端画像 §二 有 {no_duty} 个服务 / 模块的「职责」还是 [TBD]（不挡接入；拆卡前补上一句话）")
+        anchor_placeholder = "{" in (get_row(text, "| 统一响应 |") or "") and "{" in (get_row(text, "| 错误码 / 异常 |") or "")
+        if svc_placeholder:
+            (warns if form == "new" else fails).append(
+                "后端画像 §二 服务 / 模块清单仍是模板占位" + ("（新项目：首个概设定稿后回写）" if form == "new" else ""))
+        if anchor_placeholder:
+            (warns if form == "new" else fails).append(
+                "后端画像 §3.7 公共库锚点（统一响应 / 异常）仍是模板占位"
+                + (("（依赖基座：公共库就是基座，按基座文档现在就填）" if ctx.state.get("base_coord") else "（新项目：公共库建好后回写）")
+                   if form == "new" else "；确实不用包装体时填 N/A"))
+        if "# 系统画像：{项目名}" in text:
+            fails.append("后端画像标题仍是 {项目名}")
+        oks.append("后端最小画像（§二 / §3.7 / P-1~P-4）")
+    if "frontend" in ctx.lines:
+        text = rd(ctx.landscape("frontend"))
+        pend = pending_rows(text)
+        if pend:
+            fails.append(f"前端画像还有 {len(pend)} 行 [待确认]（{'、'.join(row_id(l) for l in pend[:6])}）：核对后运行 onboard.py confirm")
+        if "{项目名}" in text.split("\n", 1)[0]:
+            fails.append("前端画像标题仍是 {项目名}")
+        version = ctx.ai / "frontend/docs/handoff/VERSION"
+        if not version.is_file() or rd(version).strip() in ("", "TBD"):
+            warns.append("handoff 待补（VERSION = TBD）：有接口的前端卡开工前要向后端拿契约快照")
+        oks.append("前端画像与 handoff 状态")
+
+    for a in ctx.state.get("agents", []):
+        base = ctx.project / AGENT_DIRS[a][1]
+        for stub in base.glob("*/SKILL.md"):
+            t = rd(stub)
+            if STUB_BANNER in t:
+                m = re.search(r"本技能正文在 `([^`]+)`", t)
+                if not m or not (ctx.project / m.group(1)).is_file():
+                    fails.append(f"技能指针失效：{rel(stub, ctx.project)}（运行 onboard.py distribute 重新生成）")
+        oks.append(f"{a} 技能指针")
+
+    if validate:
+        for line in ctx.lines:
+            script = ctx.ai / line / "scripts" / "validate-skills.sh"
+            if not shutil.which("bash"):
+                warns.append(f"未找到 bash，跳过 {line} 线校验器（请手动运行 validate-skills.sh）")
+                continue
+            r = subprocess.run(["bash", str(script), "--quiet-tick"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
+            if r.returncode != 0:
+                tail = [l for l in r.stdout.splitlines() if "[FAIL]" in l][:5]
+                fails.append(f"{line} 线校验器未通过：" + "；".join(x.strip() for x in tail))
+            else:
+                oks.append(f"{line} 线校验器 PASSED")
+
+    ready = readiness(ctx, form) if not fails else []
+    fails += [f"缺技能文件：{x['skill']}（从模板仓重新运行接入命令补齐）" for x in ready if x["missing"]]
+
+    print("== 接入自检 ==")
+    for x in oks:
+        print(f"  [OK]   {x}")
+    for x in warns:
+        print(f"  [WARN] {x}")
+    for x in fails:
+        print(f"  [FAIL] {x}")
+    print(f"RESULT: {'FAILED' if fails else 'PASSED'}（FAIL {len(fails)} / WARN {len(warns)}）")
+    if not fails:
+        later = [x for x in ready if x["asks"]]
+        print("\n== 接入验收（逐个技能核对，不需要先写 Epic 或 Story）==")
+        for x in ready:
+            print(f"  [可用] {x['plain']}（{x['skill']}）" + ("：首次用到时会先问 " + "、".join(x["asks"]) if x["asks"] else ""))
+        print(f"验收结论：{len(ready)} 个技能全部可用" + (f"；其中 {len(later)} 个在第一次用到某些能力时会先停下来问你（上面已列出），现在不用处理。" if later else "。"))
+        dirs = ["AI-Native/", ".ai-native/", "AGENTS.md"] + (["CLAUDE.md"] if (ctx.project / "CLAUDE.md").is_file() else []) \
+               + [AGENT_DIRS[a][1] + "/" for a in ctx.state.get("agents", []) if a in AGENT_DIRS] \
+               + ([ctx.state["conventions"]] if ctx.state.get("conventions") else [])
+        print("\n接入完成，上面的验收清单就是验收结果，不需要用户回复。画像其余小节、第二档选型、Hook、Golden 不用现在处理，首次用到时再补。")
+        print("【对用户说（原样转述，只说这四件）】")
+        print(f"  1. 结果：接入好了，{len(ready)} 个技能都能用，不需要先跑一张需求卡来验证。")
+        print("  2. 提交：接入结果要提交入库（" + "、".join(dirs) + "），要我现在提交吗？")
+        if "backend" in ctx.lines:
+            first = "用 journey-scenario-design 把 <PRD 路径> 展开成 JSD"
+            print(f"  3. 下一步怎么开口：手上有需求文档，就说「{first.replace('PRD 路径', '文档路径')}」；不知道做什么，就说「看一下现在的进度和下一步」。")
+        else:
+            first = "用 frontend-story-splitting 按 <Epic/PRD/原型路径> 和后端 handoff 拆前端卡"
+            print(f"  3. 下一步怎么开口：后端 handoff 包到位后，就说「{first}」。")
+        print(f"  4. 开一个新会话再开始：技能目录只在会话启动时扫描，这个会话里调不到刚装好的技能。新会话里第一句可以说「{first}」。")
+        if "backend" in ctx.lines:
+            print("【AI】用户问进度时运行 python3 AI-Native/backend/scripts/epic_registry.py --status")
+        else:
+            print("【AI】用户问进度时看 docs/requirements/ 下各 STORY-FE 卡表头的状态和 AI-Native/frontend/docs/handoff/VERSION")
+    return 1 if fails else 0
+
+
+T2_PLAIN = {"P-5": "内部接口保护与鉴权方式", "P-6": "公共库或共享模块能放什么", "E-1": "注册与配置中心", "E-2": "消息队列",
+            "E-3": "跨进程写一致性方案", "E-4": "消息结构约定", "E-5": "契约测试工具", "E-6": "定时任务防重", "E-7": "链路追踪"}
+SKILL_READY = [  # (技能, 大白话名, 可能命中的第二档选型)
+    ("journey-scenario-design", "需求梳理", ()),
+    ("high-level-design", "概要设计", ("E-1", "E-2", "E-3", "E-6")),
+    ("story-splitting", "拆需求卡", ()),
+    ("detail-design", "详细设计", ("P-5", "P-6", "E-2", "E-3", "E-4", "E-6", "E-7")),
+    ("test-spec-alignment", "测试规格", ("E-5",)),
+    ("feature-coding", "编码", ("P-5", "P-6")),
+    ("integration-test-design", "集成测试", ("P-5", "E-1", "E-5")),
+    ("api-handoff", "给前端交接接口", ()),
+    ("qa-acceptance-case-design", "验收用例", ()),
+    ("test-data-design", "测试造数", ()),
+    ("api-blackbox-test", "部署后黑盒测试", ()),
+    ("bugfix", "修缺陷", ("E-7",)),
+    ("legacy-test-migration", "存量测试迁移", ()),
+]
+FE_READY = [("frontend-story-splitting", "前端拆卡"), ("frontend-detail-design", "前端详设"), ("frontend-feature-coding", "前端编码")]
+
+
+def readiness(ctx: Ctx, form: str) -> list[dict]:
+    """逐个技能核对「现在能不能用、首次使用还会问什么」。只读画像与规范文件，不依赖任何 Epic / Story。"""
+    out = []
+    if "backend" in ctx.lines:
+        text = rd(ctx.landscape("backend"))
+        pack = arch_pack(ctx.state.get("arch", "microservices"))
+        slots = load_slots(ctx)
+        svc_rows = next((r for r in (table_rows(text, h) for h in SVC_HEADERS) if r), [])
+        no_modules = any("{" in l for l in svc_rows)
+        no_anchor = "{" in (get_row(text, "| 统一响应 |") or "") and "{" in (get_row(text, "| 错误码 / 异常 |") or "")
+        left_rows = [x for x in open_profile_rows(text) if (x not in ("统一响应", "错误码 / 异常") or not no_anchor) and x != "核心栈·测试"]
+        no_account = "{u-admin}" in text
+        p3 = (get_row(text, "| **P-3** |") or "").lower()
+        bi = next((s for s in slots if s["id"] == "base-integration"), None)
+        bi_text = rd(ctx.ai / "backend" / "standards" / bi["file"]) if bi and (ctx.ai / "backend" / "standards" / bi["file"]).is_file() else ""
+        skeleton = bool(bi) and slot_status(ctx, bi)[0] in ("base", "adopted") and "| 已运行" not in bi_text    # 事实表里还没有一条运行验证过的
+        for skill, plain, t2 in SKILL_READY:
+            asks = []
+            if skeleton and skill == "high-level-design":
+                asks.append("首个 Epic 概设定稿前先做一次基座接入冒烟（项目依赖基座，见基座接入规范）")
+            if no_modules and skill in ("story-splitting", "detail-design", "feature-coding"):
+                asks.append("模块清单（首个概设定稿后会回写）")
+            if no_anchor and skill in ("detail-design", "feature-coding"):
+                asks.append("公共库里统一响应与异常的类名")
+            if left_rows and skill in ("detail-design", "feature-coding"):
+                asks.append("画像里还没登记的" + "、".join(left_rows))
+            for k in t2:
+                if pack == "monolith" and k == "E-1":
+                    continue
+                if TBD in (get_row(text, f"| **{k}** |") or ""):
+                    asks.append(T2_PLAIN[k])
+            for s in slots:
+                if skill not in s.get("used_by", []):
+                    continue
+                st, tbd = slot_status(ctx, s)
+                if st in ("adopted", "base") and tbd:
+                    asks.append(f"{s['title']}里没写到的 {tbd} 项")
+                elif s["id"] == "persistence" and st == "default" and p3 and TBD not in p3 and "mybatis" not in p3:
+                    asks.append("持久化写法（默认规范是 MyBatis，与选型不同）")
+            if no_account and skill in ("test-data-design", "api-blackbox-test"):
+                asks.append("测试账号约定")
+            out.append({"skill": skill, "plain": plain, "asks": asks,
+                        "missing": not (ctx.ai / "backend" / "skills" / skill / "SKILL.md").is_file()})
+    if "frontend" in ctx.lines:
+        version = ctx.ai / "frontend/docs/handoff/VERSION"
+        no_handoff = not version.is_file() or rd(version).strip() in ("", "TBD")
+        for skill, plain in FE_READY:
+            out.append({"skill": skill, "plain": plain,
+                        "asks": ["后端接口契约（有接口的卡开工前要先拿到）"] if no_handoff and skill != "frontend-feature-coding" else [],
+                        "missing": not (ctx.ai / "frontend" / "skills" / skill / "SKILL.md").is_file()})
+    return out
+
+
+PLAIN = {"形态": "架构形态", "基座": "依赖的基座", "§5.1": "核心栈", "P-1": "仓库与发版", "P-2": "调用方式", "P-3": "数据访问", "P-4": "响应与错误码",
+         "§3.7": "公共库", "§二": "服务/模块清单", "§3.1": "前端框架与测试", "探测": "工程事实"}
+
+
+def _short(v: str, n: int = 64, strip_label: bool = False) -> str:
+    v = re.sub(r"（写在 §3\.7 选型结论）", "", v).replace("`", "")
+    v = v.replace("[TBD]", "待定")
+    for c in sorted(KNOWN_COORDS, key=len, reverse=True):       # 基座坐标太长，用户只需要知道「来自基座」
+        v = re.sub(re.escape(c) + r"(:[\w.\-${}]+)?", "基座", v)
+    v = v.replace("基座 基座", "基座")
+    if strip_label:
+        v = re.sub(r"^[^:：；（]{1,12}[:：]\s*", "", v)
+    return v if len(v) <= n else v[:n] + "…"
+
+
+def src_tier(ctx: Ctx, pid: str, why: str) -> tuple[str, str]:
+    """一条起草结论的来源与档位：user = 用户写的（直接写入）；fact = 读出来的事实（写入并列出）；guess = 猜的（要问）。"""
+    if pid == "形态":
+        s = ctx.state.get("arch_src") or ("代码" if ctx.state.get("form") == "existing" else "默认")
+        return {"技术约定": ("来自你的技术约定", "user"), "指定": ("你指定的", "user"), "基座": ("来自基座画像", "fact"),
+                "预设": ("来自预设", "guess"), "默认": ("暂定", "guess")}.get(s, ("从代码推断", "guess"))
+    if why.startswith("技术约定"):
+        return "来自你的技术约定", "user"
+    if "预设" in why:
+        return "来自预设", "guess"
+    if "等用户确认" in why:
+        return "暂定", "guess"
+    if "基座侧已确认" in why:
+        return "来自基座画像", "fact"
+    if pid in ("P-1", "P-2", "P-3", "P-4"):          # 选型靠启发式判断，归「猜的」
+        return ("从基座推断" if "基座" in why else "从代码推断"), "guess"
+    return ("从基座读到" if "基座" in why else "从代码读到"), "fact"
+
+
+def stop_reasons(ctx: Ctx, report: dict, notes: list[str]) -> dict:
+    """接入后要不要停下来问用户：有猜的、有冲突、有挡接入的开放题时才停。"""
+    _FORM.update(v=ctx.state.get("form") or "existing", arch_open=bool(ctx.state.get("arch_open")))
+    rows = [(pid, val, why) + src_tier(ctx, pid, why) for dr, _ in report.values() for pid, val, why in dr]
+    if ctx.state.get("base_coord_guess") and ctx.base_how[0] == "neighbor":
+        rows.insert(0, ("基座", f"依赖 `{ctx.state['base_coord_guess']}`（不对就说「不用基座」或给出正确的基座）",
+                        ctx.base_how[1], "从相邻项目推断", "guess"))
+    return {"rows": rows,
+            "guess": [r for r in rows if r[4] == "guess"],
+            "asks": open_asks(rd(ctx.landscape("backend"))) if "backend" in ctx.lines else [],
+            "conflicts": [n for n in notes if n.startswith("[技术约定]") and ("不一致" in n or "请用户定" in n)]}
+
+
+def screen(ctx: Ctx, report: dict, notes: list[str]) -> bool:
+    """打印接入摘要。返回是否要停下来等用户（False = 接着自动确认）。"""
+    form = ctx.state.get("form")
+    unknown_all = [u for _, un in report.values() for u in un]
+    st = stop_reasons(ctx, report, notes)
+    asks, guess, conflicts = st["asks"], st["guess"], st["conflicts"]
+    stop = bool(asks or guess or conflicts)
+    std = ctx.std or {}
+    q = "AI-Native/scripts/onboard.py"
+
+    def group(rows: list) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for pid, val, _, label, _ in rows:
+            out.setdefault(PLAIN.get(pid) or T2_PLAIN.get(pid, pid), []).append(f"{_short(val, strip_label=pid in ('形态', 'P-1'))}（{label}）")
+        return out
+    print("\n" + "=" * 60)
+    print("【给用户看】（AI：把这一段用你自己的话转述给用户，不要贴编号和路径）")
+    print("=" * 60)
+    print(f"项目：{ctx.state.get('name')}（{'已有代码' if form == 'existing' else '新项目'}）；接入：{'、'.join('后端' if l == 'backend' else '前端' for l in ctx.lines)}")
+    done = [r for r in st["rows"] if r[4] != "guess"]
+    if done:
+        print("已写入（你写的，和从代码、基座里读到的，不用再确认）：")
+        for k, vs in group(done).items():
+            print(f"  • {k}：" + "；".join(vs))
+    if std.get("slots"):
+        took = "、".join(s["title"] for s in std["adopted"])
+        print(f"  • 技术规范：{len(std['slots'])} 份" + (f"，其中 {took} 由你们自己的文档接管，其余用模板默认" if took else "，用模板自带的默认内容"))
+        if std.get("based"):
+            print("  • 基座：项目依赖公司基座，我会读基座的文档把「哪些能力直接用、不许做什么」整理成一份接入规范")
+    mw = ctx.mw or {}
+    done_mw = [m for m in mw.get("added", []) if m not in mw.get("open", [])]
+    if done_mw:
+        print(f"  • 其他技术：{'、'.join(done_mw)} 已按你的技术约定登记")
+    if mw.get("open"):
+        print(f"  • 其他技术：项目还用到 {'、'.join(mw['open'])}，模板没有现成约定，第一次用到时我会先问你怎么用")
+    if guess:
+        print(f"\n下面这些是我推断的，需要你看一眼：")
+        for k, vs in group(guess).items():
+            print(f"  • {k}：" + "；".join(vs))
+    if conflicts:
+        print(f"\n你的技术约定和代码有 {len(conflicts)} 处对不上，需要你定（AI 会把两边都告诉你）。")
+    if asks:
+        print(f"\n还需要你回答 {len(asks)} 件事（AI 会先去项目文档里找答案，找不到再问你）：")
+        for i, k in enumerate(asks, 1):
+            print(f"  {i}. {ASKS[k][0]}")
+    if std.get("slots") and not ctx.state.get("conventions"):
+        cands = sorted({x for v in std.get("candidates", {}).values() for x in v})
+        print("\n你们有现成的技术规范文档（编码、数据库、接口与错误码、测试之类）吗？"
+              + (f"我在项目里看到这几份可能是：{'、'.join(cands[:5])}。" if cands else "")
+              + "有的话告诉我，我让它们替换默认内容；没有就用默认的，以后随时可以换。")
+    if stop:
+        print("\n没问题就说一声；要改的直接告诉我改成什么。")
+    else:
+        print("\n这些都是你写的或从代码、基座里读到的，不用你确认，我已经直接写进画像并跑了自检，结果在下面。哪里不对随时说，画像随时能改。")
+    print("\n" + "=" * 60)
+    print("【给 AI】以下不要给用户看")
+    print("=" * 60)
+    if stop:
+        print("1. 先到项目 README、docs、基座文档里找开放题的答案；找到的在转述时写明出处（「我在 X 里看到…」），找不到的才让用户选。")
+        print("2. 转述与提问合成一次回复：只问「推断的」「对不上的」「还需要回答的」那几件事，不要让用户回复「对」这类口令，也不要让用户确认他自己写的技术约定。"
+              "不替用户选，不用 [AI推断] 填。不挡接入的 [TBD]（比如基座缺能力时怎么办）现在不问，用到时再问。")
+        print(f"3. 用户答复后运行（一条命令完成回填、确认、自检）：\n   python3 {q} confirm" + "".join(f' --set "{k}=<值>"' for k in asks))
+        for k in asks:
+            print(f"     {k}：{ASKS[k][1]}")
+        if any(r[0] == "基座" for r in guess):
+            print(f"   基座是从相邻项目推断的：用户说不用基座，先运行 python3 {q} draft --base none；说是别的基座，运行 python3 {q} draft --base <基座仓路径>。"
+                  "两种情况都会重新起草，把新摘要再给用户看。用户认可推断的基座，直接 confirm，坐标会记进项目状态。")
+    else:
+        print("1. 没有要用户决定的事：脚本接着自动运行了 confirm，下面就是自检和验收结果。转述「已写入」和验收结论，不要再请用户回复「对」。")
+    for n in conflicts:
+        print(f"   {n}")
+    if ctx.state.get("conventions"):
+        ext = [s["title"] for s in std.get("adopted", []) if (ctx.conv.get("slots", {}).get(s["id"], {}) or {}).get("doc")]
+        if ext:
+            print(f"   {'、'.join(ext)} 接管到了技术约定里写的现成文档，对照表还是 [TBD]：现在读那几份文档把对照表填上（不需要再 confirm）。")
+    if mw.get("added") or mw.get("covered"):
+        print("   中间件：" + (f"已登记进画像 §3.10：{'、'.join(mw.get('added', []))}" + ("（约束为 [TBD] 的用到时问用户）" if mw.get("open") else "") + "；" if mw.get("added") else "")
+              + (f"依赖里还有 {'、'.join(mw['covered'])}，用到时按画像 §5.4 对应项问。" if mw.get("covered") else ""))
+    print("4. 不挡接入、以后再补的项：" + ("；".join(u for u in unknown_all if "不挡接入" in u or "回写" in u or "号段" in u) or "无"))
+    if std.get("slots") and not ctx.state.get("conventions"):
+        print("5. 技术规范（槽位说明见 AI-Native/backend/standards/README.md）：")
+        for sid, files in sorted(std.get("candidates", {}).items()):
+            print(f"     疑似「{sid}」的现成文档：{'、'.join(files)}（先读一遍，确实是规范再问用户要不要接管）")
+        print(f"   用户说有现成规范 → 运行 python3 {q} adopt --standard \"<槽位>=<文档路径>\"（可重复），再按提示把对照表填完。")
+        print("   用户说没有 → 不用做任何事，默认内容已经按本项目的架构形态装好。")
+    left = open_profile_rows(rd(ctx.landscape("backend"))) if "backend" in ctx.lines else []
+    if left and (std.get("based") or ctx.state.get("conventions")):
+        print(f"   画像还有 {len(left)} 行是占位：{'、'.join(left)}。读基座接入规范的同一步，从基座画像 §3.7、基座文档和技术约定里把它们填上"
+              "（§3.7 在 AI-Native/backend/architecture/system-landscape.md" + ("；「成功判据」直接引用技术约定「对外响应形态」里的原话" if "成功判据" in left else "") + "）。"
+              "填不出来的写 [TBD]，不许猜。填完在回复用户时加一句「我从基座读到并填了这几项：…」，不用用户确认。")
+    if std.get("slots"):
+        if std.get("based") and slot_status(ctx, next(x for x in std["slots"] if x["id"] == "base-integration"))[0] == "base":
+            bp = (ctx.base_info or {}).get("path")
+            print(f"   基座接入规范已切到「适用」（AI-Native/backend/standards/base-integration.md，{std.get('base_tbd', 0)} 项待填）："
+                  + (f"现在就去读基座仓 {bp} 的 README 与 docs，把表填上；" if bp else "基座仓不在本机，请向用户要基座文档；")
+                  + "读不出来的保留 [TBD]，不要猜，也不要改基座仓。同一步给文件末尾的「基座事实表」起个头：按表下列的类别，"
+                  "把读到的行为级结论各记一行（出处写文件和行号，验证方式写「读源码」），并从基座自己的 Epic 与 JSD 摘出部署形态、库划分、安装方式记为「需求层约束」。"
+                  + ("记完后把技术约定里讲基座行为的条目（统一响应和解包、异常、鉴权、starter 自动配置等）逐条和事实表对照："
+                     "说法相反或对不上的，事实表照源码记，技术约定不要改，在回复用户时单列「技术约定与基座源码不一致」，每条写两边原话和出处，请用户定。"
+                     if ctx.state.get("conventions") else ""))
+    print("\n依据明细：")
+    for pid, val, why, label, tier in st["rows"]:
+        print(f"  - {pid}  {val}\n      来源：{label}（{ {'user': '用户写的', 'fact': '读到的事实', 'guess': '推断，要问'}[tier] }）；依据：{why}")
+    other = [u for u in unknown_all if not ("不挡接入" in u or "回写" in u or "号段" in u)]
+    if other:
+        print("探测不出的原话：")
+        for u in other:
+            print(f"  - {u}")
+    rest = [n for n in notes if n not in conflicts]
+    if rest:
+        print("\n" + "\n".join(rest))
+    if not (ctx.project / ".git").exists():
+        print("提示：目标目录还不是 git 仓库，建议用户 git init 后把接入结果作为首个提交")
+    return stop
+
+
+# ───────────────────────── 入口 ─────────────────────────
+def main(argv: list[str] | None = None) -> int:
+    if sys.version_info < (3, 9):
+        sys.exit(f"[ERROR] 需要 Python 3.9 或更高版本，当前是 {sys.version.split()[0]}。请换一个解释器再运行（如 python3.11 scripts/onboard.py …）。")
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+    ap = argparse.ArgumentParser(description="AI-Native 接入：安装 → 最小画像起草 → 确认 → 自检")
+    ap.add_argument("command", nargs="?", default="all",
+                    choices=("all", "draft", "confirm", "check", "distribute", "presets", "adopt", "template", "upgrade"))
+    ap.add_argument("--target", help="目标项目根（在模板仓内运行时必填）")
+    ap.add_argument("--lines", help="接入哪条线：backend / frontend / backend,frontend（默认按代码探测）")
+    ap.add_argument("--agent", default="auto", help="auto（默认：识别正在执行本命令的 Agent）/ cursor / claude / codex / copilot / none，可逗号分隔")
+    ap.add_argument("--preset", help="新项目的选型预设（onboard.py presets 查看），默认 feign-mybatis")
+    ap.add_argument("--name", help="项目名（默认取目标目录名）")
+    ap.add_argument("--set", dest="sets", action="append", default=[], metavar="键=值",
+                    help="confirm 时回填用户认可的答案，可重复；键见 confirm 的未确认提示")
+    ap.add_argument("--base", help="基座仓路径：本项目继承外部父 POM 时，从基座带出 ORM / 响应体 / 公共库（默认在相邻目录自动找；none = 不用）")
+    ap.add_argument("--arch", choices=tuple(ARCH_NAMES), help="指定架构形态（默认按模块依赖与启动类探测）；决定安装微服务还是单体那一套内容，换形态要在模板仓内重跑")
+    ap.add_argument("--standard", dest="standards", action="append", default=[], metavar="槽位=文档路径",
+                    help="adopt 时：让项目里的规范文档接管某个规范槽位，可重复")
+    ap.add_argument("--reset-standard", dest="reset_standards", action="append", default=[], metavar="槽位",
+                    help="在模板仓内重跑时：把某个规范槽位恢复成模板默认内容，可重复")
+    ap.add_argument("--conventions", help="用户按《项目技术约定模板》写的技术约定文档：写到的选型、规范、中间件直接用，不再追问")
+    ap.add_argument("--out", help="template 时：写到这个文件（默认打印）")
+    ap.add_argument("--check", action="store_true", help="template 时：检查模板仓里的填写模板是否与生成结果一致")
+    ap.add_argument("--apply", action="store_true", help="upgrade 时：真正写入（默认只预演）")
+    ap.add_argument("--quiet", action="store_true", help="不输出摘要（脚本内部调用用）")
+    ap.add_argument("--hold", action="store_true", help=argparse.SUPPRESS)   # 换架构形态时的子进程：只起草，不自动确认
+    ap.add_argument("--form", choices=("existing", "new"), help="强制指定项目形态（默认探测：有构建文件/源码 = existing）")
+    args = ap.parse_args(argv)
+    if args.command == "presets":
+        for p in list_presets(Ctx(AI.parent, AI)):
+            print(f"{p['name']}（{ARCH_NAMES.get(p.get('arch', 'microservices'), '微服务')}）\n  {p['title']}\n  适用：{p['fit']}\n  P-2 {p['P-2']}\n  P-3 {p['P-3']}\n  P-4 " + "；".join(f"{k}: {v}" for k, v in p["3.7"].items()) + "\n")
+        return 0
+    if args.command == "template":
+        body, f = conventions_template(), AI / CONV_FILE
+        if args.check:
+            readme = rd(AI / "backend" / "standards" / "README.md")
+            bad = [x["id"] for x in template_slots()
+                   if not re.search(r"^\| \[" + re.escape(x["file"]) + r"\]\([^)]*\) \| [^|]* \| " + re.escape(x.get("default", "")) + r" \|", readme, re.M)]
+            if bad:
+                print(f"[FAIL] backend/standards/README.md 槽位表「不填时的默认内容」一列与 slots.json 的 default 不一致：{'、'.join(bad)}")
+                return 1
+            if not f.is_file() or rd(f) != body:
+                print(f"[FAIL] {CONV_FILE} 与 slots.json / ASKS 不一致：运行 python3 scripts/onboard.py template --out {CONV_FILE} 重新生成")
+                return 1
+            print(f"[OK] {CONV_FILE} 与生成结果一致")
+            return 0
+        if args.out:
+            wr(pathlib.Path(args.out), body)
+            print(f"[生成] {args.out}")
+        else:
+            print(body)
+        return 0
+    ctx = resolve_ctx(args)
+    if args.conventions:
+        take_conventions(ctx, args.conventions)
+    name = args.name or ctx.state.get("name") or ctx.project.name
+    if args.command != "all" and not ctx.ai.is_dir():
+        sys.exit(f"[ERROR] {ctx.ai} 不存在：先运行 onboard.py --target <项目根> 完成安装。")
+    if args.command == "confirm":
+        return confirm(ctx, args.sets)
+    if args.command == "check":
+        return check(ctx)
+    if args.command == "adopt":
+        return adopt(ctx, args.standards)
+    if args.command == "upgrade":
+        return upgrade(ctx, args.apply)
+    if args.command == "distribute":
+        print("\n".join(distribute(ctx, args.agent)))
+        ctx.save()
+        return 0
+
+    if args.command == "all":
+        form, why = detect_form(ctx.project) if ctx.project.is_dir() else ("new", [])
+        form = args.form or ctx.state.get("form") or form
+        lines = [l.strip() for l in args.lines.split(",")] if args.lines else (ctx.lines if not TEMPLATE_MODE and ctx.lines else detect_lines(ctx.project, form))
+        bad = [l for l in lines if l not in LINES]
+        if bad:
+            sys.exit(f"[ERROR] --lines 只能是 backend / frontend，收到：{bad}")
+        ctx.state.update({"form": form, "lines_wanted": lines})
+        if args.base:
+            set_base(ctx, args.base)
+        if args.arch:
+            ctx.state["arch_forced"] = args.arch
+        arch, arch_src = decide_arch(ctx, form, args.preset)
+        if "backend" in lines:
+            ctx.state["arch_open"] = arch_src == "默认"
+            ctx.state["arch_src"] = arch_src
+            if arch_src != "代码":
+                ctx.state["arch"] = arch
+        print(f"[探测] 项目形态：{'存量' if form == 'existing' else '新项目'}" + (f"（{'、'.join(why)}）" if why else "（空目录或无构建文件）")
+              + f"；接入线：{'、'.join(lines)}" + (f"；架构形态：{ARCH_NAMES[arch]}（来源：{arch_src}）" if "backend" in lines else ""))
+        install(ctx, lines, form, arch_pack(arch), tuple(args.reset_standards))
+        ctx.state.update({"name": name, "installed": ctx.state.get("installed") or datetime.date.today().isoformat()})
+    else:  # draft
+        if args.form:
+            ctx.state["form"] = args.form
+        if args.arch and arch_pack(args.arch) != ctx.state.get("pack", arch_pack(ctx.state.get("arch", "microservices"))):
+            sys.exit(f"[ERROR] 换成「{ARCH_NAMES[args.arch]}」要换一整套内容，draft 做不了：请在模板仓内运行 "
+                     f"python3 scripts/onboard.py --target {ctx.project} --arch {args.arch}")
+    if args.base:
+        set_base(ctx, args.base)
+    if args.arch:
+        ctx.state["arch_forced"] = args.arch
+    notes = []
+    report = draft(ctx, name, args.preset)          # 先起草：架构形态决定 AGENTS.md 用哪套编码约束
+    notes += ctx.notes
+    if args.command == "all":
+        notes.append("[入口] " + write_agents(ctx, name))
+        notes += distribute(ctx, args.agent)
+    ctx.state["lines"] = ctx.lines
+    ctx.save()
+    if args.quiet:
+        return 0
+    stop = screen(ctx, report, notes)
+    if args.hold:
+        print(HOLD_STOP if stop else HOLD_GO)
+        return 0
+    if stop:
+        return 0
+    print("\n" + "=" * 60 + "\n【自动确认】没有要用户决定的事，接着确认并自检\n" + "=" * 60)
+    return confirm(ctx)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

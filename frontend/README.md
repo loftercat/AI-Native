@@ -7,7 +7,7 @@
 | 我想… | 看 |
 |--------|----|
 | 日常使用 | [USAGE.md](USAGE.md) |
-| 接入新项目 | [MIGRATION.md](MIGRATION.md) |
+| 接入新项目 | [ONBOARDING.md](../ONBOARDING.md) |
 | 看目录结构 | [目录职责](#目录职责) |
 | 看与后端关系 | [与 backend 线的关系](#与-backend-线的关系) |
 | 看整体流水线 | 根 [README.md](../README.md) |
@@ -20,7 +20,7 @@
 Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/，超大 YAML 按 operationId 局部读）
   → frontend-story-splitting   → STORY-FE-*.md（AC + 本卡 operationId 范围）→ [按需] 轻量只读审查（对话闭环，不落盘）
   → frontend-detail-design     → DD-FE-*.md（200–350 行：状态机、组件树、AC→operationId 映射；主会话薄调度派执行子代理）→ [按需] 轻量只读审查（对话闭环，不落盘）
-  → frontend-feature-coding    → pages/components/services + 分层测试（TDD，主会话薄调度硬红线 + 前端 3 档子代理）
+  → frontend-feature-coding    → pages/components/services + 分层测试（TDD，主会话薄调度硬红线 + 前端 3 档子代理，见 `rules/execution-cadence.md`）
   → 独立只读代码审查（rules/code-review.md，对话 / 消息内闭环，不落盘）→ 全量构建回归（与 L3 R2 并行）→ Story 表头置「已完成」
 ```
 
@@ -31,8 +31,8 @@ Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/，超大 YAML 按 opera
 | 目录 | 职责 |
 |------|------|
 | `skills/` | 3 个前端 Skill（自包含，纯抽象通用模板） |
-| `rules/` | 5 条前端规范：API Client 约定、错误展示、性能、工程结构、代码审查 |
-| `architecture/system-landscape.md` | 前端画像（**接入必填**；含 §四 契约与鉴权、§六 与后端协作机制） |
+| `rules/` | 前端规则：API Client 约定、错误展示、性能、工程结构、代码审查、执行节奏与子代理调度 |
+| `architecture/system-landscape.md` | 前端画像（含 §四 契约与鉴权、§六 与后端协作机制；接入时脚本写入探测结果，§四 等 handoff 到位后填） |
 | `glossary/domain-glossary.md` | 前端词表（与后端仓对齐的子集） |
 | `docs/handoff/` | 前后端契约交接区（openapi 快照 + VERSION pin + stories-index） |
 | `docs/methodology/` | 前端方法论（与后端方法论的差异、两条主线） |
@@ -43,9 +43,8 @@ Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/，超大 YAML 按 opera
 
 ## 接入
 
-- **前置**：模板放入项目的方式见仓库根 [README.md](../README.md)「快速开始」。
-- **完整步骤**：handoff 包 → 前端画像 → 重写 Golden（建议）→ 分发与裁剪 → AI 自动接入审查，见 [MIGRATION.md](MIGRATION.md)。
-- **分工**：AI 执行，人只在人工介入点拍板。
+- 由 AI 代接入：对 AI 说「把 AI-Native 工作流接入本项目」，它安装并起草画像，你核对一屏后它跑自检。AI 的执行步骤见 [ONBOARDING.md](../ONBOARDING.md)（含 handoff 缺失时怎么办）。
+- **分工**：脚本做机械步骤与探测，人只核对确认屏。
 
 ---
 

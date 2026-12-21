@@ -10,7 +10,11 @@
 ① 全量候选 = 本迭代 AC + Epic 主路径（链路级场景）+ 历史缺陷复现（典型 200～700 条意向）
 ② 剔除 → 白盒已细测、黑盒无部署态增量 → 不进黑盒
 ③ 黑盒候选 → 真实 HTTP / 跨进程 / 真实第三方 / 用户可见 / 历史缺陷
+<!-- arch:microservices -->
 ④ 冒烟 5～15 条 → P0 主路径 + 横切（健康检查 + 各 BFF 未授权拦截）+ <2 min
+<!-- arch:monolith -->
+④ 冒烟 5～15 条 → P0 主路径 + 横切（健康检查 + C 端、B 端各一条未授权拦截）+ <2 min
+<!-- arch:end -->
 ⑤ 回归 → 其余黑盒候选，按本次变更影响面选集（可数十～数百，非每次全量）
 ```
 
@@ -22,8 +26,13 @@
 |:--|:--|:--|
 | 参数校验全分支、401/403 鉴权分支；业务状态机、事务逻辑、数据库断言；单字段映射、业务计算逻辑 | **不进黑盒** | PR 阶段白盒已覆盖（`*ServiceTest` / `*ControllerTest` / `*IT`） |
 | 仅 Mock 第三方的超时 / 异常 | **不进黑盒** | `*IT` `@MockBean` 即可验证，无需部署环境 |
+<!-- arch:microservices -->
 | 真实 HTTP（网关、Filter、TLS） | **黑盒候选** | 部署态独有 |
 | 跨进程 / 跨服务串联（网关→BFF→认证服务→领域服务） | **黑盒候选** | 进程外视角；进程内多模块归白盒 IT |
+<!-- arch:monolith -->
+| 真实 HTTP（反向代理、Filter、TLS） | **黑盒候选** | 部署态独有 |
+| 跨进程串联（反向代理→应用→外部认证服务或其他外部系统） | **黑盒候选** | 进程外视角；进程内多模块归白盒 IT |
+<!-- arch:end -->
 | 真实第三方联调（外部系统沙箱、认证服务） | **黑盒候选** | 白盒 Mock 不了真环境 |
 | 用户可见主路径、导出、列表 | **黑盒候选** | UAT / 黑盒粗断言 |
 | 线上曾出过缺陷的路径 | **黑盒候选** | 回归必留 |
@@ -34,15 +43,24 @@
 
 `execution=ci_covered` 须**同时满足**：
 
+<!-- arch:microservices -->
 - ① TS 矩阵对该 AC 标 **单元 / BFF / IT 全覆盖**
 - ② 该 AC **无部署态独有验证点**（真实网关 401/403、TLS、跨进程串联、真实第三方联调等，见 §2）
+<!-- arch:monolith -->
+- ① TS 矩阵对该 AC 标 **单元 / Controller / IT 全覆盖**
+- ② 该 AC **无部署态独有验证点**（真实反向代理 401/403、TLS、跨进程串联、真实第三方联调等，见 §2）
+<!-- arch:end -->
 
 **仅 ① 不满足 ②** → `execution=blackbox`（`suite=smoke` 或 `regression`）。
 Then 写「以 MR 流水线 `mvn test` 通过为准」，**不得**再生成等价 pytest 步骤。
 
 ### 3.2 反例（重点）
 
+<!-- arch:microservices -->
 - **BFF 测了参数校验 ≠ 黑盒无部署态增量**：参数非法 400 是白盒已覆盖（§2 第 1 行），但真实认证鉴权、网关 Filter、TLS 是部署态独有（§2 第 3~5 行），即便 TS 标 BFF 全覆盖，仍应标 `blackbox`
+<!-- arch:monolith -->
+- **Controller 测了参数校验 ≠ 黑盒无部署态增量**：参数非法 400 是白盒已覆盖（§2 第 1 行），但真实认证鉴权、反向代理与 Filter、TLS 是部署态独有（§2 第 3~5 行），即便 TS 标 Controller 全覆盖，仍应标 `blackbox`
+<!-- arch:end -->
 - **`*IT` 用 `@MockBean` 模拟外部 ≠ 黑盒无增量**：真实第三方联调（外部系统沙箱、认证服务）白盒 Mock 不了，仍需 `blackbox`
 
 ### 3.3 禁止双维护
@@ -55,7 +73,11 @@ Then 写「以 MR 流水线 `mvn test` 通过为准」，**不得**再生成等�
 
 | 集合 | 构成 | 规模 |
 |------|------|------|
+<!-- arch:microservices -->
 | **冒烟** `suite=smoke` | 各核心业务域 1 条 P0 主路径 + 横切（健康检查 `/actuator/health` + 各 BFF 未授权拦截探测 Admin/App 各 ≤1）+ 每条 <2 min | **5~15 条** |
+<!-- arch:monolith -->
+| **冒烟** `suite=smoke` | 各核心业务域 1 条 P0 主路径 + 横切（健康检查 `/actuator/health` + 未授权拦截探测 Admin/App 各 ≤1）+ 每条 <2 min | **5~15 条** |
+<!-- arch:end -->
 | **回归** `suite=regression` | 其余黑盒候选，**按本次变更影响面选集** | 可数十~数百，非每次全量 |
 
 > `suite=smoke` 须满足「主路径 + 横切 + <2 min」三要素，缺一不可。
@@ -83,14 +105,18 @@ Then 写「以 MR 流水线 `mvn test` 通过为准」，**不得**再生成等�
 
 - P0 / P1 / P2 默认继承 Story / 项目约定
 - Skill **不擅自降级 P0**
-- 缺失优先级 → **阻断并 AskQuestion**
+- 缺失优先级 → **阻断并问用户**
 
 ## 9. 常见坑
 
 | 坑 | 解法 |
 |----|------|
 | 把应 `manual` 的 UI 体验标成 `ci_covered` | UI 体验无自动化覆盖，标 `manual` 或 `frontend_only` |
+<!-- arch:microservices -->
 | `ci_covered` 误判：BFF 测参数校验 → 标 ci_covered | 检查是否有部署态独有验证点（真实认证鉴权/网关/TLS）；有则 `blackbox` |
+<!-- arch:monolith -->
+| `ci_covered` 误判：Controller 测参数校验 → 标 ci_covered | 检查是否有部署态独有验证点（真实认证鉴权/反向代理/TLS）；有则 `blackbox` |
+<!-- arch:end -->
 | 黑盒候选判定错位：参数非法 400 标 blackbox | 参数非法归白盒（§2 第 1 行），标 `ci_covered` 或 `manual` |
 | 冒烟集膨胀：smoke 超 15 条或漏横切 | smoke 严格 5~15 + 横切三要素；其余归 regression |
 | 回归库孤儿：无 Story/OpenAPI 追溯的遗留 TC 长期滞留 | 标 `legacy_tc_id`，下次触达补 Story 或标 `obsolete` |

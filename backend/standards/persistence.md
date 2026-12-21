@@ -1,32 +1,40 @@
-# MyBatis 数据访问约定（条件规则）
+# 持久化规范（默认内容：MyBatis）
+
+> 规范槽位 `persistence`（见 [README.md](README.md)）：数据归属红线、ORM 写法、主键与删除策略。画像 P-3 选了别的 ORM、或项目有自己的数据库规范时，由项目规范接管本文件。
 
 > **生效条件**：本规则仅当项目画像 [system-landscape.md](../architecture/system-landscape.md) §5.4 **P-3（数据库访问框架）** 选定 **MyBatis / MyBatis-Plus** 时生效。
 > - 若画像 P-3 仍为 `[TBD]`：详设与编码前须阻断请用户拍板 ORM 选型。
-> - 若画像 P-3 选定 JPA / jOOQ 等其他 ORM：接入时按 [MIGRATION.md](../MIGRATION.md) §一.3 删除并替换为目标 ORM 规范，同时遵守下方「微服务通用数据红线」。
+> - 若画像 P-3 选定 JPA / jOOQ 等其他 ORM：本文件须由项目的持久化规范接管（见 [README.md](README.md)「怎么接管」），接管后仍须保留下方「通用数据红线」。
 
-读代码或改数据访问层前，先扫 [AGENTS.md](../../AGENTS.md)、画像 §5.4 P-3，以及下文「项目实现」。
+读代码或改数据访问层前，先扫 [AGENTS.md](../../AGENTS.md) 与画像 §5.4 P-3。
 
-## 项目实现（接入时按画像 §5.4 P-3 填写）
+## 执行口径（单点：画像 §5.4 P-3）
 
-> 本节是本项目主键与删除方式的执行口径。`detail-design` 与 `feature-coding` 先读本节，只执行已填写的那一支。主键或删除任一格仍为 `[TBD]` 时阻断，不得自行选择分支，也不得把下文未选中的示例当成必守。
+主键方式与删除方式**只写在画像 §5.4 P-3 的「当前结论」**（`ORM / 主键 / 删除` 三项），本文件不重复登记。`detail-design` 与 `feature-coding` 先读画像 P-3，只执行已定的那一支；主键或删除任一仍为 `[TBD]` / `[待确认]` 时阻断，不得自行选择分支，也不得把下文未选中的示例当成必守。
 
-| 项 | 本项目结论 |
-|----|------------|
-| 主键 | `[TBD]`（应用侧分布式 ID / UUID / 数据库自增） |
-| 删除 | `[TBD]`（软删 / 状态作废） |
+## 通用数据红线（无论选用何种 ORM 均必守）
 
-接入时把两格写成画像 P-3 的结论。下文未选中的分支不执行。
-
-## 微服务通用数据红线（无论选用何种 ORM 均必守）
-
+<!-- arch:microservices -->
 1. **每服务独立数据库**：每个领域微服务只访问自身独占的表（见画像 §二 数据归属列）；**严禁跨服务 SQL JOIN**、**严禁跨服务建数据库外键**。
 2. **禁止跨服务直连他库**：需要其他微服务数据时，一律通过服务间远程接口（画像 §5.4 P-2）或本服务异步冗余副本获取。
 3. **BFF 无业务库**：BFF 服务不直接访问领域数据库或依赖持久化 Mapper/Repository。
 
+<!-- arch:monolith -->
+1. **表归属唯一**：每个业务模块只访问自身独占的表（见画像 §二 数据归属列）；**严禁跨模块 SQL JOIN**、**严禁跨模块建数据库外键**。
+2. **禁止直接读写其他模块的表**：需要其他模块的数据时，一律调用对方模块 `api/` 的接口。
+3. **Controller 不碰持久层**：`controller/` 不直接依赖 Mapper/Repository。
+
+<!-- arch:end -->
+4. **比较语义写明白**：按名称查重、按编码精确查询这类比较，大小写、全角半角、首尾空白算不算同一个，由需求卡 BR 定，不由数据库的排序规则（collation）替你定。库的排序规则和 BR 不一致时（比如排序规则把全角当半角、不区分大小写，而 BR 要区分），详设里写明怎么处理（改列的排序规则、查询时指定 `COLLATE`、或在应用层先规范化再比），并有一条只差大小写或全半角的测试。
+
 ## MyBatis ORM 基线（当画像 P-3 选定 MyBatis 时）
 
 - **ORM**：MyBatis 3.x；**主键 CRUD** 允许 MyBatis Plus `BaseMapper`
+<!-- arch:microservices -->
 - **落点**：各领域服务 `*-impl/.../infrastructure/dataobject/`、`mapper/` 接口、`resources/mapper/**/*.xml`
+<!-- arch:monolith -->
+- **落点**：各业务模块 `dal/dataobject/`、`dal/mapper/` 接口、`resources/mapper/**/*.xml`
+<!-- arch:end -->
 
 ## 必守（与主键、删除分支无关）
 
@@ -34,17 +42,25 @@
 2. **其余 SQL**：**仅** 写在 XML；Mapper 接口只声明方法签名，与 XML `id` 一一对应。
 3. **禁止**：`@Select` / `@Update` / `@Insert` / `@Delete` 写 SQL。
 4. **禁止**：`QueryWrapper` / `LambdaQueryWrapper` 等业务条件查询。
+<!-- arch:microservices -->
 5. **禁止**：BFF 或 `*-api` 依赖 Mapper；BFF 不生成业务主键。
-6. **新建写入与业务删除**只执行「项目实现」选定的分支，两套主键或两套删除不得混用。
+<!-- arch:monolith -->
+5. **禁止**：`controller/` 或模块 `api/` 依赖 Mapper；Controller 不生成业务主键。
+<!-- arch:end -->
+6. **新建写入与业务删除**只执行画像 §5.4 P-3 选定的分支，两套主键或两套删除不得混用。
 
-## 主键分支（按「项目实现」择一）
+## 主键分支（按画像 §5.4 P-3 择一）
 
 ### 应用侧分布式 ID 或 UUID
 
 | 项 | 约定 |
 |----|------|
 | DDL | `id BIGINT NOT NULL`，**无** `AUTO_INCREMENT` |
+<!-- arch:microservices -->
 | 写入 | `*-impl` 写路径在 `INSERT` 前赋值。分布式 ID 示例：注入 `{IdGenerator}`，`do.setId(idGenerator.nextId())` |
+<!-- arch:monolith -->
+| 写入 | `service/` 写路径在 `INSERT` 前赋值。分布式 ID 示例：注入 `{IdGenerator}`，`do.setId(idGenerator.nextId())` |
+<!-- arch:end -->
 | 生成器 | `{basePackage}.common.core.util.{IdGenerator}`（`{company-common}` → `common-core`）；版本与 `{company-common}` 根 POM 对齐 |
 | 落点 | `{Entity}CommandService` / `{Entity}Facade`（编排层） |
 | 多实例 | 雪花一类生成器默认 `workerId=1` 仅适合单机；多实例须在详设 §1.3 说明 `workerId` |
@@ -56,9 +72,13 @@
 |----|------|
 | DDL | `id BIGINT NOT NULL AUTO_INCREMENT` |
 | 写入 | 应用不调用 `setId`，不引入 `{IdGenerator}` 填主键 |
+<!-- arch:microservices -->
 | 禁止 | 与应用侧生成器混用；BFF 仍不生成业务主键 |
+<!-- arch:monolith -->
+| 禁止 | 与应用侧生成器混用；Controller 仍不生成业务主键 |
+<!-- arch:end -->
 
-## 删除分支（按「项目实现」择一）
+## 删除分支（按画像 §5.4 P-3 择一）
 
 ### 软删
 
@@ -127,9 +147,9 @@ List<{Entity}DO> list = {entity}Mapper.selectByOwnerAndStatus(ownerId, status);
 ```
 
 ```java
-// 禁止：未选中的分支、Wrapper 条件查询、业务路径物理删、跨服务表 JOIN
+// 禁止：未选中的分支、Wrapper 条件查询、业务路径物理删、跨归属表 JOIN
 ```
 
 ## 详设追溯
 
-DD §6 写表/索引 + **可执行 DDL**（见 `skills/detail-design/references/schema-conventions.md` §1.2；列集合与本节「项目实现」同一分支）；§8 写持久化方法与写路径主键策略；`feature-coding` 按此实现。
+DD §6 写表/索引 + **可执行 DDL**（见 `skills/detail-design/references/schema-conventions.md` §1.2；列集合与画像 §5.4 P-3 同一分支）；§8 写持久化方法与写路径主键策略；`feature-coding` 按此实现。

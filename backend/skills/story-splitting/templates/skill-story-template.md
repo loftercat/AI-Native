@@ -2,7 +2,11 @@
 
 > **本卡性质**：AI Native **方法论 Skill 资产**（markdown 流程文档，非 Java 功能）。
 > 适用对象：`skills/{skill-name}/SKILL.md` 及其配套指引/模板。
+<!-- arch:microservices -->
 > **不适用**：Java 业务功能（用 [story-template.md](./story-template.md)）、跨服务重构（另开 Story）。
+<!-- arch:monolith -->
+> **不适用**：Java 业务功能（用 [story-template.md](./story-template.md)）、跨模块重构（另开 Story）。
+<!-- arch:end -->
 > 流水线裁剪：**走需求卡 + 轻量详设 + 试点验证**；跳过 OpenAPI / schema / Java 骨架 / TDD / TS / 黑盒 pytest。
 
 | 字段 | 值 |
@@ -55,7 +59,7 @@
 | 场景 | 处理 | 对应 AC/BR |
 |------|------|------------|
 | 输入资产缺失（如无 Story / 无 OpenAPI / 无复现步骤） | 阻断 / 降级 / skip | AC-0x / BR-0x |
-| 输入不完整（如复现步骤模糊、字段不明） | 停下来用 AskQuestion 索要 | BR-0x |
+| 输入不完整（如复现步骤模糊、字段不明） | 停下来问用户索要 | BR-0x |
 | 触碰公共代码 / 跨 Skill 边界 | 停下来跟人确认 | BR-0x |
 | 循环 / 重试超限（仅当 Skill 含循环时） | 交还人工 | AC-0x / BR-0x |
 | 试点暴露 Skill 缺陷 | 回头补详设细节，再迭代 | AC-0x |
@@ -198,7 +202,11 @@
 | 验证方式 | TDD（JUnit）+ 黑盒 pytest | 试点 + AC 对照 |
 | 必备章节 | AC / BR / 依赖 / 测试关注点 | + §2.4 边界场景清单 + §2.5 交互矩阵 |
 | 跳过 | — | OpenAPI / schema / Java 骨架 / TS |
+<!-- arch:microservices -->
 | 影响层 | BFF / API / Service / Domain / Mapper | 方法论 / 工程 |
+<!-- arch:monolith -->
+| 影响层 | Controller / API / Service / Domain / Mapper | 方法论 / 工程 |
+<!-- arch:end -->
 | 章节编号 | §1-§8 | §1-§8（与同族对齐） |
 
 ### 流水线裁剪建议
@@ -220,5 +228,9 @@
 ### 何时不用本模板
 
 - Java 业务功能 → 用 `story-template.md`
+<!-- arch:microservices -->
 - 跨服务重构 → 另开 Story
+<!-- arch:monolith -->
+- 跨模块重构 → 另开 Story
+<!-- arch:end -->
 - Skill 小修小补（改文案、补示例）→ 直接改 SKILL.md

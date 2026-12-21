@@ -9,7 +9,11 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 
 **把 Epic / 粗需求拆成可独立验收的 Story（AC/BR），落盘到迭代目录——只做需求语义，不做详设、接口和代码。**
 
+<!-- arch:microservices -->
 本仓库 Story 须标注 **服务/模块**（对齐 [system-landscape.md](../../architecture/system-landscape.md)），避免把 B 端能力写到 App BFF、或把 UI 需求写进本仓库。
+<!-- arch:monolith -->
+本仓库 Story 须标注 **服务/模块**（填画像 §二 的模块标识，对齐 [system-landscape.md](../../architecture/system-landscape.md)），避免把 B 端能力写到 C 端入口、或把 UI 需求写进本仓库。
+<!-- arch:end -->
 
 ---
 
@@ -34,14 +38,15 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 | 5b | AC 完备性清单 | `references/ac-completeness-checklist.md` | **阻断** |
 | 5c | 交付计划模板 | `templates/epic-plan-template.md` | Epic 级拆卡 **阻断** |
 | 6 | JSD（建议） | `docs/requirements/epics/JSD-EPIC-*.md`（旅程+场景） | 降级；有则 **场景清单为 AC 完备性源头**（§5.5） |
-| 6b | HLD（可选） | `docs/design/epics/HLD-EPIC-*.md` | 降级 |
+| 6b | HLD（可选） | `docs/design/hld/HLD-EPIC-*.md` | 降级 |
 | 7 | 词表 | `glossary/domain-glossary.md` | 降级 |
 | 8 | 原型（若有） | Epic 来源路径；Axure 导出 HTML（如 `{主页面}.html`） | 降级；C 端旅程 **建议必读** |
 | 9 | Rule | `rules/story-ac-conventions.md`、`rules/card-naming-conventions.md`、`rules/story-review.md` | 必须读 |
-| 10 | Golden Story | `docs/requirements/_golden/STORY-GOLDEN-001-query-allocate-space.md` | 降级 |
+| 10 | Golden Story | `docs/requirements/_golden/STORY-GOLDEN-001-query-allocate-space.md` | 降级；**只在本项目第一次拆卡时读**，之后以本项目已确认的需求卡为范本 |
 
 ---
 
+<!-- arch:microservices -->
 ## 4. 服务归属（写 Story 时）
 
 | 服务/模块字段值 | 典型 Story 内容 |
@@ -55,14 +60,37 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 | `{project}-common` | 通用横切工具（严格受画像 §5.4 P-6 约束，少单独 Story） |
 | `集成` | `{外部系统A}` / `{外部认证服务}` / `{南向第三方系统}` 联调 |
 
+<!-- arch:monolith -->
+## 4. 模块归属（写 Story 时）
+
+| 服务/模块字段值 | 典型 Story 内容 |
+|------------|----------------|
+| `{module-a}` | 业务模块 A：`{Entity}` 状态机（`{StateA}`→`{StateB}`）、流程编排，含本模块的对外接口 |
+| `{module-b}` | 业务模块 B：`{Resource}` 可用性校验、锁定/占用/释放 |
+| 适配模块（如有） | `{南向第三方系统}` 协议适配与回调处理 |
+| 共享模块 / 公共库 | 通用横切工具（严格受画像 §5.4 P-6 约束，少单独 Story） |
+| `集成` | `{外部系统A}` / `{外部认证服务}` / `{南向第三方系统}` 联调 |
+
+> 字段名沿用「服务/模块」（Story 模板与校验器按这个名字读），值填模块标识。对外接口跟着业务走：C 端、B 端接口写在承载该业务的模块里，不单独拆「入口」Story。
+
+<!-- arch:end -->
 **不属于本后端范围**（Story 非目标或另仓）：C 端前端 UI、B 端管理后台前端页面、`{外部系统A}` 内部实现、B 端登录页。
 
+<!-- arch:microservices -->
 ### 跨微服务拆分与波次规则（必守）
 
 1. **接口提供方先于调用方**：当一项业务需要「领域服务 A 新增内部接口 + BFF / 领域服务 B 调用该接口」时，提供方契约与实现（或至少契约定稿）须排在调用方之前，阻塞依赖方向为 `提供方 → 调用方`。
 2. **明确主责与协同服务**：单仓库多服务模式（画像 §5.4 P-1）下，若同一业务意图体量可控，可在一张 Story 内标注「主责服务 + 协同服务」；若跨多个服务且改动复杂，或画像 P-1 为**一服务一独立仓库（多仓模式）**，**必须按微服务拆分为可独立交付验收的子 Story**（各自独立走详设、编码、单服务 `*IT`），并按依赖拓扑串联序号。
 3. **跨服务写一致性提前暴露**：若单张 Story 涉及同时修改 ≥2 个微服务数据库，须在 Story §6 测试关注点标明「跨服务写一致性（按画像 §5.4 E-3）」，提醒下游详设处理。
 
+<!-- arch:monolith -->
+### 跨模块拆分与波次规则（必守）
+
+1. **接口提供方先于调用方**：当一项业务需要「模块 A 的 `api/` 新增接口 + 模块 B 调用该接口」时，提供方接口与实现（或至少接口签名定稿）须排在调用方之前，阻塞依赖方向为 `提供方 → 调用方`。
+2. **明确主责与协同模块**：同一业务意图体量可控时，可在一张 Story 内标注「主责模块 + 协同模块」，一起详设、一起编码、一起验收；改动涉及 ≥3 个模块或单卡过大时，按模块拆成可独立验收的子 Story，并按依赖拓扑串联序号。
+3. **一致性提前暴露**：同一制品内多模块写入走本地事务，不需要特别标注；只有单张 Story 既写本库又要外部系统或其他制品同步生效时，在 Story §6 测试关注点标明「跨系统写一致性（按画像 §5.4 E-3）」，提醒下游详设处理。
+
+<!-- arch:end -->
 ---
 
 ## 5. 核心思想
@@ -80,7 +108,11 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 - **BR**：可编号业务规则；跨 Story 在最上游定义，其它引用 `STORY-xxx.BRn`
 - **AC**：GWT；失败类须写**具体用户可见文案**
 - **BR→AC**：含失败语义（「否则不可」「须」「仅当」等）的 BR，本 Story 须至少有 **1 条对应失败 AC**；成功语义须有成功 AC 或引用上游 AC
+<!-- arch:microservices -->
 - **§2.3 校验职责**：BFF/领域写的校验须在 AC 或 BR 可验收，禁止只写职责表
+<!-- arch:monolith -->
+- **§2.3 校验职责**：入口守卫与业务规则各自的校验须在 AC 或 BR 可验收，禁止只写职责表
+<!-- arch:end -->
 - **产品 BR / 实现 BR**（见 `rules/story-ac-conventions.md`）：
   - **用户可见结果**（能否搜到、失败文案）→ **AC** 写死
   - **匹配/排序/格式化算法** → 默认 `[AI推断]` 记入 §8；详设可写默认方案，**PO 未确认前不得**在 BR 正文写成无标注的定稿规则
@@ -107,7 +139,7 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 
 **检查顺序**（建议）：
 
-1. Story「来源」写清 **原型工程名 + 主 HTML 路径**（绝对或仓库内相对路径）
+1. Story「来源」写清 **原型工程名 + 主 HTML 路径**（绝对或仓库内相对路径）；在线原型（墨刀、Figma 等）写页面名或链接
 2. 打开主 HTML，收集 **页面标题、流程标注、说明文字**（含同页多状态）
 3. 区分 **展示字段** vs **交互能力** vs **纯视觉**：
    - 展示字段（名称、属性摘要、**规则/费率说明**、可用数等）→ 后端 Story 须有 AC 或标「后续 Story」
@@ -162,7 +194,7 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 1. **序号 = 阻塞依赖拓扑序**：对每条阻塞依赖 `A → B`，须 `序号(A) < 序号(B)`。
 2. **禁止**单独按以下维度编号：原型 HTML 页码/文件名、PRD 章节号、HLD `S-xx` 序号、模块字母序。
 3. **批量原型**：先产出 **旅程地图 + 全局 DAG**（步骤 3.5），再赋序号；**禁止**「一页一卡顺编号」。
-4. 拓扑校验失败（成环、Foundation 晚于消费方）→ **阻断落盘**，合并 Story 或 AskQuestion。
+4. 拓扑校验失败（成环、Foundation 晚于消费方）→ **阻断落盘**，合并 Story 或问用户。
 5. Epic 级拆卡须产出 [`epic-plan-template.md`](templates/epic-plan-template.md) 落盘为 `docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md`。
 
 **范本**：`docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md`（人力排期可后补；**拓扑与序号映射**须在拆卡时就有）。
@@ -184,15 +216,15 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 2. 理解输入；识别管道型 Epic；**批量原型时列旅程地图**（§5.6.4）  
 3. 缺口评估  
 3.5. **依赖拓扑**：Foundation 识别 → 阻塞 DAG → 波次划分 → **拓扑序赋序号草案**（§5.6）  
-4. 按波次拆 Story + 模块标注 + INVEST 自检 → **用户确认概览（必须按波次/Wave 排序展示，禁止按原型页码排序）**  
+4. 按波次拆 Story + 模块标注 + INVEST 自检；概设 §10 的建议卡只当候选，逐张过粒度快查表（[granularity-guide](references/granularity-guide.md) §5）能合的合，概览加一栏**合并候选 / 不合并理由** → **用户确认概览（必须按波次/Wave 排序展示，禁止按原型页码排序）**；概览里同时列三项请用户一次确认：**范围**（本 Epic 做哪些卡、哪些推迟）、**成本**（卡数与波次，预计要做详设的卡数）、**测试环境**（集成测试用什么库和容器、验证码或第三方怎么替身、测试账号从哪来）；**横切决定和冻结工件**：HLD §9.1 指定由装配卡定的横切决定（错误码号段、迁移约定、幂等方案），那张装配卡排在所有消费它的卡前面；多张卡共用的工件（公共类、测试基类、全量路由或种子断言）**只归一张卡**创建，其他卡在 §5 写成阻塞依赖，不各建一份；**装配卡两条固定 AC**：① 交付部署或迁移任务的，写一条「任务中途任一步失败后，修正原因再跑一次能走完，不留下只能手工清库的状态（做不到的写明人工处理步骤）」；② 接了外部系统客户端骨架（存储、短信、支付等）的，写一条「对真实测试环境跑通一次最小调用」，用默认不跑、按开关启用的外部冒烟用例覆盖（不进默认 IT，测试规格里这一行的「层」写「外部冒烟」；编码时打开开关跑一次，结果和日期写进这一行的「备注」，代码审查核对已填），有测试环境但本卡还用不上的写明「留到第一张使用它的卡验证」并在那张卡 §5 写上这条依赖（那张卡的测试规格加同一条「外部冒烟」行，由它跑并填结果；装配卡这一行的「用例」写「—」、「备注」写「留到 STORY-xxx」），本机永远连不上的按 base-integration「留到部署」处理（「备注」写「留到部署：BF-xx」）；没有 HLD 时这几项在概览里一并请用户确认；概览每张卡列一栏**风险**（高/低，高风险写命中的 R 编号，判法见 [rules/artifact-review.md](../../rules/artifact-review.md) §七），并标出本 Epic 抽检哪张低风险卡，请用户一并确认  
 4.5. **拓扑校验**：每条阻塞依赖检查上游序号更小；无环（§5.6.3）  
 5. **原型对齐检查**（§5.4）：有 HTML 则逐条标注四类落点  
 6. **AC 完备性检查**（§5.5）：按 ac-completeness-checklist 补异常/边界 AC  
-7. 生成完整需求卡（元数据含 **实现波次**；§5 含阻塞依赖与消费方）  
+7. **滚动展开**：只为**第一波**（= W0 Foundation 加第一个业务波次 W1，和它们的阻塞上游）生成完整需求卡（元数据含 **实现波次**；§5 含阻塞依赖与消费方）；后面波次在交付计划 §一 只留一行（「覆盖场景」写 JSD 场景编号，「已展开」写「否」），不建卡文件。**一张卡的阻塞上游都编码完成，这张卡就可以展开**（不必等整个波次）：回到本技能读上游的实际产出、指向这张卡的回写候选和概设 ADR 修订，再写详卡、判风险、审查，把「已展开」改成「是」。Epic 只有一波，或总卡数 ≤4 的，一次全部展开。概览确认的范围覆盖全部卡，展开时范围变了要再请用户确认。已展开的卡提到还没展开的卡时只写编号（如 `STORY-E01-009`），不加文件链接，免得链接检查报打不开  
 8. 落盘 `docs/requirements/{Epic编号}/STORY-*.md`（不静默覆盖）  
-8.5. 落盘 `docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md`（Epic 级拆卡 **阻断**；单卡增量可跳过）  
-8.8. **Story 独立只读审查**：派独立只读审查人（多卡可按波次分批并行；首轮批量并行读文件）按 [rules/story-review.md](../../rules/story-review.md) 10 条清单审查，在对话 / 子代理消息内闭环（**严禁创建或落盘 `docs/reviews/` 报告文件**）；Blocker=0 后将 Story 表头 `状态` 改为「已确认」  
-9. 产出汇总（含 **拓扑校验结果**、Story 审查结论、AC 完备性缺口、推断项、原型未映射项）→ 对已「已确认」的 Story 提示运行 `detail-design`
+8.5. 落盘 `docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md`（Epic 级拆卡 **阻断**；单卡增量可跳过；跑 `workflow_checks.py coverage --source <JSD> --target <交付计划> --ids 'SC-J\d+-\d+'` 确认每个场景都落到了某一行（只比场景编号；「覆盖场景」一栏可以写范围，如 `SC-J1-01～08`））；同时用 [run-ledger-template.md](templates/run-ledger-template.md) 建本 Epic 的运行台账 `docs/requirements/{Epic编号}/RUN-{Epic编号}.md`（已有就不动），之后由主会话维护  
+8.8. **Story 审查（按风险分级）**：先跑 `python AI-Native/backend/scripts/workflow_checks.py topology --epic E{nn}`，拓扑有 FAIL 先修。**低风险卡**由主会话按 artifact-review §七 轻审（短清单 A），通过即改「已确认」；**高风险卡和抽检卡**派独立只读审查人（多卡可按波次分批并行；首轮批量并行读文件）按 [rules/story-review.md](../../rules/story-review.md) 10 条清单审查，在对话 / 子代理消息内闭环（**严禁创建或落盘 `docs/reviews/` 报告文件**）；Blocker=0 后将 Story 表头 `状态` 改为「已确认」  
+9. 产出汇总（含 **拓扑校验结果**、Story 审查结论、AC 完备性缺口、推断项、原型未映射项；末尾按 [rules/review-focus.md](../../rules/review-focus.md) 出「请重点看」，滚动展开只列新展开的卡）→ 对已「已确认」的 Story 提示运行 `detail-design`。**详设不超前**：阻塞上游里有装配卡、或有会新增修改公共类和接口的卡时，只在这些上游编码完成后提示做详设；其余可以并行（细则见 detail-design「详设不超前」）。
 
 ---
 
@@ -200,7 +232,7 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 
 - 不写详设、OpenAPI、schema、Java  
 - 不写测试规格（由 `test-spec-alignment` 承担）  
-- 需求小变更：改 Story + 变更记录 → 增量详设 → feature-coding
+- 需求变更（PRD 改了、给已有 Epic 追加需求）：先按 [rules/change-intake.md](../../rules/change-intake.md) 比对 PRD、分大小、做影响分析。小变更出一张增量卡直接编码；大变更回本 Skill 追加需求卡
 
 ---
 

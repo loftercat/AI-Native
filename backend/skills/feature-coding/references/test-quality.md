@@ -1,6 +1,6 @@
 # 单元测试质量约定（Java）
 
-> 对应公司级 `unit-test-quality`（公司级示例）。与 `rules/tdd-project-conventions.md` 互补：Rule 管原则，本文管可执行检查项。
+> 对应公司级 `unit-test-quality`（公司级示例）。与 `standards/unit-testing.md` 互补：Rule 管原则，本文管可执行检查项。
 
 ## 命名与追溯
 
@@ -29,11 +29,19 @@ void execute_whenPreconditionUnsatisfied_throwsBizException() {
 |----|-----------|--------------|
 | `{Entity}QueryServiceTest` / `{Entity}CommandServiceTest` | 持久化层、`{Domain}Client`、`{External}Client` | 被测 Service 自身逻辑 |
 | `{Resource}ControllerTest` | 下游 `{Domain}Client` 或 Service | Controller 守卫与序列化 |
+<!-- arch:microservices -->
 | 单服务集成测试 `{Scenario}IT` | 进程外下游微服务（WireMock/Stub）、外部系统 `{External}Client` | 本服务完整入口 + 业务 + 真实容器 DB |
+<!-- arch:monolith -->
+| 集成测试 `{Scenario}IT` | 只模拟外部系统 `{External}Client`（WireMock/Stub）；同制品内其他模块走真实实现 | 制品完整入口 + 业务 + 真实容器 DB |
+<!-- arch:end -->
 
 ## 断言要求
 
+<!-- arch:microservices -->
 - BFF：`MockMvc` + `jsonPath`；失败类 AC 断言错误文案字段（全文或关键子串）
+<!-- arch:monolith -->
+- Controller：`MockMvc` + `jsonPath`；失败类 AC 断言错误文案字段（全文或关键子串）
+<!-- arch:end -->
 - Service：`{BizException}` 的错误码与文案；禁止只断言 `Exception` 类型
 - 成功路径：按画像 §3.7（P-4）约定断言（如统一包装体 `{Result<T>}` 断言业务成功码，HTTP 状态码模式断言对应 `2xx`）
 

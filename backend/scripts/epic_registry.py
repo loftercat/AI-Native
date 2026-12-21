@@ -46,21 +46,27 @@ DIR_PATTERNS = {
         rf"STORY-{{E}}-\d{{3}}-{SLUG}\.md",
         rf"STORY-FE-(?:{{E}}-)?\d{{3}}-{SLUG}\.md",
         r"README-{E}-交付计划\.md",
+        r"RUN-{E}\.md",                 # 运行台账（主会话续跑记录）
     ],
     "design": [
         rf"DD-STORY-{{E}}-\d{{3}}-{SLUG}\.md",
         rf"DD-FE-(?:{{E}}-)?\d{{3}}-{SLUG}\.md",
     ],
-    "test-spec": [rf"TS-STORY-{{E}}-\d{{3}}-{SLUG}\.md"],
+    "test-spec": [
+        rf"TS-STORY-{{E}}-\d{{3}}-{SLUG}\.md",
+        r"IT-CROSS-{E}\.md",            # 跨卡测试清单（integration-test-design 复核时登记）
+    ],
     "qa": [
         rf"AC-STORY-{{E}}-\d{{3}}-{SLUG}\.md",
         rf"tc-traceability-STORY-{{E}}-\d{{3}}\.csv",
         rf"FIX-{{E}}-\d{{3}}-{SLUG}\.md",
+        r"CI-COVERED-{E}\.md",          # workflow_checks.py covered 生成的自动化覆盖汇总
+        r"QA-SUMMARY-{E}\.md",          # Epic 级验收汇总（qa-acceptance-case-design）
     ],
 }
 DP_PATTERN = rf"^DP-STORY-{{E}}-\d{{3}}-{SLUG}\.ya?ml$"
 SUMMARY_PATTERN = re.compile(rf"^SUMMARY-STORY-({EPIC_ID})-\d{{3}}-{SLUG}\.md$")
-SKIP_DIR_NAMES = {"epics", "_golden", "legacy", ".gitkeep"}
+SKIP_DIR_NAMES = {"_golden", "legacy", ".gitkeep"}
 EMPTY_SVC_TOKENS = {"", "—", "-", "无", "n/a", "[tbd]", "tbd", "待定"}
 EXPLICIT_NONE_TOKENS = {"无", "—", "-", "n/a"}
 SHARED_POM_SUFFIXES = ("-parent", "-bom", "-dependencies")
@@ -564,6 +570,28 @@ def epic_story_progress(docs: pathlib.Path, eid: str) -> tuple[list[str], list[s
     return story_ids, done
 
 
+def unexpanded_cards(docs: pathlib.Path, eid: str) -> list[str]:
+    """交付计划 §一 里「已展开」一栏写「否」的卡序号（滚动拆卡：后面波次只留一行，还没写成需求卡）。"""
+    plan = docs / "requirements" / eid / f"README-{eid}-交付计划.md"
+    if not plan.is_file():
+        return []
+    col, out = None, []
+    for line in plan.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.strip()
+        if not (s.startswith("|") and s.endswith("|")):
+            col = None if not s else col
+            continue
+        cells = [clean(c) for c in s.strip("|").split("|")]
+        if "已展开" in cells:
+            col = cells.index("已展开")
+            continue
+        if col is None or re.match(r"^[\s:|-]+$", s.strip("|")) or len(cells) <= col:
+            continue
+        if cells[col].startswith("否") and re.match(r"^\d{3}$", cells[0]):
+            out.append(cells[0])
+    return out
+
+
 def merged_into_other_release(epic: Epic) -> bool:
     return any("并入" in r.get("note", "") for r in epic.releases)
 
@@ -748,12 +776,6 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
     if mode_err:
         errs.append(mode_err)
 
-    # 1) 已废弃的全局迭代指针不得复活
-    if line_root is not None:
-        for legacy in (line_root / "config" / "current-sprint", line_root / "docs" / "agile" / "sprint-registry.yaml"):
-            if legacy.exists():
-                errs.append(f"  [FAIL] {rel(legacy)} 已废弃（工件编号以 Epic 卡为唯一事实源），请删除")
-
     if not docs.is_dir():
         p_errs, p_warns = check_shared_pom_guard(repo, mode, [], set())
         errs.extend(p_errs)
@@ -914,7 +936,11 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
                     "（建议先提交并打 tag；如已并入他版可忽略）"
                 )
         all_stories, passed_stories = epic_story_progress(docs, eid)
-        if all_stories and len(passed_stories) == len(all_stories):
+        pending = unexpanded_cards(docs, eid)
+        if pending and all_stories and len(passed_stories) == len(all_stories):
+            warns.append(f"  [WARN] {eid} 已建的 {len(all_stories)} 张 Story 都已完成，但交付计划还有 {len(pending)} 张卡没展开"
+                         f"（序号 {'、'.join(pending)}）：回 story-splitting 展开下一波，不是收尾")
+        elif all_stories and len(passed_stories) == len(all_stories):
             need_tags = expected_tags(cur_epic, mode)
             extra = "（严禁修改共享父 POM/BOM 版本）" if mode in ("per-service", "milestone-only") else ""
             tail = f"提交并打 tag {'、'.join(need_tags)}" if need_tags else "直接提交推送（无需打 tag）"
@@ -922,6 +948,13 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
                 f"  [WARN] {eid} 全部 {len(all_stories)} 张 Story 均已完成，可收尾{extra}："
                 f"将交付状态改为「已完成」→ epic_registry.py --write → {tail}"
             )
+
+    # 2c') 已标「已完成」的 Epic 不能还有没展开的卡
+    for e in epics:
+        if e.get("交付状态") == "已完成":
+            pending = unexpanded_cards(docs, e.file_id)
+            if pending:
+                errs.append(f"  [FAIL] {e.file_id} 交付状态是「已完成」，但交付计划还有没展开的卡：{'、'.join(pending)}（做完或在交付计划里改成推迟）")
 
     # 2d) Maven 版本校验（按发布模式分流）
     active_epics: list[Epic] = [by_id[i] for i in in_progress]
@@ -1010,15 +1043,30 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
             elif max_ver is not None and semver(m.group(1)) > max_ver:
                 errs.append(f"  [FAIL] {rel(spec)} info.version={m.group(1)} 高于当前最大 Epic 目标版本 {'.'.join(map(str, max_ver))}")
 
-    # 3) HLD 命名
-    hld_dir = docs / "design" / "epics"
-    if hld_dir.is_dir():
-        for p in sorted(hld_dir.glob("*.md")):
+    # 3) HLD 命名（平铺于 docs/design/hld/；旧项目 docs/design/epics/ 给 WARN 迁移提示并继续校验命名）
+    hld_dirs = [docs / "design" / "hld"]
+    legacy_hld_dir = docs / "design" / "epics"
+    if legacy_hld_dir.is_dir():
+        warns.append(f"  [WARN] {rel(legacy_hld_dir)}/ 旧 HLD 目录名已更名，建议迁移至 docs/design/hld/ 并同步更新引用链接")
+        hld_dirs.append(legacy_hld_dir)
+    for hld_dir in hld_dirs:
+        if not hld_dir.is_dir():
+            continue
+        for p in sorted(hld_dir.iterdir()):
+            if p.is_dir():
+                errs.append(f"  [FAIL] {rel(p)}/ {rel(hld_dir)}/ 下不允许子目录（平铺存放 HLD-EPIC-E{{nn}}-{{slug}}.md）")
+                continue
+            if p.name == ".gitkeep":
+                continue
             m = re.match(rf"^HLD-EPIC-({EPIC_ID})-({SLUG})\.md$", p.name)
             if not m:
                 errs.append(f"  [FAIL] {rel(p)} 命名应为 HLD-EPIC-E{{nn}}-{{slug}}.md")
             elif not any(e.file_id == m.group(1) and e.file_slug == m.group(2) for e in epics):
                 errs.append(f"  [FAIL] {rel(p)} 找不到同编号同 slug 的 Epic 卡")
+            else:
+                hit = LEGACY_ID_RE.search(p.read_text(encoding="utf-8", errors="replace"))
+                if hit:
+                    warns.append(f"  [WARN] {rel(p)} 仍含旧迭代号 {hit.group(0)}（已改用 Epic 编号）")
 
     # 3b) 禁止在 docs/reviews/ 落盘任何审查报告文件
     rev_root = docs / "reviews"
@@ -1042,8 +1090,9 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
             if (
                 not d.is_dir()
                 or d.name in SKIP_DIR_NAMES
+                or (area == "requirements" and d.name == "epics")
                 or (area == "qa" and d.name == "data-profiles")
-                or (area == "design" and d.name == "summaries")
+                or (area == "design" and d.name in ("hld", "summaries", "epics"))
             ):
                 continue
             if not re.fullmatch(EPIC_ID, d.name):
@@ -1210,6 +1259,10 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Pat
         elif len(passed_s) < len(all_s):
             todo = [s for s in all_s if s not in passed_s]
             lines.append(f"- {e.file_id} 进行中（{len(passed_s)}/{len(all_s)} 已完成），下一张待推进：{todo[0]}。")
+        elif unexpanded_cards(docs, e.file_id):
+            pending = unexpanded_cards(docs, e.file_id)
+            lines.append(f"- {e.file_id} 已建的 {len(all_s)} 张 Story 都已完成，交付计划还有 {len(pending)} 张卡没展开（序号 {'、'.join(pending)}）："
+                         f"对 Agent 说「用 story-splitting 展开 {e.file_id} 下一波」，不是收尾。")
         else:
             need_tags = expected_tags(e, mode)
             tag_cmd = _format_tag_commands(need_tags, branch)
@@ -1260,6 +1313,15 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Pat
                 next_ver = f"{last_ver[0]}.{last_ver[1] + 1}.0"
                 lines.append(f"- 当前所有 Epic 已完成并打 tag，可开启新 Epic：E{next_num:02d}（建议目标版本 {next_ver}）：")
             lines.append(f"  用 journey-scenario-design / high-level-design 起草 EPIC-E{next_num:02d}-{{slug}}.md，确认后运行 --write。")
+    try:
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        from workflow_checks import wb_open_count
+        n_wb = wb_open_count(repo)
+        if n_wb:
+            lines.append(f"- 回写候选未关 {n_wb} 条：python AI-Native/backend/scripts/workflow_checks.py writebacks 查看；目标卡开工前、Epic 收尾前要清掉。")
+    except Exception:       # 统计失败不影响进度输出
+        pass
     return "\n".join(lines)
 
 
@@ -1282,7 +1344,8 @@ def main(argv):
         epics = load_epics(docs)
         out = docs / "requirements" / "epics" / INDEX_NAME
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(render_index(epics, mode), encoding="utf-8", newline="\n")
+        with open(out, "w", encoding="utf-8", newline="\n") as fh:      # 兼容 Python 3.9（write_text 的 newline 参数要 3.10）
+            fh.write(render_index(epics, mode))
         print(f"written {out.relative_to(repo)} ({len(epics)} epics, mode={mode})")
         return 0
     errs, warns = gate(docs, repo, line_root)

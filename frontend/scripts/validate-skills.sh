@@ -27,6 +27,14 @@ for f in skills/*/SKILL.md; do
 done
 echo "  done"
 
+echo "== 1b) 不写死具体 Agent 的工具名 =="
+# 规则写「读文件」「发消息给子代理」「问用户」，不写某个 Agent 的工具名，换 Agent 不用改规则
+TOOL_HITS=$(grep -rnE 'send_message|read_file|write_file|edit_file|AskQuestion|invoke_subagent|Prompt Cache|计划模式|`glob`|glob docs/' --include='*.md' . 2>/dev/null | grep -v '/_golden/' || true)
+if [ -n "$TOOL_HITS" ]; then
+  echo "$TOOL_HITS" | sed 's/^/  [FAIL] 写死了工具名：/' | cut -c1-200; FAIL=1
+fi
+echo "  done"
+
 echo "== 2) 引用路径解析检查 =="
 # Windows 下 python3 常为 Store stub，优先找真实解释器
 PY=python3
@@ -100,9 +108,6 @@ for scan_root in SCAN_ROOTS:
             errors.append(f"  [FAIL] {src.relative_to(ROOT)} 未闭合方括号坏链: {m.group(0)[:80]}")
         for raw, kind in candidates(text):
             check_path(raw, src, kind)
-
-if (ROOT / "config" / "current-sprint").exists():
-    errors.append("  [FAIL] config/current-sprint 已废弃（前端工件编号取自后端 handoff 的 Epic 编号），请删除")
 
 # 禁止在前端线根或前端工程根 docs/reviews/ 落盘审查报告（审查全部在对话/消息内闭环）
 def _fe_project_root():

@@ -1,0 +1,14 @@
+{
+  "name": "dubbo-mybatis",
+  "title": "Dubbo RPC + MyBatis-Plus/XML",
+  "fit": "服务间以 RPC 为主、对内不走 HTTP 的团队",
+  "arch": "microservices",
+  "P-1": "仓库形态: 单仓库多服务；发布模式: unified",
+  "P-2": "Apache Dubbo；领域服务入口: RPC Provider；内部契约: *-api 接口；IT 下游模拟: RPC Stub",
+  "P-3": "ORM: MyBatis + XML（主键 CRUD 可用 MyBatis-Plus BaseMapper）；主键: 应用侧分布式 ID；删除: 软删",
+  "3.7": {
+    "对外响应形态": "统一包装体，按业务码判成功",
+    "内部调用响应形态": "裸 DTO + RPC 业务异常",
+    "下游错误码策略": "默认透传下游业务码"
+  }
+}

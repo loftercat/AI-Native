@@ -53,8 +53,8 @@ profiles:
 | `profiles[].extends` | 否 | 复用父画像实体（仅追加差异行） |
 | `profiles[].entities` | 是 | 实体清单（`smoke-empty` 时为 `[]`） |
 | `profiles[].entities[].table` | 是 | 业务表名（按 DDL） |
-| `profiles[].entities[].seed_key` | 是 | 清理键，命名见 [seed-channel-guide §2.4](../references/seed-channel-guide.md#24-seed_key-命名约定br-04)，如 `{snn}-{seq}-smoke-main` |
-| `profiles[].entities[].rows` | 是 | 行清单（字段名按 DDL；身份列如 `{scope_id}`/`created_by`/`owner_id` 按 [system-landscape §4.3.4](../../../architecture/system-landscape.md#434-测试账号约定供-test-data-design-skill-消费) 测试账号约定表写死） |
+| `profiles[].entities[].seed_key` | 是 | 清理键，命名见 [seed-channel-guide §2.4](../../../../AI-Native/backend/skills/test-data-design/references/seed-channel-guide.md#24-seed_key-命名约定br-04)，如 `{snn}-{seq}-smoke-main` |
+| `profiles[].entities[].rows` | 是 | 行清单（字段名按 DDL；身份列如 `{scope_id}`/`created_by`/`owner_id` 按 [system-landscape §4.3.4](../../../../AI-Native/backend/architecture/system-landscape.md#434-测试账号约定供-test-data-design-skill-消费) 测试账号约定表写死） |
 | `profiles[].cleanup_order` | 是 | 反序删除顺序（依赖倒序） |
 | `profiles[].env_vars` | 是 | blackbox pytest 读的环境变量 |
 

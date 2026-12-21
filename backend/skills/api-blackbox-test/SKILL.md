@@ -39,7 +39,11 @@ description: >-
 | 2 | 冒烟 manifest 模板 | `templates/smoke-manifest-template.yaml` | **阻断** |
 | 3 | Golden pytest 范本 | `tests/blackbox/test_smoke_golden_*.py` | 降级 |
 | 4 | 验收清单（qa-acceptance-case-design 产出） | `docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-*.md`（按 Story 号自动查找） | 阻断见步骤 2 |
+<!-- arch:microservices -->
 | 5 | OpenAPI | 从 AC-STORY「来源」字段解析（可多个 `docs/api/{服务标识}/openapi.yaml`） | 阻断见步骤 2 |
+<!-- arch:monolith -->
+| 5 | OpenAPI | 从 AC-STORY「来源」字段解析（可多个 `docs/api/{制品标识}/openapi.yaml`） | 阻断见步骤 2 |
+<!-- arch:end -->
 | 6 | IT Skill（去重参照） | `../integration-test-design/SKILL.md` | 降级 |
 | 7 | TS（可选去重参考） | `docs/test-spec/{Epic编号}/TS-STORY-*.md` | 跳过 |
 | 8 | 系统画像 | `architecture/system-landscape.md` | 降级 |
@@ -76,7 +80,7 @@ description: >-
 
 ### 步骤 2：核对输入
 
-- 按 Story 编号 `STORY-{Epic编号}-{序号}` 在 `docs/qa/{Epic编号}/` 下 glob `AC-STORY-{Epic编号}-{序号}-*.md` 自动加载
+- 按 Story 编号 `STORY-{Epic编号}-{序号}` 在 `docs/qa/{Epic编号}/` 下按 `AC-STORY-{Epic编号}-{序号}-*.md` 查找并自动加载
 - 无 `AC-STORY-*.md` → **阻断**，提示提供 qa-acceptance-case-design 产出
 - 解析 AC-STORY「来源」字段取 OpenAPI 路径并加载；「来源」缺 OpenAPI 路径 → **阻断**（BR-01），message 含「AC-STORY 来源字段缺 OpenAPI 路径，请回 qa-acceptance-case-design 补全」
 - `AC-STORY-*.md` 无 `execution=blackbox` 行 → 输出「本 Story 无黑盒候选，跳过」

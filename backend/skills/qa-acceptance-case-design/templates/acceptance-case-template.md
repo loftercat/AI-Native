@@ -4,11 +4,16 @@
 |------|-----|
 | Epic | {Epic编号} |
 | 状态 | 草稿 / 评审中 / 已确认 |
+<!-- arch:microservices -->
 | 来源 | `STORY-{Epic编号}-{序号}-{slug}.md` · `docs/api/{服务标识}/openapi.yaml` · 可选 `TS-STORY-{Epic编号}-{序号}-{slug}.md`（只读对齐） |
 | 服务/模块 | {{project}-bff-app / {project}-bff-admin / {project}-{domain-a} / {project}-{domain-b} / ...} |
+<!-- arch:monolith -->
+| 来源 | `STORY-{Epic编号}-{序号}-{slug}.md` · `docs/api/{制品标识}/openapi.yaml` · 可选 `TS-STORY-{Epic编号}-{序号}-{slug}.md`（只读对齐） |
+| 服务/模块 | {{project}-module-{domain-a} / {project}-module-{domain-b} / ...} |
+<!-- arch:end -->
 | 复杂度 | 简单 / 中等 / 高复杂 |
 
-> **模板说明**：由 `qa-acceptance-case-design` Skill 在提测前根据 Story + OpenAPI（可选 TS 对齐）生成。删除本说明块。命名与落盘：`docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-{slug}.md`（见 [card-naming-conventions.md](../../../docs/agile/card-naming-conventions.md)）。
+> **模板说明**：由 `qa-acceptance-case-design` Skill 在提测前根据 Story + OpenAPI（可选 TS 对齐）生成。删除本说明块。命名与落盘：`docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-{slug}.md`（见 [card-naming-conventions.md](../../../AI-Native/backend/docs/agile/card-naming-conventions.md)）。
 
 ## 1. 定位
 
@@ -35,7 +40,8 @@
 > - **When**：用户操作 / 接口调用（含 HTTP 方法与路径）。
 > - **Then**：用户**能看见**的结果（`code=200`、列表字段、业务失败 `message`）；**不**断言 Mapper 内部状态或 Mock 边界（AC-04）。
 > - 失败 AC 的 Then **必须含 Story 具体文案**（如「{资源不可用}」），禁止「提示错误」（AC-03）。
-> - `execution=ci_covered` 行 Then 写「以 MR 流水线 `mvn test` 通过为准」+ Pipeline 引用占位，**不生成**等价 pytest 步骤（BR-05）。
+> - 只展开 `blackbox` 和 `manual`（及 `frontend_only`）的行；`execution=ci_covered` 的 AC 不在这里写，具体用例见 `CI-COVERED-{Epic编号}.md`（BR-05）。
+> - 基座事实表里「留到部署」的相关行，每行至少一条 `blackbox` 或 `manual`，`blackbox_rationale` 写「留到部署：BF-xx」。
 > - `manual` / `frontend_only` 的 AC，以及 TS 矩阵中标 `N/A` 的 AC，须**展开 GWT**（含失败类用户可见文案，与 Story AC 一致）（BR-06）。
 
 | 用例 ID | AC | Given | When | Then（用户可见） | execution | suite | blackbox_rationale |
@@ -55,15 +61,29 @@
 
 > **解决什么问题**：避免验收用例与研发 TS **重复设计同一条断言**——在此显式记录「哪条 AC 已被 CI 全覆盖（`ci_covered`）、哪条因部署态独有仍需黑盒（`blackbox`）」，让 `api-blackbox-test` 只挑真正需要部署态的行去写 pytest。
 
+- **自动化覆盖**：见 [CI-COVERED-{Epic编号}.md](CI-COVERED-{Epic编号}.md)（`workflow_checks.py covered --epic {Epic编号} --out` 生成，禁止手改）；一句结论：
 - **TS 覆盖矩阵只读引用**（不复制正文）
 - **`ci_covered` 双条件判定**（BR-05）：
+<!-- arch:microservices -->
   - ① TS 矩阵对该 AC 标单元/BFF/IT 全覆盖
   - ② 该 AC 无部署态独有验证点（真实网关 401/403、TLS、跨进程串联、真实第三方联调）
+<!-- arch:monolith -->
+  - ① TS 矩阵对该 AC 标单元/Controller/IT 全覆盖
+  - ② 该 AC 无部署态独有验证点（真实反向代理 401/403、TLS、跨进程串联、真实第三方联调）
+<!-- arch:end -->
   - 仅 ① 不满足 ② → `execution=blackbox`（suite=smoke 或 regression）
+<!-- arch:microservices -->
 - **反例**：BFF 测参数校验 ≠ 黑盒无部署态增量
+<!-- arch:monolith -->
+- **反例**：Controller 测参数校验 ≠ 黑盒无部署态增量
+<!-- arch:end -->
 - **前端-only / N/A 标注**：Story §2.2 或 TS 标前端另仓 → `execution=frontend_only` 或 `manual`，`suite=N/A`
 
+<!-- arch:microservices -->
 | AC | TS 覆盖（单元/BFF/IT） | 部署态独有验证点 | execution 判定 | 说明 |
+<!-- arch:monolith -->
+| AC | TS 覆盖（单元/Controller/IT） | 部署态独有验证点 | execution 判定 | 说明 |
+<!-- arch:end -->
 |----|------------------------|------------------|----------------|------|
 | AC-01 | | | | |
 | AC-02 | | | | |
@@ -84,7 +104,11 @@
 
 > **解决什么问题**：提测/发版时**先跑什么**才能确认「系统没死」——冒烟集是**最小可执行的健康证明**，规模收敛在 5~15 条，含主路径 + 横切探测，2 分钟内跑完，避免每次都全量回归。
 
+<!-- arch:microservices -->
 > 总数 **5~15 条**；含 ≥1 健康检查（`/actuator/health` 或等价）+ 各 BFF 未授权拦截探测（Admin/App 各 ≤1）；每条标注预计 <2 min（AC-12/BR-11）。
+<!-- arch:monolith -->
+> 总数 **5~15 条**；含 ≥1 健康检查（`/actuator/health` 或等价）+ 未授权拦截探测（Admin/App 各 ≤1）；每条标注预计 <2 min（AC-12/BR-11）。
+<!-- arch:end -->
 
 | # | 验收用例 ID | AC | 类型（主路径/health/auth_probe） | 预计耗时 |
 |---|------------|----|--------------------------------|----------|

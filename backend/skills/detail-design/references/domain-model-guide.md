@@ -25,17 +25,28 @@
 | `UPDATE {table_name} ... WHERE id=? AND {status}=?` 条件更新 | 查整行 DO → 改字段 → `updateById` 全量覆盖 |
 | `affected_rows=0` → 并发/状态非法 → `{BizException}` | 无旧状态条件的盲 `UPDATE` |
 | 批量超时：`UPDATE {table_name} ... WHERE {status}=? AND deadline<?` | 定时任务逐条 load 聚合再 save |
+<!-- arch:microservices -->
 | 本服务跨表：`@Transactional` + 多个 Mapper 方法 | 单一「聚合仓储 save」包全部副作用 |
+<!-- arch:monolith -->
+| 本模块跨表：`@Transactional` + 多个 Mapper 方法 | 单一「聚合仓储 save」包全部副作用 |
+<!-- arch:end -->
 
 条件更新 SQL 须在详设 **§6.2** 列出 `{Entity}Mapper` 方法名与 XML `id`。
 
 ### 贫血 domain 用法（复杂 Story 可选）
 
 ```text
+<!-- arch:microservices -->
 {domain-a}-impl/
   domain/model/{Entity}.java                # 贫血：字段 + canTransitToConfirmed()/validateCancel() 等
   app/service/{Entity}CommandService.java   # 编排：校验 → mapper.updateStatusIfMatch(...)
   infrastructure/mapper/{Entity}Mapper.java # 实际落库
+<!-- arch:monolith -->
+{project}-module-{domain-a}/
+  domain/model/{Entity}.java            # 贫血：字段 + canTransitToConfirmed()/validateCancel() 等
+  service/{Entity}CommandService.java   # 编排：校验 → mapper.updateStatusIfMatch(...)
+  dal/mapper/{Entity}Mapper.java        # 实际落库
+<!-- arch:end -->
 ```
 
 - Domain 类 **可不** 负责持久化；校验后可调 `mapper.updateStatusIfMatch(id, fromStatus, toStatus)`。  
@@ -84,7 +95,11 @@ return Active{Entity}QueryResultDTO.of(toSummary(row));
 
 ### 范例 B：厚 — 外部回调成功驱动状态迁移（复杂写 Story 示意）
 
+<!-- arch:microservices -->
 **场景**：状态迁移；需校验「当前必须是待确认状态且未超时」；可能需联动下游领域服务（按画像 §5.4 E-3 一致性方案）；规则会在回调、重试中复用。
+<!-- arch:monolith -->
+**场景**：状态迁移；需校验「当前必须是待确认状态且未超时」；可能需联动其他模块（同一制品内放进同一个本地事务；涉及外部系统按画像 §5.4 E-3）；规则会在回调、重试中复用。
+<!-- arch:end -->
 
 **领域厚度**：**厚** — 可选贫血 `{Entity}` 做 `canTransitToConfirmed()`；**落库仍用条件 UPDATE**。
 
@@ -98,7 +113,11 @@ return Active{Entity}QueryResultDTO.of(toSummary(row));
 **编排（示意）**
 
 ```java
+<!-- arch:microservices -->
 @Transactional // 仅包裹本服务本地写；跨服务下游调用须隔离在本地事务外或按画像 §5.4 E-3（Outbox/Saga）编排
+<!-- arch:monolith -->
+@Transactional // 包裹本模块写与经 api/ 调其他模块的写；外部系统调用须隔离在本地事务外，或按画像 §5.4 E-3（Outbox/Saga）编排
+<!-- arch:end -->
 public void onCallbackConfirmed(Long entityId, String externalBizNo) {
     {Entity}DO row = entityMapper.selectById(entityId);
     {Entity} entity = {Entity}.from(row); // 贫血：仅承载校验
@@ -112,7 +131,11 @@ public void onCallbackConfirmed(Long entityId, String externalBizNo) {
     if (n == 0) {
         throw new {BizException}({Domain}ErrorCode.CONCURRENT_UPDATE); // 并发或已处理
     }
+<!-- arch:microservices -->
     // 联动下游领域服务状态流转（按画像 §5.4 E-3 保证跨服务一致性，严禁本地事务跨服务）
+<!-- arch:monolith -->
+    // 联动其他模块状态流转：经对方 {Domain}Api 调用，加入当前本地事务；严禁直接改对方的表
+<!-- arch:end -->
 }
 ```
 
@@ -136,7 +159,11 @@ public boolean canTransitToConfirmed(String externalBizNo) {
 ## 六步推导
 
 1. **识概念**：AC 名词 → 实体 / 值对象 / 聚合根（**文档概念**，不一定 1:1 Java 类）  
+<!-- arch:microservices -->
 2. **定边界**：聚合内外；`*-api` DTO 与 `*-impl` 分离；**§4.4 写概念 → §8 代码落点**  
+<!-- arch:monolith -->
+2. **定边界**：聚合内外；模块 `api/` 里的 DTO 与模块内部实现分离，DO 不出模块；**§4.4 写概念 → §8 代码落点**  
+<!-- arch:end -->
 3. **定不变量**：BR → 唯一性、状态迁移、金额/时段等核心业务规则（见 domain-glossary）  
 4. **建映射表**：§4.4（含代码落点列）与 §8 类名可追溯  
 5. **写 §4.3**：主标题白话 + `> 技术：` 引导句；查询子集单独 **§4.3.2**（见下方）  
@@ -147,12 +174,13 @@ public boolean canTransitToConfirmed(String externalBizNo) {
 ### 域 Service 命名（与 code-skeleton-guide §3.1 一致）
 
 - **`{Entity}QueryService`**：只读（SELECT、统计、**只读推荐**如 `findBestCandidate`）
-- **`{Entity}CommandService`**：写库（INSERT、条件 UPDATE，以及「项目实现」删除分支规定的删除）；动作在**方法名**（`lockResource`、`createPending{Entity}`）
+- **`{Entity}CommandService`**：写库（INSERT、条件 UPDATE，以及画像 §5.4 P-3 删除分支规定的删除）；动作在**方法名**（`lockResource`、`createPending{Entity}`）
 - **禁止** `{动作}Service`（如 `ResourceLockService`、`CandidateAllocateService`）— 易与 `{Entity}Facade` 职责混淆
 
 | 概念（§4） | 常见代码落点（§8） |
 |------------|-------------------|
 | 聚合根 / 实体（文档） | 薄：`{Entity}DO` + `{Entity}Status` 枚举；厚：可选 `domain/model/{Entity}`（贫血） |
+<!-- arch:microservices -->
 | 查询视图 / 读模型 | `{Entity}QueryResultDTO`、`{Entity}SummaryDTO`；或 BFF `{Entity}VO` |
 | 域 Service（简单） | `app/service/{Entity}QueryService`、`{Entity}CommandService` — 直接编排 Mapper |
 | 域 Service（复杂编排） | `app/facade/{Entity}Facade` 或 `{Entity}CommandService` + `@Transactional` |
@@ -160,6 +188,15 @@ public boolean canTransitToConfirmed(String externalBizNo) {
 | 枚举 | `*-api/.../enums/` 或 `domain` 包 |
 | 持久化 | `infrastructure/dataobject/{Entity}DO` + `{Entity}Mapper` + **XML**（写操作用条件 UPDATE） |
 | 转换 | BFF：`bff.{end}/converter/*Converter`（DTO↔VO，MapStruct）；impl：`infrastructure/converter/*Converter`（DO↔DTO，MapStruct） |
+<!-- arch:monolith -->
+| 查询视图 / 读模型 | `{Entity}QueryResultDTO`、`{Entity}SummaryDTO`；或 Controller 的 `{Entity}VO` |
+| 域 Service（简单） | `service/{Entity}QueryService`、`{Entity}CommandService` — 直接编排 Mapper |
+| 域 Service（复杂编排） | `service/{Entity}Facade` 或 `{Entity}CommandService` + `@Transactional` |
+| 给其他模块的契约 | 模块 `api/` 下的 `{Domain}Api` 与 `dto/`（只有其他模块要用时才建） |
+| 枚举 | 其他模块要用的放 `api/enums/`，否则放模块内部 `domain` 包 |
+| 持久化 | `dal/dataobject/{Entity}DO` + `{Entity}Mapper` + **XML**（写操作用条件 UPDATE） |
+| 转换 | `controller/` 下 `*Converter`（DTO↔VO，MapStruct）；`dal/` 或 `service/` 下 `*Converter`（DO↔DTO，MapStruct） |
+<!-- arch:end -->
 
 ## §4.3 状态文档（结构 + 可读性）
 
@@ -167,7 +204,7 @@ public boolean canTransitToConfirmed(String externalBizNo) {
 
 | 规则 | 说明 |
 |------|------|
-| **状态归属聚合/实体** | 状态机只挂在有生命周期的聚合根或实体；词表见 [domain-glossary.md](../../../glossary/domain-glossary.md) §三 |
+| **状态归属聚合/实体** | 状态机只挂在有生命周期的聚合根或实体；词表见 [domain-glossary.md](../../../glossary/domain-glossary.md)「状态机速查」节 |
 | **查询视图分节** | §4.1 若同时有聚合根与查询视图（如「{主实体}」+「当前有效{主实体}」），全量状态 **§4.3.1**，子集筛选 **§4.3.2** |
 | **只读 Story** | 标题注明「本 Story 只读」；不写迁移，只列状态全集 + 本 Story 用到的子集 |
 | **与 BR 对齐** | 筛选表与 Story BR 可追溯；BR 编号写在 §4.3.2 引导句或表列，**不写进 §4.3.2 主标题** |
@@ -206,7 +243,11 @@ public boolean canTransitToConfirmed(String externalBizNo) {
 
 - §4 定义语义与不变量  
 - §6 schema 定义表字段，引用 §4 概念名  
+<!-- arch:microservices -->
 - `docs/schema/{服务标识}/schema.md`：**字段说明表 + `CREATE TABLE`/`ALTER TABLE` DDL**（见 [schema-conventions.md](./schema-conventions.md) §1.2 标准列）  
+<!-- arch:monolith -->
+- `docs/schema/{模块标识}/schema.md`：**字段说明表 + `CREATE TABLE`/`ALTER TABLE` DDL**（见 [schema-conventions.md](./schema-conventions.md) §1.2 标准列）  
+<!-- arch:end -->
 - §6.2 定义 `{Entity}Mapper` 方法 + XML `id`；主键查询可用 MyBatis Plus，其余 SQL 仅 XML  
 - **写操作主键**：按 [schema-conventions.md](./schema-conventions.md) §1.2 的执行口径。应用侧分支在 Service 编排层 `{IdGenerator}.nextId()` 后 `INSERT`，DDL 无自增；自增分支由数据库生成 id，应用不 `setId`
 - **删除**：只执行 §1.2 选定的一支。软删支用条件 `UPDATE deleted=1`，条件查询与状态 `UPDATE` 默认 `deleted=0`；状态作废支不建 `deleted` 列，删除改为状态更新，查询与状态 `UPDATE` 不带 `deleted=0`  

@@ -5,7 +5,7 @@
 #   3. 未闭合方括号坏链检测（[text(url) 形态，防批量替换丢 ] 回归）
 # 用法：bash scripts/validate-skills.sh [--quiet-tick]   （退出码非 0 = 存在错误）
 #   --quiet-tick：WARN 仅报计数，不逐条列出
-# 扫描范围：skills/ rules/ templates/ reference/ architecture/ glossary/ docs/methodology/
+# 扫描范围：skills/ rules/ standards/ templates/ reference/ architecture/ glossary/ docs/methodology/
 # （docs/**/_golden 为样例目录、docs/training 为课件，正文链接已按样例约定豁免，不扫）
 # 与源项目的差异：无 symlink 镜像检查、无 docs/skills 历史残留检查（模板无迁移历史）。
 set -uo pipefail
@@ -29,6 +29,14 @@ for f in skills/*/SKILL.md; do
 done
 echo "  done"
 
+echo "== 1b) 不写死具体 Agent 的工具名 =="
+# 规则写「读文件」「发消息给子代理」「问用户」，不写某个 Agent 的工具名，换 Agent 不用改规则
+TOOL_HITS=$(grep -rnE 'send_message|read_file|write_file|edit_file|AskQuestion|invoke_subagent|Prompt Cache|计划模式|`glob`|glob docs/' --include='*.md' . 2>/dev/null | grep -v '/_golden/' || true)
+if [ -n "$TOOL_HITS" ]; then
+  echo "$TOOL_HITS" | sed 's/^/  [FAIL] 写死了工具名：/' | cut -c1-200; FAIL=1
+fi
+echo "  done"
+
 echo "== 2) 引用路径解析检查 =="
 # Windows 下 python3 常为 Store stub，优先找真实解释器
 PY=python3
@@ -41,10 +49,11 @@ from openapi_ops import check_openapi_refs, extract_operations_from_text
 
 ROOT = pathlib.Path(".").resolve()
 SCAN_ROOTS = [ROOT / d for d in
-              ("skills", "rules", "templates", "reference", "architecture", "glossary",
+              ("skills", "rules", "standards", "templates", "reference", "architecture", "glossary",
                "docs/methodology")]
 EXT = r"\.(md|mdc|ya?ml|csv|sql|py|java|sh|ts|xml|json|txt)$"
 errors, warnings = [], []
+SKIPPED = []   # 找不到检查对象的段：明说跳过，不算检查过
 
 link_re = re.compile(r"\]\(([^)\s]+?)(?:#[^)\s]*)?\)")
 tick_re = re.compile(r"`([^`\s]+)`")
@@ -58,9 +67,52 @@ def candidates(text):
         yield m.group(1), "tick"
 
 SKIP_TOKENS = {"N/A", "-", "—"}
+# 业务工程里的分层目录名（模块内的包），模板里本来就没有，不当作路径校验
+LAYER_DIRS = {"api/", "controller/", "service/", "dal/", "client/", "converter/", "scheduler/", "dto/",
+              "controller/app/", "controller/admin/", "api/enums/", "src/test/java/", "src/main/java/"}
+
+# 产出模板会被复制到项目 docs/ 下使用，里面的链接按「落盘位置」写（指向 AI-Native 的写 ../../../AI-Native/backend/…），
+# 这里按落盘位置虚拟解析：指向 AI-Native/backend 的映射回本线根检查，指向项目工件（docs/…）的跳过（接入后由 workflow_checks.py links 检查）。
+TEMPLATE_PLACE = {
+    "skills/detail-design/templates/design-template.md": "docs/design/E01",
+    "skills/high-level-design/templates/epic-input-template.md": "docs/requirements/epics",
+    "skills/high-level-design/templates/hld-template.md": "docs/design/hld",
+    "skills/journey-scenario-design/templates/jsd-template.md": "docs/requirements/epics",
+    "skills/qa-acceptance-case-design/templates/acceptance-case-template.md": "docs/qa/E01",
+    "skills/story-splitting/templates/epic-plan-template.md": "docs/requirements/E01",
+    "skills/story-splitting/templates/story-template.md": "docs/requirements/E01",
+    "skills/story-splitting/templates/increment-card-template.md": "docs/requirements/E01",
+    "skills/story-splitting/templates/run-ledger-template.md": "docs/requirements/E01",
+    "skills/test-data-design/templates/data-profile-template.md": "docs/qa/data-profiles/E01",
+    "skills/test-spec-alignment/templates/ts-template.md": "docs/test-spec/E01",
+}
+
+def check_placed_link(raw, src):
+    """返回 True 表示已按落盘位置处理（通过或已记错）。"""
+    import posixpath
+    place = TEMPLATE_PLACE.get(src.relative_to(ROOT).as_posix())
+    if place is None:
+        return False
+    target = posixpath.normpath(posixpath.join(place, raw.split("#", 1)[0]))
+    if target.startswith("AI-Native/"):
+        rest = target[len("AI-Native/"):]
+        cand = ROOT.parent / rest
+        if not cand.exists():
+            errors.append(f"  [FAIL] {src.relative_to(ROOT)} -> {raw}（按落盘位置 {place}/ 解析为 {target}，不存在）")
+        return True
+    if target.startswith("../") or target == "..":
+        errors.append(f"  [FAIL] {src.relative_to(ROOT)} -> {raw}（按落盘位置 {place}/ 解析越出项目根）")
+        return True
+    if not (target.startswith("docs/") or target.startswith("frontend/")):
+        errors.append(f"  [FAIL] {src.relative_to(ROOT)} -> {raw}（模板会落到 {place}/，指向 AI-Native 的链接要写 ../…/AI-Native/backend/…）")
+    return True
 
 def check_path(raw, src, kind):
+    if kind == "link" and not raw.startswith(("http://", "https://", "mailto:", "#")) and check_placed_link(raw, src):
+        return
     if raw in SKIP_TOKENS or raw.startswith(("http://", "https://", "mailto:", "/", "@")):
+        return
+    if raw in LAYER_DIRS:
         return
     if re.fullmatch(r"\.[a-z0-9]+", raw):
         return  # 纯扩展名提及（.java / .py / .mdc），非路径
@@ -77,7 +129,7 @@ def check_path(raw, src, kind):
     is_dir_ref = raw.endswith("/")
     if not has_sep or is_dir_ref:
         # 裸文件名 / 目录引用：可能是描述性提及，宽松解析，找不到仅告警
-        bases += [ROOT / "rules", ROOT / "reference", ROOT / "architecture",
+        bases += [ROOT / "rules", ROOT / "standards", ROOT / "reference", ROOT / "architecture",
                   ROOT / "docs/agile", ROOT / "docs/methodology"] \
                  + list((ROOT / "skills").glob("*/templates")) \
                  + list((ROOT / "skills").glob("*/references"))
@@ -106,6 +158,32 @@ for scan_root in SCAN_ROOTS:
             errors.append(f"  [FAIL] {src.relative_to(ROOT)} 未闭合方括号坏链: {m.group(0)[:80]}")
         for raw, kind in candidates(text):
             check_path(raw, src, kind)
+
+# ── 2a) 架构两套内容的标记配对（FAIL）──────────────────────
+# 模板源文件用 <!-- arch:microservices --> / <!-- arch:monolith --> / <!-- arch:end --> 并排维护两套内容，
+# 接入时只落一套并去掉标记。这里查标记是否成对、有没有嵌套；接入后的项目副本里不应再有标记，自然通过。
+ARCH_OPEN = ("<!-- arch:microservices -->", "<!-- arch:monolith -->")
+for scan_root in SCAN_ROOTS:
+    if not scan_root.exists():
+        continue
+    for src in scan_root.rglob("*.md"):
+        state = None
+        for n, line in enumerate(src.read_text(encoding="utf-8", errors="replace").split("\n"), 1):
+            s = line.strip()
+            bad = None
+            if s == ARCH_OPEN[0]:
+                bad = state is not None and "微服务段开始前，上一段没有结束"
+                state = "ms"
+            elif s == ARCH_OPEN[1]:
+                bad = state == "mo" and "单体段重复开始"
+                state = "mo"
+            elif s == "<!-- arch:end -->":
+                bad = state is None and "多余的结束标记"
+                state = None
+            if bad:
+                errors.append(f"  [FAIL] {src.relative_to(ROOT)}:{n} 架构标记不成对：{bad}")
+        if state is not None:
+            errors.append(f"  [FAIL] {src.relative_to(ROOT)} 架构标记不成对：文件结束时还有一段没有 <!-- arch:end -->")
 
 # ── 2b) 画像小节编号交叉引用（FAIL）────────────────────────
 # Skill/Rule 按编号引用画像（§3.7 / §4.3.4 / §4.7）或链接 fragment（#434-…）；编号被改名后
@@ -144,7 +222,7 @@ def check_landscape_refs():
     for scan_root in SCAN_ROOTS:
         if scan_root.exists():
             sources.extend(scan_root.rglob("*.md"))
-    sources.extend(sorted(ROOT.glob("*.md")))  # 根级 MIGRATION/USAGE/README 也按编号引用画像
+    sources.extend(sorted(ROOT.glob("*.md")))  # 线根 USAGE/README 也按编号引用画像
     for src in sources:
         text = src.read_text(encoding="utf-8", errors="replace")
         for line in text.splitlines():
@@ -240,7 +318,7 @@ def story_gate():
             n = sum(1 for f in d.rglob("*")
                     if f.is_file() and f.name != ".gitkeep" and "_golden" not in str(f))
             if n:
-                warns.append(f"  [WARN] [线根] docs/{pat}/ 有 {n} 个非样例工件；接入后工件应落项目根 docs/（布局唯一，见 rules/project-layout.md）")
+                warns.append(f"  [WARN] [线根] docs/{pat}/ 有 {n} 个非样例工件；接入后工件应落项目根 docs/（布局唯一，见 standards/project-layout.md）")
         for pat in ("blackbox", "data"):
             d = ROOT / "tests" / pat
             if not d.exists():
@@ -295,7 +373,7 @@ def story_gate():
 
 # ── 4) Epic 编号门禁（rules/card-naming-conventions.md）─────────────
 # Epic 卡是工件编号 / 目标版本的唯一事实源，是否已发布以 git tag 为准；逻辑在 scripts/epic_registry.py（--status / --check / --write）。
-# FAIL：current-sprint / sprint-registry 复活；docs/reviews 下落盘 REVIEW-*.md；Epic 编号不连续或重复；表头缺字段 / 编号或 slug 与文件名不符；
+# FAIL：docs/reviews 下落盘 REVIEW-*.md；Epic 编号不连续或重复；表头缺字段 / 编号或 slug 与文件名不符；
 #       交付状态不在 3 态（规划中/进行中/已完成）；unified「进行中」>1 或多服务混仓同服务/父 POM 并行冲突；P-1 发布模式非法；目标版本或 (服务,版本) 重复；
 #       unified 模式根/一级 POM <revision> 不一致；per-service/milestone-only 模式误改根/共享父 POM 或 BOM 版本（未声明允许升级父POM: 是）或受影响服务/子模块 POM 版本不一致；
 #       OpenAPI info.version 非干净 x.y.z 或越界；工件目录 / 文件命名不符；Story 表头 Epic≠目录；README 与 Epic 卡不一致
@@ -331,14 +409,18 @@ def handoff_gate():
                 handoff = cand / "docs" / "handoff"
                 break
         if handoff is None:
+            SKIPPED.append("handoff（没找到 frontend/docs/handoff，可用 HANDOFF_DIR 指定）")
             return errs, warns
 
     openapi_dir = handoff / "openapi"
     snapshots = sorted(openapi_dir.glob("*.yaml")) if openapi_dir.is_dir() else []
     version_file = handoff / "VERSION"
     index_file = handoff / "stories-index.md"
-    if not snapshots and not version_file.exists():
-        return errs, warns  # 未发布
+    version_pending = (not version_file.exists()
+                       or version_file.read_text(encoding="utf-8", errors="replace").strip().upper() in ("", "TBD"))
+    if not snapshots and version_pending:
+        SKIPPED.append("handoff（还没发布：没有快照且 VERSION 为空或 TBD）")
+        return errs, warns  # 未发布（VERSION=TBD 是前端线「handoff 待补」标记，见 ONBOARDING.md）
 
     if not version_file.exists():
         errs.append("  [FAIL] handoff 缺 VERSION（前端无法确认契约版本）")
@@ -430,7 +512,7 @@ def openapi_source_warn_gate():
 
 warnings.extend(openapi_source_warn_gate())
 
-# ── 6) Lombok 白名单（rules/java-project.md「Lombok 使用约定」）─────────────
+# ── 6) Lombok 白名单（standards/coding.md「Lombok 使用约定」）─────────────
 # Lombok 注解为 SOURCE 级，ArchUnit 无法检查；扫描项目根全部 Java 源码（含多模块与单模块仓；无 Java 项目静默跳过）。
 LOMBOK_BANNED = ("Data", "Value", "EqualsAndHashCode", "SneakyThrows", "Cleanup", "Synchronized", "val", "var")
 def _strip_java_comments(text):
@@ -440,6 +522,7 @@ def _strip_java_comments(text):
 def lombok_gate():
     errs = []
     if _PROJECT_ROOT is None:
+        SKIPPED.append("lombok（找不到项目根）")
         return errs
     banned_import = re.compile(r"^\s*import\s+lombok\.(?:(" + "|".join(LOMBOK_BANNED) + r")|experimental\.(?:\w+|\*)|\*)\s*;", re.M)
     banned_fqn = re.compile(r"(?:@lombok\.(?:(?:" + "|".join(LOMBOK_BANNED) + r")|experimental\.\w+)|\blombok\.(?:val|var))\b")
@@ -453,7 +536,7 @@ def lombok_gate():
         text = _strip_java_comments(raw)
         m = banned_import.search(text) or banned_fqn.search(text)
         if m:
-            errs.append(f"  [FAIL] {'/'.join(parts)} 使用了禁止的 Lombok 特性：{m.group(0).strip()}（白名单见 rules/java-project.md）")
+            errs.append(f"  [FAIL] {'/'.join(parts)} 使用了禁止的 Lombok 特性：{m.group(0).strip()}（白名单见 standards/coding.md）")
     return errs
 
 errors.extend(lombok_gate())
@@ -479,10 +562,22 @@ if warnings and os.environ.get("QUIET_TICK") == "1":
 else:
     for w in warnings:
         print(w)
-print("  all hard links resolved + story layout + epic gate + handoff + lombok checked"
-      + (f"（{len(warnings)} 个提示）" if warnings else ""))
+checked = ["hard links", "story layout", "epic gate"] + [n for n in ("handoff", "lombok")
+                                                          if not any(s.startswith(n) for s in SKIPPED)]
+print("  checked: " + " + ".join(checked) + (f"（{len(warnings)} 个提示）" if warnings else ""))
+for s in SKIPPED:
+    print("  [SKIP] " + s + "，未检查")
 PYEOF
 if [ $? -ne 0 ]; then FAIL=1; fi
+
+# ── 7) 《项目技术约定》填写模板与问题清单同步（FAIL）──────────────
+# 模板由 onboard.py 从 ASKS 与 standards/slots.json 生成；改了问题清单忘了重新生成，用户拿到的模板就过时了。
+TPL_SCRIPT="../scripts/onboard.py"
+if [ -f "$TPL_SCRIPT" ] && [ -f "../templates/项目技术约定模板.md" ]; then
+  if ! $PY "$TPL_SCRIPT" template --check >/dev/null; then
+    echo "  [FAIL] 项目技术约定模板.md 与问题清单不一致：运行 python scripts/onboard.py template --out templates/项目技术约定模板.md"; FAIL=1
+  fi
+fi
 
 echo
 if [ $FAIL -ne 0 ]; then echo "RESULT: FAILED"; exit 1; else echo "RESULT: PASSED"; fi

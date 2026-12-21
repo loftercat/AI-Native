@@ -6,23 +6,46 @@
 
 回答三个问题，产出 TS §2~§6：
 
+<!-- arch:microservices -->
 1. **每条 AC 测不测、在哪层测**（单元 / 入口 API / 持久化层 / 单服务集成 `*IT` / 跨服务黑盒）
+<!-- arch:monolith -->
+1. **每条 AC 测不测、在哪层测**（单元 / 入口 API / 持久化层 / 集成 `*IT` / 部署后黑盒）
+<!-- arch:end -->
 2. **失败 AC 断言写什么**（具体错误码与文案，对齐画像 §3.7，禁止「提示错误」）
 3. **Fixture 给什么**（输入、Mock/桩返回、边界值）
 
-## 2. AC → 用例归属规则（微服务分层）
+## 2. AC → 用例归属规则（按分层）
+
+<!-- arch:microservices -->
+适用：微服务分层。
+<!-- arch:monolith -->
+适用：单体分层。
+<!-- arch:end -->
 
 | AC 特征 | 归属层 | 理由 |
 |---------|--------|------|
+<!-- arch:microservices -->
 | 纯算法/规则（匹配、排序、窗口、状态判断） | 单元 `*ServiceTest` 或专用工具类 Test | 本服务内逻辑，Mock 依赖即可验证（无 DB） |
 | 领域业务成败（资源配额、状态机、错误码） | 单元（断言 `{BizException}` 的 code/message）+ 按需持久化层测试 | 错误码在 `*-api`，文案在 Story |
 | HTTP 路由、参数校验、DTO 装配、鉴权 | 入口 API `@WebMvcTest`（BFF 或领域内部 HTTP，Mock 下游客户端/Service） | 只测入口层，不碰 DB |
 | 数据过滤/映射 SQL（状态过滤、时间窗、条件更新） | 持久化层测试（按画像 §5.4 **P-3** ORM 选型 + 本服务 **Testcontainers MySQL**） | SQL/持久化语义须真实 MySQL 容器验证（禁止用 H2） |
 | **单服务完整链路 + 下游远程契约保真** | **单服务集成 `*IT`（本服务真实 DB，进程外下游微服务按 P-2 用 WireMock/Stub 模拟）** | 归 `integration-test-design` 消费；守本服务事务、落库与远程协议层 |
 | **跨微服务真实串联主链路** | **部署后 `api-blackbox-test`（及画像 §5.4 E-5 可选契约测试）** | 单服务 `*IT` 隔离下游进程，真实多服务联调由部署后黑盒补位 |
+<!-- arch:monolith -->
+| 纯算法/规则（匹配、排序、窗口、状态判断） | 单元 `*ServiceTest` 或专用工具类 Test | 本模块内逻辑，Mock 依赖即可验证（无 DB） |
+| 领域业务成败（资源配额、状态机、错误码） | 单元（断言 `{BizException}` 的 code/message）+ 按需持久化层测试 | 错误码在归属模块，文案在 Story |
+| HTTP 路由、参数校验、DTO 装配、鉴权 | 入口 API `@WebMvcTest`（Mock 本模块 Service） | 只测入口层，不碰 DB |
+| 数据过滤/映射 SQL（状态过滤、时间窗、条件更新） | 持久化层测试（按画像 §5.4 **P-3** ORM 选型 + **Testcontainers MySQL**） | SQL/持久化语义须真实 MySQL 容器验证（禁止用 H2） |
+| **完整链路、跨模块写一致性、外部系统契约保真** | **集成 `*IT`（放制品里，真实 DB，同制品内其他模块走真实实现，只模拟外部系统）** | 归 `integration-test-design` 消费；守事务、落库与跨模块协作 |
+| **连真实外部环境的主链路** | **部署后 `api-blackbox-test`** | `*IT` 把外部系统隔离掉了，真实联调由部署后黑盒补位 |
+<!-- arch:end -->
 | 纯 UI / 可视化组件 / 第三方页面 | **前端-only / N/A** | 本后端不测，写 §5 标注 |
 
+<!-- arch:microservices -->
 **判定顺序**：先看 AC 语义属于「入口契约」「领域规则」「数据访问」「单服务集成」「跨服务主链路」哪一类，再落到上表。同一条 AC 可拆多个层（如 AC-01 在单元 + 入口 API + 跨服务黑盒各一条用例）。
+<!-- arch:monolith -->
+**判定顺序**：先看 AC 语义属于「入口契约」「领域规则」「数据访问」「集成」「部署后主链路」哪一类，再落到上表。同一条 AC 可拆多个层（如 AC-01 在单元 + 入口 API + 集成各一条用例）。
+<!-- arch:end -->
 
 ## 3. 失败 AC 断言写法
 
@@ -57,7 +80,11 @@
 
 | 坑 | 解法 |
 |----|------|
+<!-- arch:microservices -->
 | 把 BFF API 测试写成带 DB 的集成测试 | BFF `@WebMvcTest` Mock 域，不碰 DB |
+<!-- arch:monolith -->
+| 把 Controller API 测试写成带 DB 的集成测试 | Controller `@WebMvcTest` Mock 本模块 Service，不碰 DB |
+<!-- arch:end -->
 | 失败 AC 只写「返回错误」 | 回 Story/详设找文案；找不到写 §6 阻断 |
 | 所有 AC 堆到一个 `@SpringBootTest` | 按 §2 分层归属，越底层越多 |
 | 断言 HTTP 状态与响应体不对齐画像 §3.7 | 按画像 §3.7（P-4）约定断言（统一包装体模式断言 `{Result<T>}` 业务码字段；HTTP 状态码模式断言对应 `4xx/5xx`） |

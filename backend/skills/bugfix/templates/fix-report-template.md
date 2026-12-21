@@ -46,10 +46,18 @@
 | Bug | BUG-{YYYY}-001 {实体}搜索返回空 |
 | 根因 | {Entity}QueryService.searchByKeyword 未过滤 status=ENABLED，DISABLED 记录也被返回导致过滤异常 |
 | 修复 | 在 searchByKeyword 的 SQL where 加 status = 'ENABLED' |
+<!-- arch:microservices -->
 | 改动文件 | {domain-a}-impl/.../{Entity}QueryService.java:45 |
+<!-- arch:monolith -->
+| 改动文件 | {project}-module-{domain-a}/.../service/{Entity}QueryService.java:45 |
+<!-- arch:end -->
 | 复现测试 | test_bugfix_bug_001_search_return_empty（RED→GREEN） |
 | 影响范围 | 直接影响：App {实体}搜索接口；间接影响：核心业务流程首步；已有测试覆盖：{Entity}QueryServiceTest 5 条；未覆盖风险：无 |
+<!-- arch:microservices -->
 | 验证 | mvn -B -o test -pl {project}-{domain-a}/{domain-a}-impl → 通过（12 条） |
+<!-- arch:monolith -->
+| 验证 | mvn -B -o test -pl {project}-module-{domain-a} → 通过（12 条） |
+<!-- arch:end -->
 | 代码审查 | L1 / 通过（对话内独立只读审查闭环，不落盘） |
 | 未覆盖风险 | 无 |
 | 建议跟进 | 无 |

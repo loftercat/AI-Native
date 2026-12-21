@@ -8,4 +8,8 @@
 
 执行 Skill：`skills/high-level-design/SKILL.md`
 
+<!-- arch:microservices -->
 写 HLD 时模块边界对齐 [system-landscape.md](../../architecture/system-landscape.md)：`{project}-gateway`（可选）、`{project}-bff-app`、`{project}-bff-admin`、`{project}-{domain-a}`、`{project}-{domain-b}`、`{project}-adapter`。
+<!-- arch:monolith -->
+写 HLD 时模块边界对齐 [system-landscape.md](../../architecture/system-landscape.md) §二：制品（如 `{project}-app`）与各业务模块（如 `{project}-module-{domain-a}`、`{project}-module-{domain-b}`、适配模块）。
+<!-- arch:end -->

@@ -11,7 +11,11 @@
 |------|-------|------|
 | **研发线（已落地）** | `high-level-design` / `story-splitting` / `detail-design` / `feature-coding` | ✅ |
 | **测试线（已落地）** | `test-spec-alignment` | ✅ → 产出 `docs/test-spec/{Epic编号}/TS-STORY-*.md` |
+<!-- arch:microservices -->
 | **测试线（已落地）** | `integration-test-design` | ✅ → 各微服务独立单服务 `*IT` / `*ScenarioIT`（下游微服务模拟隔离） |
+<!-- arch:monolith -->
+| **测试线（已落地）** | `integration-test-design` | ✅ → 制品里的 `*IT` / `*ScenarioIT`（只模拟外部系统） |
+<!-- arch:end -->
 | **测试线（已落地）** | `bugfix` | ✅（旁路）→ 复现测试 + 修复报告 |
 | **测试线（未落地）** | `test-quality-audit` / `regression-guard` / `contract-test` | 规划中 |
 | **QA 专线（部分落地）** | `qa-acceptance-case-design` ✅（S01-090）/ `api-blackbox-test` ✅（S01-091）/ `test-data-design` ✅（S01-092，SQL 通道骨架）/ `performance-test` | 有 QA 团队再落地 |
@@ -27,7 +31,11 @@
 
 | 维度 | 回答什么 | 取值 |
 |------|---------|------|
+<!-- arch:microservices -->
 | **范围**（金字塔层） | 测多大一块 | 单元 → BFF API → 集成/场景 → 黑盒（部署后）→ E2E |
+<!-- arch:monolith -->
+| **范围**（金字塔层） | 测多大一块 | 单元 → Controller API → 集成/场景 → 黑盒（部署后）→ E2E |
+<!-- arch:end -->
 | **实现路径** | 谁写、在哪跑 | 研发 Java（进程内、每次 PR）／ QA Python（部署后、发版时） |
 | **策略** | 这次测的目的 | 冒烟 / 回归 / 契约 / 性能 / 手工验收 |
 
@@ -47,7 +55,11 @@
                 /─────────────\
                /  集成/场景      \   Java 进程内 + 真实 DB（*IT / *ScenarioIT）
               /─────────────────\
+<!-- arch:microservices -->
              /   BFF API 测试     \  单接口，Mock 域层（*ControllerTest）
+<!-- arch:monolith -->
+             /   Controller API 测试     \  单接口，Mock 域层（*ControllerTest）
+<!-- arch:end -->
             /─────────────────────\
            /     单元测试           \  单方法，全 Mock（*ServiceTest）
           /──────────────────────────\
@@ -59,19 +71,34 @@
 
 | 测试类型 | 测什么 | Mock | 路径 | 何时跑 | Skill | 位置 | 类名 |
 |----------|--------|------|------|--------|-------|------|------|
+<!-- arch:microservices -->
 | 单元测试 | 单方法逻辑 | 全 Mock | Java 进程内 | 每次 PR | `feature-coding` | 各服务 `*-impl/src/test/` | `*ServiceTest` |
 | 入口 API | 单 HTTP 入口守卫 | Mock 下游远程客户端 | Java 进程内 | 每次 PR | `feature-coding` | 各 BFF/服务 `src/test/` | `*ControllerTest` |
 | 单服务集成测试 | 本服务真实入口 + 真实容器 DB | **模拟所有进程外下游微服务与第三方** | Java 进程内 | 每次 PR | `integration-test-design` | 各微服务 `src/test/` | `*IT` / `*ScenarioIT` |
 | API 黑盒（跨服务主链路） | **部署后跨微服务真实联调主流程** | 环境级沙箱（第三方） | Python | 集成/发版（微服务必补位） | `api-blackbox-test` | 独立 Python 套件 `tests/blackbox/` | `test_*.py` |
+<!-- arch:monolith -->
+| 单元测试 | 单方法逻辑 | 全 Mock | Java 进程内 | 每次 PR | `feature-coding` | 各业务模块 `src/test/` | `*ServiceTest` |
+| 入口 API | 单 HTTP 入口守卫 | Mock 本模块 Service | Java 进程内 | 每次 PR | `feature-coding` | Controller 所在模块 `src/test/` | `*ControllerTest` |
+| 集成测试 | 制品真实入口 + 真实容器 DB，同制品内其他模块走真实实现 | **只模拟外部系统** | Java 进程内 | 每次 PR | `integration-test-design` | 制品 `src/test/` | `*IT` / `*ScenarioIT` |
+| API 黑盒（部署后主链路） | **部署后连真实外部环境的主流程** | 环境级沙箱（第三方） | Python | 集成/发版 | `api-blackbox-test` | 独立 Python 套件 `tests/blackbox/` | `test_*.py` |
+<!-- arch:end -->
 | E2E | 小程序/UI 全流程 | 几乎不 Mock | 前端另仓 | 发版/定时 | `e2e-test`（另仓） | — | — |
 
-> **微服务 Mock 与验证边界**：单服务 `*IT` 只验证**本服务内部**真实链路与独立容器 DB，所有进程外下游微服务（见画像 §3.6）必须用 WireMock / RPC Stub 模拟隔离；**真正的跨微服务串联主流程**由部署后的 `api-blackbox-test`（及画像 §5.4 E-5 可选契约测试）守卫，微服务架构下不再把 `api-blackbox-test` 视为纯可选项（见 `rules/integration-test-conventions.md`）。
+<!-- arch:microservices -->
+> **微服务 Mock 与验证边界**：单服务 `*IT` 只验证**本服务内部**真实链路与独立容器 DB，所有进程外下游微服务（见画像 §3.6）必须用 WireMock / RPC Stub 模拟隔离；**真正的跨微服务串联主流程**由部署后的 `api-blackbox-test`（及画像 §5.4 E-5 可选契约测试）守卫，微服务架构下不再把 `api-blackbox-test` 视为纯可选项（见 `standards/integration-testing.md`）。
+<!-- arch:monolith -->
+> **单体 Mock 与验证边界**：`*IT` 在制品里跑，制品内部（含其他模块）一律真实，只把外部系统用 WireMock / `@MockBean` 隔离；连真实外部环境的主流程由部署后的 `api-blackbox-test` 守卫（见 `standards/integration-testing.md`）。
+<!-- arch:end -->
 
 ### 2.4 怎么选
 
 ```text
 单方法 if/else、状态机？           → 单元测试（feature-coding）
+<!-- arch:microservices -->
 接口参数错 400、未登录 401？       → BFF API（feature-coding）
+<!-- arch:monolith -->
+接口参数错 400、未登录 401？       → Controller API（feature-coding）
+<!-- arch:end -->
 创建订单后 DB 真有记录？           → 集成测试（integration-test-design）
 登录→搜索→预约 多步串联？          → 场景测试（integration-test-design）
 部署后主接口还能通？               → API 黑盒冒烟（api-blackbox-test；无 QA 用 Java 冒烟子集）
@@ -84,7 +111,11 @@
 |------|------|-------------|
 | 冒烟 | 抽核心主路径确认「没死」 | Java 集成冒烟子集 / `api-blackbox-test` |
 | 回归 | 变更后重跑既有用例 | `regression-guard`（可选）/ `test-quality-audit` |
+<!-- arch:microservices -->
 | 契约 | 服务间接口约定一致 | V2+ `contract-test` |
+<!-- arch:monolith -->
+| 契约 | 与外部系统的接口约定一致 | V2+ `contract-test` |
+<!-- arch:end -->
 | 性能 | 并发容量 | `performance-test`（可选） |
 | 手工验收 | UAT、联调 | `qa-acceptance-case-design`（可选） |
 
@@ -132,12 +163,20 @@
 | Skill | 职责 | 产出 | 触发时机 | 状态 |
 |-------|------|------|---------|------|
 | `test-spec-alignment` | 编码前：AC→用例、分层、Mock 边界 | `TS-STORY-*.md` | DD 完成后、FC 前 | ✅ |
+<!-- arch:microservices -->
 | `feature-coding` | 单元 + BFF API + Mapper + 实现 | `*Test.java` + 业务代码 | 按 TS 编码 | ✅ |
+<!-- arch:monolith -->
+| `feature-coding` | 单元 + Controller API + Mapper + 实现 | `*Test.java` + 业务代码 | 按 TS 编码 | ✅ |
+<!-- arch:end -->
 | `integration-test-design` | 白盒集成/场景 | `*IT` / `*ScenarioIT` | TS 含集成层或按详设自行设计 | ✅ |
 | `test-quality-audit` | 全库测试债务扫描 | 审计报告 | 迭代末/发版前 | 规划中 |
 | `regression-guard` | 需求变更影响面 + 回归集 | 回归用例集 | 需求变更/跨 Story BR | 规划中 |
 | `bugfix` | 先复现再修，不改 AC | 复现测试 + 根因记录 | 联调/上线后 | ✅ 已落地（旁路） |
+<!-- arch:microservices -->
 | `contract-test` | 微服务契约守护 | Pact / SCC | V2+ 拆服务后 | 未规划 |
+<!-- arch:monolith -->
+| `contract-test` | 外部接口契约守护 | Pact / SCC | 对接方多了以后 | 未规划 |
+<!-- arch:end -->
 
 ### 4.2 QA 测试工程师专线（可选）
 
@@ -316,7 +355,11 @@ Story/AC 变更（后端仓 §7 变更记录）
 
 | 消费者 | 主输入 | 产出 | 断言粒度 |
 |--------|--------|------|----------|
+<!-- arch:microservices -->
 | `feature-coding` | **TS**（必备；缺失阻断。TS 未覆盖处回查 Story/详设） | 单元/BFF/Mapper 测试 | DB、状态机、错误码 |
+<!-- arch:monolith -->
+| `feature-coding` | **TS**（必备；缺失阻断。TS 未覆盖处回查 Story/详设） | 单元/Controller/Mapper 测试 | DB、状态机、错误码 |
+<!-- arch:end -->
 | `integration-test-design` | TS（若含集成层）或详设时序图 | `*IT` | 同上 + 跨域编排 |
 | QA（`qa-acceptance-case-design`） | Story + OpenAPI（TS 对齐参考） | 验收用例 | 用户可见结果 |
 
@@ -340,7 +383,11 @@ Epic/PRD → HLD → Story → DD + OpenAPI + §9
               ┌───────────────┼───────────────┐
               ▼               ▼               ▼
       test-spec-alignment  feature-coding  integration-test-design
+<!-- arch:microservices -->
            （TS）          （单元/BFF/实现）  （*IT，按 TS 或详设）
+<!-- arch:monolith -->
+           （TS）          （单元/Controller/实现）  （*IT，按 TS 或详设）
+<!-- arch:end -->
               │               │               │
               └─────── AC/用例追溯 ───────────┘
                               │
@@ -375,7 +422,11 @@ Epic/PRD → HLD → Story → DD + OpenAPI + §9
 | **P1** | `test-quality-audit` | 存量测试债治理 |
 | **P2** | `bugfix` | 联调期缺陷闭环 |
 | **P3** | `integration-test-design` | ✅ 基建已落地（S01-005）；业务 `*IT` 按 Story 节奏增量 |
+<!-- arch:microservices -->
 | **P4** | `contract-test` / `regression-guard` | V2+ 拆微服务后 |
+<!-- arch:monolith -->
+| **P4** | `contract-test` / `regression-guard` | 对接方多了以后 |
+<!-- arch:end -->
 | **可选** | QA 专线全套 | 有 QA 团队时：`qa-acceptance-case-design` → `api-blackbox-test` → `test-data-design` |
 | **前端另仓** | `frontend-story-splitting` / `frontend-detail-design` / `frontend-feature-coding` / `frontend-contract-test` / `e2e-test` | 前端仓落地；本仓库只定协作接口（§4.4~§4.5） |
 
@@ -386,10 +437,10 @@ Epic/PRD → HLD → Story → DD + OpenAPI + §9
 | 主题 | 文档 |
 |------|------|
 | AI Native 方法论 | [docs/methodology/readme.md](readme.md) |
-| 集成测试三个决策 | [docs/methodology/integration-test-design.md](docs/methodology/integration-test-design.md) |
-| 集成测试 Rule | `rules/integration-test-conventions.md` |
-| 单元测试质量 | [skills/feature-coding/references/test-quality.md](skills/feature-coding/references/test-quality.md) |
-| TS / Story 命名 | [docs/agile/card-naming-conventions.md](docs/agile/card-naming-conventions.md) |
+| 集成测试三个决策 | [docs/methodology/integration-test-design.md](integration-test-design.md) |
+| 集成测试 Rule | `standards/integration-testing.md` |
+| 单元测试质量 | [skills/feature-coding/references/test-quality.md](../../skills/feature-coding/references/test-quality.md) |
+| TS / Story 命名 | [docs/agile/card-naming-conventions.md](../agile/card-naming-conventions.md) |
 | `test-spec-alignment` Skill | `skills/test-spec-alignment/SKILL.md` |
 | `integration-test-design` Skill | `skills/integration-test-design/SKILL.md` |
 

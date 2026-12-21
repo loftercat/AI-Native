@@ -7,9 +7,17 @@
 1. **禁止全量读入内存**：`MultipartFile.getBytes()`、`Files.readAllBytes()`、`IOUtils.toByteArray()`、无 `LIMIT` 的全表查询
 2. **上传分块**：`InputStream` + 固定 `byte[]` buffer（默认 1 MB）；累计大小超过 Story/配置上限 → 抛业务异常
 3. **导出分批**：持久化层提供 `selectAfterId(lastId, limit, ...)` keyset 分批查询；默认 batch 200
+<!-- arch:microservices -->
 4. **HTTP 下载流式**：BFF 用 `StreamingResponseBody` 或 `InputStreamResource`；**禁止** `byte[]` 一次性响应
+<!-- arch:monolith -->
+4. **HTTP 下载流式**：Controller 用 `StreamingResponseBody` 或 `InputStreamResource`；**禁止** `byte[]` 一次性响应
+<!-- arch:end -->
 5. **ZIP 安全**：逐 entry 读取；校验路径不含 `..`、不以 `/` 开头；**禁止** Zip Slip
+<!-- arch:microservices -->
 6. **分层**：`MultipartFile` 仅在 BFF 入口接收；领域服务接收流、临时路径或对象存储引用；对外 HTTP 仅在 `{project}-bff-*`
+<!-- arch:monolith -->
+6. **分层**：`MultipartFile` 仅在 Controller 入口接收；Service 接收流、临时路径或对象存储引用
+<!-- arch:end -->
 
 ## 默认阈值（Story 未指定时标 `[AI推断]`）
 

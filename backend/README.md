@@ -1,28 +1,25 @@
-# backend：后端 AI 原生工作流模板（微服务版）
+# backend：后端 AI 原生工作流模板
 
-纯通用抽象模板（零全局锚点替换，项目事实单点收拢至 `architecture/system-landscape.md`）。包含 **13 个 Skill、16 条 Rule、项目画像（含两档 13 项选型占位）、QA / 跨服务验证专线、交接（前端 handoff）、旁路（bugfix / 存量迁移）**。
+<!-- arch:microservices -->
+**微服务版**。项目事实只写在 `architecture/system-landscape.md`，技能、规则和规范都是通用模板。包含主线技能、QA / 跨服务验证专线、前端交接、旁路（bugfix / 存量迁移），以及流程规则（`rules/`）、技术规范（`standards/`）和项目画像（含两档 13 项选型占位）。
+<!-- arch:monolith -->
+**单体版**。项目事实只写在 `architecture/system-landscape.md`，技能、规则和规范都是通用模板。包含主线技能、QA 验收专线、前端交接、旁路（bugfix / 存量迁移），以及流程规则（`rules/`）、技术规范（`standards/`）和项目画像（含两档选型占位）。
+<!-- arch:end -->
 
 ## 快速导航
 
 | 我想… | 看 |
 |--------|----|
 | 日常使用 | [USAGE.md](USAGE.md) |
-| 接入新项目 | [MIGRATION.md](MIGRATION.md) |
+| 接入新项目 | [ONBOARDING.md](../ONBOARDING.md) |
+| 查每个技能的触发时机、输入与产出 | [Skill清单与栈依赖.md](Skill清单与栈依赖.md) |
+| 看审查规则 | [artifact-review.md](rules/artifact-review.md)（JSD / HLD / DD / TS）、[story-review.md](rules/story-review.md)（需求卡）、[code-review.md](rules/code-review.md)（代码） |
+| 看执行节奏与子代理调度 | [execution-cadence.md](rules/execution-cadence.md) |
+| 看技术规范各管什么 | [standards/README.md](standards/README.md) |
 | 登记项目公共基础库 | [common-foundation-migration.md](docs/methodology/common-foundation-migration.md) |
-| 查 Skill 与栈依赖 | [Skill清单与栈依赖.md](Skill清单与栈依赖.md) |
 | 看 Golden 约定 | [docs/methodology/golden.md](docs/methodology/golden.md) |
 | 看 Skill 治理 | [docs/methodology/skill-governance.md](docs/methodology/skill-governance.md) |
 | 看整体流水线 | 根 [README.md](../README.md) |
 | 看前端线 | [frontend/README.md](../frontend/README.md) |
 
----
-
-## 质量门禁（全部在对话 / 子代理消息内独立只读审查闭环，严禁落盘 `docs/reviews/` 报告）
-
-| 对象 | 规则 | 执行要求 |
-|------|------|----------|
-| 文档工件（JSD / HLD / DD / TS） | [rules/artifact-review.md](rules/artifact-review.md) | 进入下一环前独立只读审查；P0/P1 必修，对话闭环即通过，不落盘报告 |
-| Story（拆卡后、进详设前） | [rules/story-review.md](rules/story-review.md) | 独立只读审查 10 条清单；Blocker=0 后改 Story 状态为「已确认」，不落盘报告 |
-| 代码（编码后 / 合并前） | [rules/code-review.md](rules/code-review.md) | 独立只读审查（首轮批量并行读文件）；L1/L2/L3 闭环 P0–P3，不落盘报告 |
-
-**自动校验**：`bash scripts/validate-skills.sh`（扫本线 skills/rules/templates/reference/architecture/glossary/docs-methodology + Epic 编号门禁 + 禁落盘 `docs/reviews/` 校验）。
+改完本线模板后运行 `bash scripts/validate-skills.sh`。

@@ -1,7 +1,7 @@
 # Skill 治理：共性与跨 Agent 分发
 
 > 解决两个工程问题：① 多项目间 Skill 的共性/差异如何维护；② 同一套 Skill 如何进入 Cursor / Claude Code / Codex / 国产 Agent。
-> 本文是方法论文档；目录布局见 [project-layout.md](../../rules/project-layout.md)，接入步骤见 [MIGRATION.md](../../MIGRATION.md)。
+> 本文是方法论文档；目录布局见 [project-layout.md](../../standards/project-layout.md)，接入步骤见 [ONBOARDING.md](../../../ONBOARDING.md)。
 
 ---
 
@@ -24,7 +24,7 @@
 
 ### 3. 同步机制（按成熟度递进）
 
-1. **当前：模板整目录复制**。项目把 `AI-Native/` 放进仓库根；升级时只对比替换方法目录（`skills/`、`rules/`、`templates/`、`reference/`、`scripts/`、`docs/methodology`），项目工件、画像、词表、`config/` 不动。
+1. **当前：模板整目录复制**（由 `scripts/onboard.py` 完成）。项目把 `AI-Native/` 放进仓库根，Agent 技能目录里只放指向它的指针文件；升级时只对比替换方法目录（`skills/`、`rules/`、`templates/`、`reference/`、`scripts/`、`docs/methodology`），项目工件、画像、词表、`config/` 不动。
 2. **下一步：独立 core 仓 + semver**。Core/Variant 独立发版，项目用 `.ai-native.lock` pin 版本与 exclude 列表。
 3. **成熟后：Registry / 网关下发**。公司级 Skill Registry 或 MCP 分发，项目侧只保留 Wrapper。
 
@@ -32,9 +32,9 @@
 
 | 内容 | 放哪里 |
 |------|--------|
-| 「双 BFF、禁止自造 Result」 | `AGENTS.md` 摘要 + `rules/java-project.md` 全文 |
+| 「双 BFF、禁止自造 Result」 | `AGENTS.md` 摘要 + `standards/coding.md` 全文 |
 | 「详设流程、前置加载表」 | `SKILL.md`（按需加载，省 context） |
-| 「MyBatis 只写 XML」 | `rules/mybatis-conventions.md` + Skill 引用 |
+| 「MyBatis 只写 XML」 | `standards/persistence.md` + Skill 引用 |
 | 项目模块名、错误码号段、OpenAPI 路径 | `architecture/system-landscape.md`（唯一来源） |
 
 ---

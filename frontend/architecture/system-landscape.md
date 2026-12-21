@@ -1,7 +1,7 @@
 # 系统画像：{项目名} 前端（{端形态}）
 
 > **AI Skill 上下文资产**（`frontend/architecture/system-landscape.md`）。前端全部 Skill 的项目层事实唯一定义处。
-> **接入必填**：按你的前端工程事实逐节填写；契约文件名、baseUrl、成功判据与错误码规则全部以本文件 §四 为准，通用 Skill 与 Rule 引用本文件而不复制。
+> **按需填写**：接入时由 `onboard.py` 写入工程探测结果；契约文件名、baseUrl、成功判据与错误码规则以本文件 §四 为准（等 handoff 包到位后填），通用 Skill 与 Rule 引用本文件而不复制。流程见 [ONBOARDING.md](../../ONBOARDING.md)。带 `[待确认]` 的行尚未经人确认，与 `[TBD]` 同等对待。
 
 ---
 
@@ -65,7 +65,7 @@
 | BFF 守卫层 | 后端守卫错误码（见后端画像 §3.7） | Toast 展示服务端提示 |
 | 领域业务层 | 按微服务号段路由（见后端画像 §3.7） | 按 Story AC 展示 `message` 或特定交互 |
 
-详见后端 [../backend/reference/exception-and-result.md](../../backend/reference/exception-and-result.md)（若两线同用本模板）。
+详见后端线 `backend/reference/exception-and-result.md`（两线同用本模板时；只接前端线时以后端团队给的错误码说明为准）。
 
 ---
 

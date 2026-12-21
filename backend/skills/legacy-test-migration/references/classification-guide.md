@@ -34,7 +34,11 @@ strategy ∈ {smoke, regression, contract, perf, uat, —}   # 横切标签
 | layer | 判定（命中即停） | 落点 |
 |-------|------------------|------|
 | W1 | 断言点在单类/方法内，无 Spring 上下文 | `*ServiceTest` → feature-coding |
+<!-- arch:microservices -->
 | W2 | 断言点在 BFF HTTP 入口（状态码/JSON/鉴权） | `*ControllerTest` → feature-coding |
+<!-- arch:monolith -->
+| W2 | 断言点在 Controller HTTP 入口（状态码/JSON/鉴权） | `*ControllerTest` → feature-coding |
+<!-- arch:end -->
 | W3 | 跨模块/跨域，真实 Spring + DB，单链路 | `*IT` → integration-test-design |
 | W4 | 多步骤业务场景端到端（进程内） | `*ScenarioIT` → integration-test-design |
 | W5 | 仅验证 Mapper SQL / 持久层切片 | Mapper 测试 → feature-coding |
@@ -44,7 +48,11 @@ strategy ∈ {smoke, regression, contract, perf, uat, —}   # 横切标签
 
 | layer | 判定 | 落点 |
 |-------|------|------|
+<!-- arch:microservices -->
 | B1 | 真实部署 HTTP API（网关/鉴权链/契约） | api-blackbox-test |
+<!-- arch:monolith -->
+| B1 | 真实部署 HTTP API（反向代理/鉴权链/契约） | api-blackbox-test |
+<!-- arch:end -->
 | B2 | UI 端到端 | 前端另仓 e2e-test |
 | B3 | 真实第三方联调（认证服务/外部支付/第三方渠道） | api-blackbox-test |
 | B4 | 性能/压力 | performance-test（规划） |
@@ -53,7 +61,11 @@ strategy ∈ {smoke, regression, contract, perf, uat, —}   # 横切标签
 ### 3.3 白/黑裁决（ADR-7，仅 W vs B1/B3）
 
 ```text
+<!-- arch:microservices -->
 部署态是否有增量？（网关 / 证书 / 配置 / 外部集成 / 多进程）
+<!-- arch:monolith -->
+部署态是否有增量？（反向代理 / 证书 / 配置 / 外部集成 / 多进程）
+<!-- arch:end -->
 ├─ 无增量（进程内可完整覆盖） → W 层
 └─ 有增量                    → B1 / B3
 B2（UI E2E）按用例形态；B4（性能）/B5（数据批处理）按场景属性直接成桶
@@ -73,7 +85,11 @@ B2（UI E2E）按用例形态；B4（性能）/B5（数据批处理）按场景�
 
 ## 5. 层码顺序说明（与培训材料的差异）
 
+<!-- arch:microservices -->
 `whitebox-layers-qa-boundary.marp.md` 列举顺序为「单元/BFF/集成/场景集成/**前端组件**/**持久层切片**」，本指引取 **W5=持久层切片、W6=前端组件**。
+<!-- arch:monolith -->
+`whitebox-layers-qa-boundary.marp.md` 列举顺序为「单元/Controller/集成/场景集成/**前端组件**/**持久层切片**」，本指引取 **W5=持久层切片、W6=前端组件**。
+<!-- arch:end -->
 层义一致，仅编号顺序为 `[AI推断]`（Story §8）；对照培训材料时以层义为准。
 
 ## 6. strategy 映射

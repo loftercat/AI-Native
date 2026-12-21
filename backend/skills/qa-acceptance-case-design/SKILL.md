@@ -15,7 +15,9 @@ description: >-
 
 ## 定位与边界
 
-- **做什么**：从 Story AC/BR + OpenAPI 产出验收用例 Given-When-Then（GWT）+ 追溯表；标 `execution` / `suite` / `blackbox_rationale`（含义见下节「字段与枚举定义」）；与 TS 对齐去重
+- **做什么**：从 Story AC/BR + OpenAPI 产出**部署态增量**的验收用例 Given-When-Then（GWT）+ 追溯表：GWT 只展开 `blackbox` 和 `manual` 两类，也就是 CI 证明不了、必须部署后或由人验证的点；标 `execution` / `suite` / `blackbox_rationale`（含义见下节「字段与枚举定义」）；与 TS 对齐去重
+- **已被自动化覆盖的部分不逐条写**：由脚本从测试规格、增量卡和跨卡测试清单汇总，`python AI-Native/backend/scripts/workflow_checks.py covered --epic E{nn} --out docs/qa/E{nn}/CI-COVERED-E{nn}.md`，清单 §5 只链接这个文件并写一句结论
+- **没有对外接口的卡**（装配卡、基础设施卡）：没有部署态增量时，清单只写一行「无部署态增量，自动化覆盖见 CI-COVERED」，不硬凑用例
 - **不做**：写 pytest/Java 测试代码（归 `api-blackbox-test` / `feature-coding`）
 - **不做**：替代 TS（验收用例**不以** TS 为主输入；TS 仅**对齐参考**，硬依赖仍为 Story + OpenAPI）
 - **不做**：实现外部用例系统（禅道/Jira 等）API 自动回写（可文档化「链接型用例」规范；集成另 Story）
@@ -32,8 +34,12 @@ description: >-
 | 值 | 含义 | 典型场景 |
 |----|------|----------|
 | `manual` | **人工执行** | 需人工点击、查看 UI、现场联调说明等；不宜或无法由 CI/黑盒替代，仍须展开 GWT |
-| `ci_covered` | **CI 已覆盖** | TS 对该 AC 标单元/BFF/IT 全覆盖，**且**无部署态独有验证点（BR-05）；Then 写「以 MR 流水线 `mvn test` 通过为准」，**不**再写等价 pytest 步骤 |
+| `ci_covered` | **CI 已覆盖** | TS 对该 AC 标单元/入口 API/IT 全覆盖，**且**无部署态独有验证点（BR-05）。只在 §2 追溯表标这个值，**不展开 GWT**；具体用例见 `CI-COVERED-E{nn}.md` |
+<!-- arch:microservices -->
 | `blackbox` | **部署后黑盒要跑** | 真实 HTTP/网关/Filter、跨进程串联、真实第三方、UAT 主路径、历史缺陷路径等；下游 `api-blackbox-test` 消费 |
+<!-- arch:monolith -->
+| `blackbox` | **部署后黑盒要跑** | 真实 HTTP/Filter 链、真实第三方、UAT 主路径、历史缺陷路径等；下游 `api-blackbox-test` 消费 |
+<!-- arch:end -->
 | `frontend_only` | **前端另仓验收** | Story/TS 标前端-only；后端不写黑盒脚本，前端仓 `e2e-test` 消费 |
 | `obsolete` | **已废弃** | AC 废弃或合并；保留追溯，不再执行 |
 
@@ -53,7 +59,7 @@ description: >-
 
 ## 何时触发
 
-- 提测前 / UAT 前；Story + OpenAPI 齐备时
+- 本卡编码完成（Story「已完成」、测试方法名已经固定）之后、提测前 / UAT 前。不在编码前做：编码前引用的方法名会随编码变化
 - TS 落地后作**对齐参考**（非硬依赖）；TS 未落盘可降级为仅 Story + OpenAPI
 - 需求变更时：先增量更新验收清单（变更记录），废弃 AC 标 `obsolete`
 
@@ -67,7 +73,11 @@ description: >-
 | 4 | Golden 范本 | `docs/qa/_golden/AC-STORY-GOLDEN-001-*.md` | 降级 |
 | 5 | Story 需求卡 | `docs/requirements/{Epic编号}/STORY-{Epic编号}-{序号}-*.md`（按 Story 号自动查找） | 阻断见步骤 2 |
 | 6 | 详设 DD（OpenAPI 来源） | `docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-*.md`（按 Story 号自动查找） | 阻断见步骤 2 |
+<!-- arch:microservices -->
 | 7 | OpenAPI | 从 DD 解析（`docs/api/{服务标识}/openapi.yaml`，可多个） | 阻断见步骤 2 |
+<!-- arch:monolith -->
+| 7 | OpenAPI | 从 DD 解析（`docs/api/{制品标识}/openapi.yaml`，可多个） | 阻断见步骤 2 |
+<!-- arch:end -->
 | 8 | 测试规格 TS（可选只读对齐） | `docs/test-spec/{Epic编号}/TS-STORY-*.md` | 跳过 |
 | 9 | 测试线设计 + 黑盒判定 | `docs/methodology/test-line.md` §4.2~§4.3、`docs/training/blackbox-test-case-selection.marp.md` §3 | 降级 |
 | 10 | 系统画像 | `architecture/system-landscape.md` | 降级 |
@@ -108,17 +118,27 @@ description: >-
   - DD：`docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-*.md`
 - 无 Story → **阻断**，提示提供需求卡
 - 无 DD → **阻断**（AC-08），message 含「未找到 DD-STORY-{Epic编号}-{序号}-*.md，请先跑 `/detail-design` 产出详设」
+<!-- arch:microservices -->
 - 有 DD → 解析其中 OpenAPI 路径（`docs/api/{服务标识}/openapi.yaml`，从「服务标识」字段或正文 OpenAPI 章节提取，可多个）并加载
+<!-- arch:monolith -->
+- 有 DD → 解析其中 OpenAPI 路径（`docs/api/{制品标识}/openapi.yaml`，从「模块标识」字段或正文 OpenAPI 章节提取，可多个）并加载
+<!-- arch:end -->
 - DD 未引用 OpenAPI → **阻断**（AC-08），message 含「DD 未引用 OpenAPI，请回 `/detail-design` 补全 §OpenAPI 章节」
+<!-- arch:microservices -->
 - DD 引用的 OpenAPI 文件不存在 → **阻断**（AC-08），message 含「DD 引用的 `docs/api/{服务标识}/openapi.yaml` 不存在，请先落盘 OpenAPI」
+<!-- arch:monolith -->
+- DD 引用的 OpenAPI 文件不存在 → **阻断**（AC-08），message 含「DD 引用的 `docs/api/{制品标识}/openapi.yaml` 不存在，请先落盘 OpenAPI」
+<!-- arch:end -->
 - **HTTP Story 无 OpenAPI**（DD 无引用且文件缺失）→ **阻断**（AC-08），不输出伪造 URL 用例
 - 非 HTTP Story（如域内 Job）→ 允许纯 manual 验收表，阻断 HTTP 黑盒引用
 - Story 失败 AC 缺具体文案 → 记录进验收清单 §8「缺口与阻断项」，不猜
 
+- **读基座事实表和画像外部依赖**：`standards/base-integration.md`「基座事实表」里验证方式是「留到部署」的行，以及画像外部依赖清单里标「以替身完成、真实对接未验证」的项，凡和本卡相关的，**每行至少生成一条 `blackbox` 或 `manual` 验收项**，Given 写清部署环境的前提，Then 按该行「出处」里写的部署后验证步骤写；`blackbox_rationale` 写「留到部署：BF-xx」。
+
 ### 步骤 3：展开 AC → 验收用例追溯（清单 §2）
 
 - 每条 AC（含成功与失败）至少一行；无映射 → **缺口阻断**（BR-03）
-- 优先级 P0/P1/P2 默认继承 Story/项目约定；**不擅自降级 P0**；缺失 → AskQuestion（BR-08）
+- 优先级 P0/P1/P2 默认继承 Story/项目约定；**不擅自降级 P0**；缺失 → 问用户（BR-08）
 - 行字段：`AC` / `验收用例 ID` / `priority` / `execution` / `suite` / `blackbox_rationale` / `备注`
 
 ### 步骤 4：标 execution（按漏斗 + 黑盒判定 + ci_covered 双条件）
@@ -127,8 +147,12 @@ description: >-
 
 1. **筛选漏斗**（§1）：全量候选 → 剔除白盒已细测 → 黑盒候选 → 冒烟 5~15 → 回归按影响面
 2. **黑盒候选判定**（§2，照搬 marp §3 共 7 类场景）：其中 **2 类不进黑盒**（白盒已覆盖：参数校验/鉴权/状态机/事务/DB 断言/单字段映射/业务计算 + 仅 Mock 第三方超时异常），**5 类方可标 `blackbox`**（真实 HTTP/跨进程串联/真实第三方联调/用户可见主路径/历史缺陷）
-3. **ci_covered 双条件**（§3，BR-05）：① TS 矩阵对该 AC 标单元/BFF/IT 全覆盖 **且** ② 该 AC 无部署态独有验证点；仅 ① 不满足 ② → `blackbox`
+3. **ci_covered 双条件**（§3，BR-05）：① TS 矩阵对该 AC 标单元/入口 API/IT 全覆盖 **且** ② 该 AC 无部署态独有验证点；仅 ① 不满足 ② → `blackbox`
+<!-- arch:microservices -->
 4. **反例**：BFF 测参数校验 ≠ 黑盒无部署态增量（真实认证鉴权、网关 Filter、TLS 是部署态独有）
+<!-- arch:monolith -->
+4. **反例**：Controller 测参数校验 ≠ 黑盒无部署态增量（真实认证鉴权、Filter 链、TLS 是部署态独有）
+<!-- arch:end -->
 
 `execution` 枚举：`manual` / `ci_covered` / `blackbox` / `frontend_only` / `obsolete`
 `suite` 枚举：`smoke` / `regression` / `N/A`（非 blackbox 时）
@@ -137,20 +161,20 @@ description: >-
 
 - **Given/When/Then**：Then 不断言 Mapper 内部状态或 Mock 边界；允许 `code=200`、列表字段可见、业务失败 `message` 与 Story 一致（AC-04）
 - **失败 AC Then 必须含 Story 具体文案**（如「{资源不可用}」「{实体不存在}」），禁止「提示错误」（AC-03）
-- `execution=ci_covered` 行 Then 写「以 MR 流水线 `mvn test` 通过为准」+ Pipeline 引用占位，**不生成等价 pytest 步骤**（BR-05）
+- `execution=ci_covered` 的 AC 不展开 GWT，§2 追溯表标值即可，具体用例见 `CI-COVERED-E{nn}.md`（BR-05）
 - `manual` / `frontend_only` 的 AC，以及 TS 矩阵中标 `N/A` 的 AC，须**展开 GWT**（含失败类用户可见文案，与 Story AC 一致）（BR-06）
 - `blackbox` 行必填 `blackbox_rationale`
 
 ### 步骤 6：分层 smoke / regression（清单 §7）
 
-- **冒烟集**（`suite=smoke`）= 各核心业务域 1 条 P0 主路径 + 横切（≥1 健康检查 `/actuator/health` + 各 BFF 未授权拦截探测 Admin/App 各 ≤1）+ 每条 <2 min，规模 **5~15 条**（AC-12/BR-11）
+- **冒烟集**（`suite=smoke`）= 各核心业务域 1 条 P0 主路径 + 横切（≥1 健康检查 `/actuator/health` + 各端未授权拦截探测 Admin/App 各 ≤1）+ 每条 <2 min，规模 **5~15 条**（AC-12/BR-11）
   - **单 Story 贡献**：本 Story 标 `smoke` 的条数（通常 1~3 条主路径 + 横切探测）并入**既有迭代 smoke 集**；单 Story 不必填满 5~15，合并后总数须在 5~15
   - **横切探测**（health / 未授权拦截）属迭代级共享，不重复为每个 Story 新增；首次落地 Story 负责建立，后续 Story 维护
 - **回归集**（`suite=regression`）= 其余黑盒候选，**按本次变更影响面选集**（可数十~数百，非每次全量）
 
 ### 步骤 7：与 TS 对齐去重（清单 §5）
 
-- TS 覆盖矩阵**只读引用**（不复制正文）；`ci_covered` 判定结果写入清单 §5
+- TS 覆盖矩阵**只读引用**（不复制正文）；`ci_covered` 判定结果写入清单 §5，并链接 `CI-COVERED-E{nn}.md`（没有就先用 `covered --out` 生成）
 - 前端-only / N/A 标注：Story §2.2 或 TS 标前端另仓 → `execution=frontend_only` 或 `manual`，`suite=N/A`（AC-07）
 - **禁止与 TS 双份长期维护相同步骤**（BR-04）：外部用例系统正文以 Git 生成 GWT 为草稿，字段链接至 `STORY-*` / `TS-*` / MR Pipeline
 
@@ -162,6 +186,8 @@ description: >-
 - `status`（TC 生命周期）与 `execution`（单条怎么跑）**分两维度**，模板分别标注（BR-07）
 
 ### 步骤 9：落盘 + 产出汇总
+
+（每张卡一份清单；Epic 的卡都做完后再做一次步骤 10 的汇总。）
 
 - 路径：`docs/qa/{Epic编号}/AC-STORY-{Epic编号}-{序号}-{slug}.md`（Epic 编号取自 Story 所在目录名）
 - 命名见 [card-naming-conventions.md](../../rules/card-naming-conventions.md)；**不静默覆盖**已存在文件
@@ -180,6 +206,15 @@ description: >-
 ### 8. 阻断问题清单（若有）
 ### 9. 建议后续 → api-blackbox-test（消费 execution=blackbox 行）
 ```
+
+### 步骤 10：Epic 级验收汇总（Epic 的卡都做完验收清单后）
+
+落盘 `docs/qa/{Epic编号}/QA-SUMMARY-{Epic编号}.md`，一张表给提测和 UAT 用：
+
+| 卡 | blackbox 条数（其中 smoke） | manual 条数 | 留到部署的项（BF-xx） | 被外部依赖挡住、部署前验不了的项 | 清单 |
+|----|-----------------------------|-------------|-----------------------|----------------------------------|------|
+
+表下写三句话：本 Epic 冒烟集总条数（应在 5~15）；自动化覆盖见 `CI-COVERED-{Epic编号}.md`；有哪些项要等外部依赖就绪才能验（逐项列出依赖名）。
 
 ## 降级策略
 
@@ -200,7 +235,7 @@ description: >-
 - **只产出**验收清单 + 追溯表 CSV，**不写** Java/pytest、**不改** Story/详设/OpenAPI/TS/Rule
 - 验收用例 ≠ TS：二者**平行、同源 Story**；TS 是对齐参考，非输入真源
 - **不实现**外部用例系统 API 回写；仅文档化「链接型用例」规范（BR-04）
-- **不擅自降级 P0**；缺失优先级 → AskQuestion（BR-08）
+- **不擅自降级 P0**；缺失优先级 → 问用户（BR-08）
 - **下游衔接**：
   - `api-blackbox-test` 消费 `execution=blackbox` 行（按 `suite` 跑 smoke/regression）；本 Skill **不编写** pytest、**不执行**黑盒
   - 前端仓 `e2e-test` 消费 `execution=frontend_only` 行

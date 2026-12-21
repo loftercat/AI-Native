@@ -10,8 +10,16 @@
 
 ## 接入
 
-1. **改保护路径**：`bugfix-protect-common.sh` 顶部 `PROTECTED` 数组按目标微服务项目替换（横切公共库 `*-common` / 各微服务对外契约 `*-api` / 公司级公共包的 glob）。**注意：`{project}`、`{company}` 等占位符在 case 匹配中按字面量处理，未替换时该条保护静默不生效**——接入后务必用一个公共代码或 `*-api` 契约路径试触一次确认被拦。
+<!-- arch:microservices -->
+1. **保护路径默认零配置**：`bugfix-protect-common.sh` 内置通用 glob（`*-common/src/main/*`、`*-api/src/main/*`），接入时不用改脚本。项目另有要保护的路径（如公司级公共包）时，在项目根新建 `.ai-native/protected-paths`，每行一个 glob；该文件属于项目，模板升级不覆盖。启用 Hook 后用一个公共库或 `*-api` 路径试触一次确认被拦。
+<!-- arch:monolith -->
+1. **保护路径默认零配置**：`bugfix-protect-common.sh` 内置通用 glob（`*-common/src/main/*`、`*-api/src/main/*`），单体工程通常匹配不到，需要保护共享模块或各模块 `api/` 时，在项目根新建 `.ai-native/protected-paths`，每行一个 glob（如 `*/src/main/java/**/api/*`）；该文件属于项目，模板升级不覆盖。启用 Hook 后用一个共享模块路径试触一次，确认拦截生效。
+<!-- arch:end -->
 2. **注册到 agent**：这些脚本遵循 Cursor hooks 的 JSON 协议（stdin 收 JSON、stdout 回 JSON）。Cursor 在 `.cursor/hooks.json` 注册；其他 Agent（Claude Code、ZCode 等）用各自等价机制挂载同一脚本，协议字段（`permission` / `additional_context` / `followup_message`）按目标平台语义适配。
+<!-- arch:microservices -->
 3. `bugfix-test-reminder.sh` 默认解析单仓库多服务的 Maven 模块路径（`mvn -pl <service-module> test`）；一服务一独立仓库（画像 §5.4 P-1）改为仓库根 `mvn test`，Gradle 项目改 `gradle :module:test` 的解析逻辑。
+<!-- arch:monolith -->
+3. `bugfix-test-reminder.sh` 默认解析多模块工程的 Maven 模块路径（`mvn -pl <模块> test`）；单模块工程改为仓库根 `mvn test`，Gradle 项目改 `gradle :module:test` 的解析逻辑。
+<!-- arch:end -->
 
 > Hook 不是质量保障的唯一层：它们只覆盖 bugfix 流程的三个高发违规点；工件层校验见 `scripts/validate-skills.sh`，流程约束见 `skills/bugfix/SKILL.md`。

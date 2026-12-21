@@ -8,13 +8,13 @@
 | 状态 | 草稿 / 评审中 / 已确认 |
 | 需求来源 | PRD 链接 / 口头需求记录 / 原型路径 |
 | 关联 Epic | [EPIC-{Epic编号}-{slug}](./EPIC-{Epic编号}-{slug}.md)（若已建卡） |
-| 关联 HLD | [HLD-EPIC-{Epic编号}-{slug}](../../design/epics/HLD-EPIC-{Epic编号}-{slug}.md)（若已概设） |
+| 关联 HLD | [HLD-EPIC-{Epic编号}-{slug}](../../design/hld/HLD-EPIC-{Epic编号}-{slug}.md)（若已概设） |
 
 ---
 
 ## 1. 角色与目标（Persona）
 
-> 每个角色一行：谁、目标、痛点/动机。角色须区分端，以 [system-landscape.md](../../../architecture/system-landscape.md) 为权威对齐。
+> 每个角色一行：谁、目标、痛点/动机。角色须区分端，以 [system-landscape.md](../../../AI-Native/backend/architecture/system-landscape.md) 为权威对齐。
 
 | 编号 | 角色 | 端 | 目标（想完成什么） | 痛点 / 动机 |
 |------|------|----|--------------------|-------------|
@@ -54,7 +54,7 @@
 
 | 业务复杂度 | 判定标准 | 场景生成方式 |
 |------------|----------|--------------|
-| 简单 | 正交变化维度 ≤ 2，且同一动作不随角色/对象/情境改变规则 | **跳过因子表**：每阶段写主场景，按 [scenario-branch-checklist.md](../references/scenario-branch-checklist.md) 逐维度扫描补备选/异常，直接落入 §3.1 |
+| 简单 | 正交变化维度 ≤ 2，且同一动作不随角色/对象/情境改变规则 | **跳过因子表**：每阶段写主场景，按 [scenario-branch-checklist.md](../../../AI-Native/backend/skills/journey-scenario-design/references/scenario-branch-checklist.md) 逐维度扫描补备选/异常，直接落入 §3.1 |
 | 复杂 | 正交因子 ≥ 3，或同一动作在不同因子取值下**业务规则不同**（典型 B 端：多角色 × 多对象 × 多情境） | 先填下方因子表 → 差异驱动挑代表组合 → **每个组合展开为 §3.1 的一行 GWT 场景** |
 
 > **防爆炸规则**：因子组合**差异驱动**——仅当组合的业务规则不同才派生场景，不做全笛卡尔积；组合数 > 20 时取代表组合（每个因子取值至少被一个场景覆盖）。
@@ -117,7 +117,7 @@
 | 类型 | 内容 | 状态 |
 |------|------|------|
 | 开放问题 | | 待业务确认 |
-| [AI推断] | | PO 未确认前不得写入下游正文 |
+| [AI推断] | | PO 未确认前不得写入下游正文（一次授权期间可带 `[AI推断]` 标记流入，跑完统一复核，见 [review-focus.md](../../../AI-Native/backend/rules/review-focus.md) §三） |
 
 ---
 

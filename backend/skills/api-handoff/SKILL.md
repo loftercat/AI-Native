@@ -25,29 +25,46 @@ description: >-
 - **前端要开工**：契约已定稿，需要交付 handoff 包
 - **契约变更后**：`openapi.yaml` 的 operation 语义变了（新增端点/改字段/改错误码）→ 必须重新发布
 - **联调对不上版本**：前后端对同一接口行为不一致，先核对双方 VERSION
-- **不触发**：单张卡 DD 刚写完、契约还在改；前端是纯 UI 卡且不调接口
+- **不触发**：单张卡 DD 刚写完、契约还在改；前端是纯 UI 卡且不调接口；代码审查还没闭环（审查修复常会改 OpenAPI 的说明和错误码，快照随即过期）。默认在相关 Story 标「已完成」之后发布
 
 ## 前置加载（按序点名）
 
 | # | 资产 | 路径 | 缺失时 |
 |---|------|------|--------|
+<!-- arch:microservices -->
 | 1 | 契约 | `docs/api/{服务标识}/openapi.yaml` | **阻断** |
 | 2 | 系统画像（服务标识、前端线位置） | `architecture/system-landscape.md` | **阻断**（不知道目标目录） |
+<!-- arch:monolith -->
+| 1 | 契约 | `docs/api/{制品标识}/openapi.yaml` | **阻断** |
+| 2 | 系统画像（制品标识、前端线位置） | `architecture/system-landscape.md` | **阻断**（不知道目标目录） |
+<!-- arch:end -->
 | 3 | handoff 目录约定 | `{前端线根}/docs/handoff/README.md` | 降级（用本 Skill §产出 约定） |
 | 4 | 版本标签 | 用户提供，或由步骤 5 从 git 推导 | **阻断**（契约有未提交改动 / git 不可用且未显式提供） |
 
 ## 输入
 
+<!-- arch:microservices -->
 - **必备**：服务标识（如 `{project}-bff-app`、`{service}`）
-- **可选**：目标目录（默认从前端线根解析：`<项目根>/AI-Native/frontend/docs/handoff`）
+<!-- arch:monolith -->
+- **必备**：制品标识（画像 §二，如 `{project}-app`）
+<!-- arch:end -->
+- **可选**：目标目录（**先读画像**：画像写了前端独立仓或 handoff 位置的，按画像；没写才用默认 `<项目根>/AI-Native/frontend/docs/handoff`）
 - **可选**：版本标签（不提供时由步骤 5 从 git 推导；`TBD` 或推导失败时阻断）
 
 ### 触发示例
 
 ```text
+<!-- arch:microservices -->
 /api-handoff 把 {service} 的契约发一版给前端，tag 用 v0.1.0-rc1
+<!-- arch:monolith -->
+/api-handoff 把 {制品标识} 的契约发一版给前端，tag 用 v0.1.0-rc1
+<!-- arch:end -->
 前端说建议接口对不上，重新发个 handoff
+<!-- arch:microservices -->
 /api-handoff {project}-bff-app --target ../frontend/docs/handoff
+<!-- arch:monolith -->
+/api-handoff {project}-app --target ../frontend/docs/handoff
+<!-- arch:end -->
 ```
 
 ---
@@ -70,10 +87,14 @@ description: >-
 
 | 检查 | 判定 |
 |------|------|
+<!-- arch:microservices -->
 | 文件存在、零 Tab、结构合法且全量 `$ref` 零悬空 | 运行 `python scripts/openapi_ops.py --check docs/api/{服务标识}/openapi.yaml`（零三方依赖，一站式校验 Tab / `$ref` / `operationId` / `x-stories`） |
+<!-- arch:monolith -->
+| 文件存在、零 Tab、结构合法且全量 `$ref` 零悬空 | 运行 `python scripts/openapi_ops.py --check docs/api/{制品标识}/openapi.yaml`（零三方依赖，一站式校验 Tab / `$ref` / `operationId` / `x-stories`） |
+<!-- arch:end -->
 | 每个 operation 有 `operationId` 且**文档内全局唯一** | 缺失/重复 → 阻断，提示回 `detail-design` 补 |
 | 每个 operation 有 `x-stories`（行内数组） | 缺失或块状写法 → 阻断（索引无法生成） |
-| `info.description` 含全局约定 | 至少覆盖 Result 语义、对外 ID、幂等、额度、错误码分段；缺任一项 → 阻断 |
+| `info.description` 含全局约定 | 至少覆盖 Result 语义、错误码分段，以及画像里本项目实际有的约定（对外 ID、幂等、额度等，画像没有的不要求）；缺必需项 → 阻断 |
 
 > 契约缺元数据时**不要**在本 Skill 里补写契约——那属于 `detail-design`。阻断并给出要补的清单。
 
@@ -81,7 +102,11 @@ description: >-
 
 ```bash
 mkdir -p {target}/openapi
+<!-- arch:microservices -->
 cp docs/api/{服务标识}/openapi.yaml {target}/openapi/{服务标识}.yaml
+<!-- arch:monolith -->
+cp docs/api/{制品标识}/openapi.yaml {target}/openapi/{制品标识}.yaml
+<!-- arch:end -->
 ```
 
 整文件复制，**不改任何内容**（换行符差异由门禁忽略，字段/描述一律不改）。
@@ -89,20 +114,32 @@ cp docs/api/{服务标识}/openapi.yaml {target}/openapi/{服务标识}.yaml
 ### 步骤 4：生成索引
 
 ```bash
-# 单服务
+# 一份契约
+<!-- arch:microservices -->
 bash scripts/gen-stories-index.sh {target}/stories-index.md {target}/openapi/{服务标识}.yaml
-# 多服务一次生成（不要逐个生成再拼接——生成器整文件重写，后一个会清掉前一个）
+<!-- arch:monolith -->
+bash scripts/gen-stories-index.sh {target}/stories-index.md {target}/openapi/{制品标识}.yaml
+<!-- arch:end -->
+# 多份契约一次生成（不要逐个生成再拼接——生成器整文件重写，后一个会清掉前一个）
 bash scripts/gen-stories-index.sh {target}/stories-index.md {target}/openapi/*.yaml
 ```
 
+<!-- arch:microservices -->
 脚本从 `x-stories` 反查，按服务分节、服务内按 Story 分组，输出：
+<!-- arch:monolith -->
+脚本从 `x-stories` 反查，按制品分节、制品内按 Story 分组，输出：
+<!-- arch:end -->
 
 ```markdown
 # Story ↔ operationId 索引
 
 > 由 `scripts/gen-stories-index.sh` 从 OpenAPI 的 `x-stories` 自动生成，不要手工编辑。
 
+<!-- arch:microservices -->
 ## {project}-bff-app
+<!-- arch:monolith -->
+## {project}-app
+<!-- arch:end -->
 
 ### STORY-E01-011
 | operationId | Method | Path | 说明 |
@@ -117,24 +154,38 @@ bash scripts/gen-stories-index.sh {target}/stories-index.md {target}/openapi/*.y
 
 先确定版本标签。三条硬规则：
 
+<!-- arch:microservices -->
 1. **契约有未提交改动 → 阻断**。`git status --porcelain docs/api/{服务标识}/` 非空时，
+<!-- arch:monolith -->
+1. **契约有未提交改动 → 阻断**。`git status --porcelain docs/api/{制品标识}/` 非空时，
+<!-- arch:end -->
    VERSION 指向的 commit 里没有这份契约——前端按 SHA 找不到对应代码。
    先提交或打 tag 再发；不要用「反正是本地文件」绕过。
 2. **git 不可用（不在仓 / 未 init / 没装 git）→ 阻断**，要求用户显式提供版本标签。
    没有可追溯的锚点，VERSION 就是一句空话。
+<!-- arch:microservices -->
 3. **无 tag 时用短 SHA，并标注「未打 tag」**：`{service} @ {short-sha}（未打 tag）`。
+<!-- arch:monolith -->
+3. **无 tag 时用短 SHA，并标注「未打 tag」**：`{制品标识} @ {short-sha}（未打 tag）`。
+<!-- arch:end -->
    让前端知道这是临时版本，不是正式发布；同时提醒后续补 tag。
 
 ```text
+<!-- arch:microservices -->
 {服务标识} @ {tag 或 commit SHA 前 7 位}[（未打 tag）]
+<!-- arch:monolith -->
+{制品标识} @ {tag 或 commit SHA 前 7 位}[（未打 tag）]
+<!-- arch:end -->
 播种：{YYYY-MM-DD}
 变更：{本版相对上一版的摘要；首次发布写「首版」}
 ```
 
-多服务时**每个服务一行**，播种与变更可共用一段。
+多份契约时**每份一行**，播种与变更可共用一段。
 
 变更摘要的取法：与目标目录里的**旧快照**做 operation 级 diff（按 operationId 比对），
-列出「新增 / 删除 / 变更」的 operationId；无旧快照则写「首版」。
+列出「新增 / 删除 / 变更」的 operationId；无旧快照则写「首版」，跳过 diff。
+
+**交付说明（`README.md`）**：handoff 目录里放一份给前端看的说明，固定三段：**范围**（本版交付哪些 Story、哪些接口，没交付的明说）、**前端约定**（鉴权头、分页、错误码怎么处理、联调环境地址由谁提供）、**已知差异**（契约与当前实现不一致或尚未实现的点）。已有就增量更新，不要每版重写。
 **不要**写「详见 git log」——前端不读后端仓。
 
 ### 步骤 6：校验（阻断）
@@ -144,8 +195,12 @@ bash scripts/validate-skills.sh
 # 非标准布局（跨仓/多前端线）：HANDOFF_DIR=/path/to/handoff bash scripts/validate-skills.sh
 ```
 
+输出里出现「[SKIP] handoff」说明校验器没找到 handoff 目录、**这一段没检查**，用 `HANDOFF_DIR` 指定后重跑。也可以单独跑 `python scripts/workflow_checks.py handoff [--handoff DIR]`，它会指出快照从第几行开始和源契约不一致。
+
 第 5 段会检查三件套：存在性、快照逐字节一致、VERSION 非 TBD、索引覆盖全部 operationId。
 失败 → 报告具体项并停；不要「先发布再修」。
+
+> **前端词表轻提醒（非阻断）**：若本版契约新增或变更了前端可见的业务术语或状态枚举，可在 `VERSION` 变更摘要中顺带注明，并在交付后提醒前端按需同步至 `{前端线根}/glossary/domain-glossary.md`（本 Skill 不直接修改前端词表）。
 
 ---
 
@@ -153,12 +208,16 @@ bash scripts/validate-skills.sh
 
 ```text
 {前端线根}/docs/handoff/
+<!-- arch:microservices -->
 ├── openapi/{服务标识}.yaml   # 契约快照（整文件，未改）
+<!-- arch:monolith -->
+├── openapi/{制品标识}.yaml   # 契约快照（整文件，未改）
+<!-- arch:end -->
 ├── VERSION                   # 版本 pin + 播种日期 + 变更摘要
 └── stories-index.md          # Story ↔ operationId（脚本生成）
 ```
 
-多服务时 `openapi/` 下多个 yaml，`VERSION` 为每个服务各写一行（门禁按服务名逐行校验），
+多份契约时 `openapi/` 下多个 yaml，`VERSION` 为每份契约各写一行（门禁按 yaml 文件名逐行校验），
 `stories-index.md` 按服务分节（`## {服务}` → `### {Story}`）。
 
 **多前端线**（App + Admin 各自消费不同服务）：每个前端线一个 handoff 目录，逐条发布——
@@ -166,7 +225,11 @@ bash scripts/validate-skills.sh
 
 ## 自检清单
 
+<!-- arch:microservices -->
 - [ ] 快照与 `docs/api/{服务标识}/openapi.yaml` **内容一致**（门禁忽略换行符差异，其余任何改动都会 FAIL）
+<!-- arch:monolith -->
+- [ ] 快照与 `docs/api/{制品标识}/openapi.yaml` **内容一致**（门禁忽略换行符差异，其余任何改动都会 FAIL）
+<!-- arch:end -->
 - [ ] VERSION 指向的 commit 里**确实包含**当前契约（发布时无未提交改动）
 - [ ] 无 tag 时 VERSION 已标注「未打 tag」
 - [ ] `VERSION` 非 TBD，含 tag/SHA + 播种日期 + 变更摘要

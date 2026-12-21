@@ -1,6 +1,6 @@
 # 外部领域词表接入（JSD / HLD 条件步骤）
 
-> 发现外部词表时执行。本步骤是 JSD / HLD 写 `glossary/domain-glossary.md` 的唯一入口，只做人工确认后的增量。
+> 发现外部词表时执行。本步骤是 JSD / HLD 写 `glossary/domain-glossary.md` 的唯一入口，只做人工确认后的增量（DD 阶段发现新词条/状态机的候选提报与确认回写见 [detail-design/SKILL.md](../../detail-design/SKILL.md) 步骤 4；写入格式与 `glossary/domain-glossary.md`「使用规则」保持单点一致）。
 
 ## 1. 探测
 - 收集并去重：对话中 `@` 的词表；输入 PRD / 模块总览中指向词表的链接；模块总览内的词表 / 状态机章节；

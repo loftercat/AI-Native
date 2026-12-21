@@ -1,0 +1,2 @@
+<project><modelVersion>4.0.0</modelVersion><groupId>com.example.platform</groupId><artifactId>demo-platform</artifactId><version>1.0.0</version><packaging>pom</packaging>
+<modules><module>demo-parent</module><module>demo-common</module><module>demo-starter-web</module><module>demo-starter-http</module></modules></project>

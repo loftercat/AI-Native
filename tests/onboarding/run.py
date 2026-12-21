@@ -1,0 +1,1084 @@
+#!/usr/bin/env python3
+"""接入回归：在临时目录里按固定场景跑 scripts/onboard.py，逐项检查结果（纯标准库）。
+
+    python3 tests/onboarding/run.py                       # 用当前解释器
+    python3 tests/onboarding/run.py --python python3.9    # 指定解释器（macOS 自带的是 3.9，必须过）
+    python3 tests/onboarding/run.py --keep                # 保留临时目录，便于排查
+    python3 tests/onboarding/run.py --only 新仓          # 只跑名字里含这几个字的场景
+
+指定的解释器会同时作为子进程里的 python3 / python（校验器、epic_registry 等都用它），所以一次就能验证整条链路在该版本下能不能跑。
+退出码非 0 = 有检查没过。场景和检查项写在本文件里，改接入流程时同步加场景，不要删旧场景。
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+FIX = HERE / "fixtures"
+TPL = HERE.parents[1]                       # 模板仓根
+ONBOARD = TPL / "scripts" / "onboard.py"
+BASE_COORD = "com.example.platform:demo-parent"
+TBD_MARK = "[TBD]"
+
+results: list[tuple[str, str, bool, str]] = []
+
+
+def check(scene: str, name: str, ok: bool, detail: str = "") -> bool:
+    results.append((scene, name, bool(ok), detail))
+    print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f"：{detail}" if detail and not ok else ""))
+    return bool(ok)
+
+
+class Runner:
+    def __init__(self, python: str, root: pathlib.Path):
+        self.root = root
+        real = shutil.which(python) or python
+        self.bin = root / "_bin"
+        self.bin.mkdir(parents=True, exist_ok=True)
+        for n in ("python3", "python"):
+            link = self.bin / n
+            if not link.exists():
+                link.symlink_to(real)
+        self.env = dict(os.environ, PATH=f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
+                        PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
+        self.env.pop("CLAUDECODE", None)
+        self.version = subprocess.run([str(self.bin / "python3"), "--version"], capture_output=True, text=True).stdout.strip()
+
+    def run(self, args: list[str], cwd: pathlib.Path | None = None) -> tuple[int, str]:
+        r = subprocess.run(args, cwd=cwd, env=self.env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return r.returncode, r.stdout + r.stderr
+
+    def onboard(self, *args: str, cwd: pathlib.Path | None = None) -> tuple[int, str]:
+        return self.run([str(self.bin / "python3"), str(ONBOARD), *args], cwd=cwd)
+
+    def project_cmd(self, project: pathlib.Path, *args: str) -> tuple[int, str]:
+        return self.run([str(self.bin / "python3"), "AI-Native/scripts/onboard.py", *args], cwd=project)
+
+
+# ───────────── 工具 ─────────────
+def rd(p: pathlib.Path) -> str:
+    return p.read_text(encoding="utf-8") if p.is_file() else ""
+
+
+def landscape(project: pathlib.Path) -> str:
+    return rd(project / "AI-Native" / "backend" / "architecture" / "system-landscape.md")
+
+
+def row(text: str, prefix: str) -> str:
+    for l in text.splitlines():
+        if l.startswith(prefix):
+            return l
+    return ""
+
+
+def no_crash(scene: str, rc: int, out: str, what: str) -> bool:
+    return check(scene, f"{what}：正常退出、没有堆栈", rc in (0, 2) and "Traceback" not in out,
+                 out[-600:] if "Traceback" in out or rc not in (0, 2) else "")
+
+
+def abs_paths(obj) -> list[str]:
+    bad = []
+    if isinstance(obj, dict):
+        for v in obj.values():
+            bad += abs_paths(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            bad += abs_paths(v)
+    elif isinstance(obj, str) and (obj.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", obj) or obj.startswith("~")):
+        bad.append(obj)
+    return bad
+
+
+def committed_state_clean(scene: str, project: pathlib.Path) -> None:
+    st = project / ".ai-native" / "onboard.json"
+    data = json.loads(rd(st) or "{}")
+    bad = abs_paths(data)
+    check(scene, "入库的状态文件里没有本机绝对路径", not bad, "、".join(bad))
+
+
+def fill_conventions(src: pathlib.Path, dst: pathlib.Path, extra: dict[str, str] | None = None) -> None:
+    """复制技术约定样例；extra 按「（键）」填第一部分里当前模板新增的行（旧样例里没有的行会被跳过）。"""
+    s = rd(src)
+    for k, v in (extra or {}).items():
+        s = re.sub(r"(\| [^|\n]*（" + re.escape(k) + r"） \| )\s*(\|)", lambda m: m.group(1) + v + " " + m.group(2), s)
+    dst.write_text(s, encoding="utf-8")
+
+
+def with_template_rows(conv: pathlib.Path, dst: pathlib.Path, answers: dict[str, str]) -> bool:
+    """用当前模板重建一份技术约定：旧样例里已有的答案照搬，再按 answers 填当前模板才有的行。返回当前模板是否有这些行。"""
+    tpl = rd(TPL / "templates" / "项目技术约定模板.md")
+    old = rd(conv)
+    has = all(f"（{k}）" in tpl for k in answers)
+    out = []
+    for line in tpl.splitlines():
+        m = re.match(r"^\| ([^|]*（([^（）]+)）) \|\s*\|", line)
+        if m and m.group(2) in answers:
+            line = line.replace(f"| {m.group(1)} |  |", f"| {m.group(1)} | {answers[m.group(2)]} |", 1)
+        elif m:
+            o = row(old, f"| {m.group(1)} |")
+            if o:
+                ans = o.split("|")[2].strip()
+                line = line.replace(f"| {m.group(1)} |  |", f"| {m.group(1)} | {ans} |", 1)
+        out.append(line)
+    dst.write_text("\n".join(out), encoding="utf-8")
+    return has
+
+
+# ───────────── 场景 ─────────────
+def scene_neighbor(r: Runner) -> None:
+    """新仓 + 技术约定（第一版格式）+ 相邻老仓继承基座：本次实跑 v2 的组合。"""
+    s = "新仓+技术约定+相邻基座"
+    ws = r.root / "neighbor"
+    shutil.copytree(FIX / "base" / "demo-platform", ws / "demo-platform")
+    shutil.copytree(FIX / "old-app", ws / "old-app")
+    new = ws / "new-app"
+    new.mkdir(parents=True)
+    shutil.copy(FIX / "conv-v1.md", ws / "conv.md")
+    rc, out = r.onboard("--target", str(new), "--agent", "claude", "--conventions", str(ws / "conv.md"))
+    no_crash(s, rc, out, "接入")
+    user_part = out.split("【给 AI】")[0]
+    check(s, "基座是从相邻项目推断的：停下来问一句，不自动确认",
+          "依赖的基座" in user_part and "需要你看一眼" in user_part and "【自动确认】" not in out, user_part[-400:])
+    check(s, "推断的基座还没写进项目事实", "base_coord\"" not in rd(new / ".ai-native" / "onboard.json"))
+    check(s, "不再让用户回「对」", "「对」" not in out.split("【给 AI】")[0])
+    check(s, "架构形态的来源写技术约定，不写「来自代码」", "单体" in out and "来自代码" not in out.split("【给 AI】")[0])
+    check(s, "技术约定复制进项目 docs/技术约定.md", (new / "docs" / "技术约定.md").is_file())
+    check(s, "第一版格式的技术约定能解析（选型标「来自你的技术约定」）", out.count("来自你的技术约定") >= 4)
+    check(s, "模板仓自己的回归用例没装进项目", not (new / "AI-Native" / "tests").exists())
+    check(s, "按技术约定装单体那一套", "单体架构" in rd(new / "AI-Native/backend/skills/high-level-design/SKILL.md"))
+    bi = rd(new / "AI-Native/backend/standards/base-integration.md")
+    check(s, "找到相邻基座，基座接入规范切到「适用」", "状态：适用" in bi or "（项目规范接管）" in bi)
+    text = landscape(new)
+    for label in ("| 统一响应 |", "| 错误码 / 异常 |", "| 对外响应形态 |"):
+        line = row(text, label)
+        check(s, f"画像 {label.strip('| ')} 反引号配对", line.count("`") % 2 == 0, line)
+    ver = row(text, "| 版本属性 |")
+    check(s, "画像 §3.7「版本属性」写基座坐标而不是目录名", BASE_COORD in ver or "demo-platform" not in ver, ver)
+    check(s, "接入摘要和画像里不出现公司专属字样 xlzt", "xlzt" not in out.lower() and "xlzt" not in text.lower())
+    redis = row(text, "| Redis")
+    check(s, "技术约定里写的 [待补] 当成未定（§3.10 记 [TBD]）", "[TBD]" in redis and "[待补]" not in redis, redis)
+    e6 = row(text, "| **E-6** |")
+    check(s, "第三部分登记的 XXL-JOB 对应到 E-6，不再留在 §3.10", "XXL" in e6 and not row(text, "| XXL-JOB"), e6[-120:])
+    rc, out = r.project_cmd(new, "confirm")
+    no_crash(s, rc, out, "confirm")
+    check(s, "confirm 自检通过", "RESULT: PASSED" in out, out[-400:])
+    check(s, "结尾四件事，开新会话是必做的一步并给出第一句话", "1. 结果" in out and "2. 提交" in out and "3. 下一步怎么开口" in out
+          and "4. 开一个新会话" in out and "journey-scenario-design" in out.split("4. 开一个新会话")[-1])
+    check(s, "依赖基座：验收清单提示首个 Epic 概设前做基座接入冒烟", "基座接入冒烟" in out.split("== 接入验收")[-1])
+    bi = rd(new / "AI-Native/backend/standards/base-integration.md")
+    check(s, "基座接入规范带基座事实表和基座接入冒烟两节", "## 基座事实表" in bi and "## 基座接入冒烟" in bi)
+    check(s, "用户认可后，推断的基座坐标记进项目事实", BASE_COORD in rd(new / ".ai-native" / "onboard.json"))
+    text = landscape(new)
+    stack = "\n".join(l for l in text.splitlines() if l.startswith(("| 开发语言 |", "| 核心框架 |", "| 数据访问（ORM） |")))
+    check(s, "核心栈：Java 与 Spring Boot 版本读自基座 POM，ORM 只指向 P-3", "`21`" in stack and "`4.1.3`" in stack
+          and "见 §5.4 P-3" in stack and TBD_MARK not in stack, stack)
+    check(s, "§3.7 分页取基座的一对类", "PageReq" in row(text, "| 分页 |") and "PageResp" in row(text, "| 分页 |"), row(text, "| 分页 |"))
+    dep = row(text, "| 依赖坐标 |")
+    check(s, "§3.7 依赖坐标：锚点类所在模块、技术约定点名的、基座画像列出的都带上",
+          all(f"com.example.platform:{a}" in dep for a in ("demo-common", "demo-starter-http", "demo-starter-web")) and "demo-parent" not in dep, dep)
+    check(s, "§3.7 成功判据取自对外响应形态", "code == 0" in row(text, "| 成功判据 |"), row(text, "| 成功判据 |"))
+    check(s, "§5.1 测试栈读自基座 BOM", "JUnit 5" in row(text, "| 测试 |") and "Testcontainers" in row(text, "| 测试 |"), row(text, "| 测试 |"))
+    check(s, "验收清单不再说成功判据要等用到时问", "成功判据" not in out.split("== 接入验收")[-1], out[-500:])
+    committed_state_clean(s, new)
+    rc, out = r.project_cmd(new, "confirm", "--set", "架构形态=微服务")
+    check(s, "确认时改结构：新摘要没有要问的就接着确认，输出不自相矛盾",
+          rc == 0 and out.count("RESULT: PASSED") == 1 and "[未确认]" not in out and "[HOLD]" not in out, out[-300:])
+
+
+def scene_alone(r: Runner) -> None:
+    """机器上只有新仓：基座只能靠技术约定里写的坐标 + 用户给的位置。"""
+    s = "只有新仓+技术约定写基座坐标"
+    ws = r.root / "alone"
+    new = ws / "new-app"
+    new.mkdir(parents=True)
+    has_row = with_template_rows(FIX / "conv-v1.md", ws / "conv.md", {"基座": BASE_COORD, "E-2": "RocketMQ 5"})
+    if not check(s, "模板第一部分有「基座」一行", has_row):
+        return
+    rc, out = r.onboard("--target", str(new), "--agent", "none", "--conventions", str(ws / "conv.md"))
+    no_crash(s, rc, out, "接入")
+    check(s, "没找到基座仓时明确说出坐标并要位置，而不是悄悄退回预设",
+          BASE_COORD in out and ("没找到" in out or "找不到" in out), out[-500:])
+    shutil.copytree(FIX / "base" / "demo-platform", r.root / "elsewhere" / "deep" / "demo-platform")
+    rc, out = r.onboard("--target", str(new), "--agent", "none", "--base", str(r.root / "elsewhere" / "deep" / "demo-platform"))
+    no_crash(s, rc, out, "带 --base 重跑")
+    check(s, "技术约定写了坐标、用户给了位置：全是用户写的和读到的，自动确认", "【自动确认】" in out and "RESULT: PASSED" in out, out[-300:])
+    bi = rd(new / "AI-Native/backend/standards/base-integration.md")
+    check(s, "带上位置后基座接入规范切到「适用」", "状态：适用" in bi)
+    check(s, "基座接入规范第一行预填技术约定里的坐标", BASE_COORD in bi)
+    check(s, "技术约定第三部分固定行的答案写进 E-2", "RocketMQ 5" in row(landscape(new), "| **E-2** |"), row(landscape(new), "| **E-2** |")[-120:])
+    committed_state_clean(s, new)
+    local = new / ".ai-native" / "local.json"
+    check(s, "本机位置存在 .ai-native/local.json", "demo-platform" in rd(local))
+    check(s, "local.json 写进 .gitignore", "local.json" in rd(new / ".gitignore") + rd(new / ".ai-native" / ".gitignore"))
+    rc, out = r.project_cmd(new, "draft")
+    no_crash(s, rc, out, "项目里重跑 draft")
+    check(s, "重跑 draft 仍能找到基座（读本机位置）", "状态：适用" in rd(new / "AI-Native/backend/standards/base-integration.md")
+          and "预设" not in "".join(l for l in out.splitlines() if "数据访问" in l), out[-300:])
+    conv = new / "docs" / "技术约定.md"
+    conv.write_text(re.sub(r"(（基座） \| )[^|]*(\|)", lambda m: m.group(1) + "无 " + m.group(2), rd(conv)), encoding="utf-8")
+    rc, out = r.project_cmd(new, "draft")
+    no_crash(s, rc, out, "技术约定改成「无」后重跑 draft")
+    check(s, "技术约定改成「无」后不再用记下的基座", "**状态：不适用**" in rd(new / "AI-Native/backend/standards/base-integration.md")
+          and "base_coord" not in rd(new / ".ai-native" / "onboard.json"), out[-300:])
+
+
+def scene_existing(r: Runner) -> None:
+    s = "存量项目+中间件"
+    p = r.root / "existing"
+    shutil.copytree(FIX / "existing", p)
+    rc, out = r.onboard("--target", str(p), "--agent", "none")
+    no_crash(s, rc, out, "接入")
+    text = landscape(p)
+    check(s, "存量项目的选型是从代码推断的：停下来请用户看，不自动确认",
+          "需要你看一眼" in out and "【自动确认】" not in out, out[-300:])
+    check(s, "依赖扫描把 Redis 登记进 §3.10", bool(row(text, "| Redis")))
+    check(s, "Kafka 对应到已有选型项 E-2，不进 §3.10", not row(text, "| Kafka") and "E-2" in out)
+    rc, out = r.project_cmd(p, "confirm", "--set", "P-3=ORM: MyBatis-Plus；主键: 自增；删除: 软删",
+                            "--set", "对外响应形态=统一包装体", "--set", "内部调用响应形态=同一包装体由调用层解包",
+                            "--set", "下游错误码策略=透传", "--set", "统一响应=com.example.R",
+                            "--set", "错误码 / 异常=com.example.BizException", "--set", "P-2跨系统=无")
+    no_crash(s, rc, out, "confirm")
+    check(s, "confirm 自检通过", "RESULT: PASSED" in out, out[-400:])
+    for script in ("epic_registry.py --write", "gen_code_map.py --write"):
+        rc, out = r.run([str(r.bin / "python3"), *f"AI-Native/backend/scripts/{script}".split()], cwd=p)
+        check(s, f"{script.split()[0]} 能写文件", rc == 0 and "Traceback" not in out, out[-300:])
+    committed_state_clean(s, p)
+
+
+def scene_empty(r: Runner) -> None:
+    s = "空目录无技术约定"
+    p = r.root / "empty" / "solo"
+    p.mkdir(parents=True)
+    rc, out = r.onboard("--target", str(p), "--agent", "none", "--base", "none")
+    no_crash(s, rc, out, "接入")
+    check(s, "没有依据时问单体还是微服务", "单体还是微服务" in out)
+    rc, out = r.project_cmd(p, "confirm", "--set", "架构形态=单体")
+    no_crash(s, rc, out, "回答单体")
+    check(s, "换结构时不会一边说「接入完成」一边说「未确认」", not ("接入好了" in out and "[未确认]" in out), out[-300:])
+    rc, out = r.project_cmd(p, "confirm")
+    check(s, "换成单体后 confirm 自检通过", "RESULT: PASSED" in out, out[-400:])
+    check(s, "换成单体那一套", "单体架构" in rd(p / "AI-Native/backend/skills/high-level-design/SKILL.md"))
+    committed_state_clean(s, p)
+
+
+def scene_arch_kept(r: Runner) -> None:
+    """技术约定说单体，基座画像的 P-2 不含「进程内」：架构形态不能被基座扫描结果改成微服务。"""
+    s = "技术约定定形态+基座不含进程内"
+    ws = r.root / "archkept"
+    shutil.copytree(FIX / "base" / "demo-platform", ws / "demo-platform")
+    lf = ws / "demo-platform" / "AI-Native/backend/architecture/system-landscape.md"
+    lf.write_text(rd(lf).replace("模块间: 进程内调用；跨系统: RestClient（HTTPS）", "OpenFeign（HTTP）"), encoding="utf-8")
+    shutil.copytree(FIX / "old-app", ws / "old-app")
+    new = ws / "new-app"
+    new.mkdir(parents=True)
+    rc, out = r.onboard("--target", str(new), "--agent", "none", "--conventions", str(FIX / "conv-v1.md"))
+    no_crash(s, rc, out, "接入")
+    st = json.loads(rd(new / ".ai-native" / "onboard.json") or "{}")
+    check(s, "状态里的架构形态与装上的内容一致（都是单体）",
+          st.get("pack") == "monolith" and st.get("arch") in ("modular-monolith", "monolith"), f"arch={st.get('arch')} pack={st.get('pack')}")
+
+
+def scene_template(r: Runner) -> None:
+    s = "模板与校验器"
+    rc, out = r.onboard("template", "--check")
+    check(s, "技术约定模板与问题清单一致", rc == 0, out[-300:])
+    for line in ("backend", "frontend"):
+        rc, out = r.run(["bash", str(TPL / line / "scripts" / "validate-skills.sh"), "--quiet-tick"])
+        check(s, f"{line} 校验器通过", "RESULT: PASSED" in out, out[-300:])
+
+
+def scene_no_base(r: Runner) -> None:
+    """技术约定「基座」写「无」：相邻目录有基座也不拿来用，且不挡接入。"""
+    s = "技术约定写不依赖基座"
+    ws = r.root / "nobase"
+    shutil.copytree(FIX / "base" / "demo-platform", ws / "demo-platform")
+    shutil.copytree(FIX / "old-app", ws / "old-app")
+    new = ws / "new-app"
+    new.mkdir(parents=True)
+    if not with_template_rows(FIX / "conv-v1.md", ws / "conv.md", {"基座": "无"}):
+        check(s, "模板第一部分有「基座」一行", False)
+        return
+    rc, out = r.onboard("--target", str(new), "--agent", "none", "--conventions", str(ws / "conv.md"))
+    no_crash(s, rc, out, "接入")
+    check(s, "不依赖基座：验收清单不提基座接入冒烟", "基座接入冒烟" not in out.split("== 接入验收")[-1])
+    check(s, "基座接入规范保持「不适用」", "**状态：不适用**" in rd(new / "AI-Native/backend/standards/base-integration.md"))
+    check(s, "没有去读相邻基座", "[基座]" not in out and "demo-platform" not in out, out[-300:])
+
+
+def scene_legacy_state(r: Runner) -> None:
+    """旧格式状态文件（基座仓、模板仓位置写在 onboard.json）：下次运行自动拆到 local.json。"""
+    s = "旧状态文件迁移"
+    ws = r.root / "legacy"
+    shutil.copytree(FIX / "base" / "demo-platform", ws / "far" / "demo-platform")
+    new = ws / "new-app"
+    new.mkdir(parents=True)
+    shutil.copy(FIX / "conv-v1.md", ws / "conv.md")
+    rc, out = r.onboard("--target", str(new), "--agent", "none", "--conventions", str(ws / "conv.md"))
+    no_crash(s, rc, out, "接入")
+    st = new / ".ai-native" / "onboard.json"
+    data = json.loads(rd(st))
+    data["base"] = str(ws / "far" / "demo-platform")
+    data["template"] = str(TPL)
+    st.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    (new / ".ai-native" / "local.json").unlink(missing_ok=True)
+    rc, out = r.project_cmd(new, "draft")
+    no_crash(s, rc, out, "旧状态下重跑 draft")
+    committed_state_clean(s, new)
+    check(s, "旧的基座位置搬进 local.json 并仍然生效",
+          "demo-platform" in rd(new / ".ai-native" / "local.json")
+          and "状态：适用" in rd(new / "AI-Native/backend/standards/base-integration.md"))
+
+
+def _story(e: str, n: str, deps: str, acs: str) -> str:
+    return (f"# STORY-{e}-{n}-x\n\n| 字段 | 值 |\n|---|---|\n| 状态 | 草稿 |\n\n## 4. 验收标准（AC）\n\n{acs}\n\n"
+            f"## 5. 依赖与追溯\n\n| 类型 | 引用 |\n|---|---|\n| **阻塞依赖 Story** | {deps} |\n"
+            f"| **消费方 Story** | `STORY-{e}-099-later` |\n")
+
+
+def scene_workflow_checks(r: Runner) -> None:
+    """检查脚本 workflow_checks.py：每个子命令都能抓到问题，没有对象时明说跳过。"""
+    s = "检查脚本"
+    script = TPL / "backend" / "scripts" / "workflow_checks.py"
+    def wc(root: pathlib.Path, *args: str) -> tuple[int, str]:
+        return r.run([str(r.bin / "python3"), str(script), *args, "--root", str(root)])
+
+    empty = r.root / "wc-empty"
+    empty.mkdir()
+    rc, out = wc(empty, "all")
+    check(s, "空项目：全部跳过、不报失败、不说检查过", rc == 0 and "[PASS]" not in out and out.count("[SKIP]") >= 4
+          and "检查 0 项" in out, out[-400:])
+
+    good = r.root / "wc-good"
+    req, ts, api, ho = (good / "docs/requirements/E01", good / "docs/test-spec/E01",
+                        good / "docs/api/demo-app", good / "frontend/docs/handoff/openapi")
+    for d in (req, ts, api, ho):
+        d.mkdir(parents=True)
+    (req / "STORY-E01-001-a.md").write_text(_story("E01", "001", "无", "### AC-01：x\n### AC-02：y"), encoding="utf-8")
+    (req / "STORY-E01-002-b.md").write_text(_story("E01", "002", "`STORY-E01-001-a`", "### AC-01：x"), encoding="utf-8")
+    (req / "README-E01-交付计划.md").write_text("[卡](STORY-E01-001-a.md) [坏](../nope.md#x) [外](https://x.y) [锚](#a)", encoding="utf-8")
+    (ts / "TS-STORY-E01-001-a.md").write_text(
+        "## 2. AC → 用例追溯表\n\n| AC | 用例（测试类#方法） | 层 | 成败 |\n|---|---|---|---|\n"
+        "| AC-01 | `AIT#ok` | 集成 | 成功 |\n| AC-02 | 待定 | 单元 | 失败 |\n", encoding="utf-8")
+    (api / "openapi.yaml").write_text("openapi: 3.0.0\npaths: {}\n", encoding="utf-8")
+    (ho / "demo-app.yaml").write_text("openapi: 3.0.0\npaths: {}\n", encoding="utf-8")
+    rc, out = wc(good, "topology")
+    check(s, "拓扑：合法依赖通过", rc == 0 and "[PASS] 需求卡依赖拓扑" in out, out[-400:])
+    rc, out = wc(good, "links")
+    check(s, "链接：抓到打不开的相对链接，外链和锚点不算", rc == 1 and "nope.md" in out and "https" not in out.split("[FAIL]")[1], out[-400:])
+    rc, out = wc(good, "coverage", "--epic", "E01")
+    check(s, "AC 覆盖：有测试规格的卡通过，没有的跳过", rc == 0 and "[PASS] AC → 测试规格 STORY-E01-001" in out
+          and "[SKIP] AC → 测试规格 STORY-E01-002" in out, out[-400:])
+    rc, out = wc(good, "handoff")
+    check(s, "handoff：快照与源契约一致时通过", rc == 0 and "[PASS] handoff 快照" in out, out[-400:])
+    rc, out = wc(good, "covered", "--epic", "E01")
+    check(s, "已覆盖汇总：只收写成「类#方法」的用例", rc == 0 and "AIT#ok" in out and "待定" not in out, out[-400:])
+
+    (req / "STORY-E01-001-a.md").write_text(_story("E01", "001", "`STORY-E01-002-b`", "### AC-01：x\n### AC-02：y\n### AC-03：z"), encoding="utf-8")
+    (req / "STORY-E01-003-c.md").write_text(_story("E01", "003", "`STORY-E01-007-none`", "### AC-01：x"), encoding="utf-8")
+    (api / "openapi.yaml").write_text("openapi: 3.0.0\npaths:\n  /a: {}\n", encoding="utf-8")
+    rc, out = wc(good, "topology")
+    check(s, "拓扑：抓到序号倒挂、依赖不存在和成环", rc == 1 and "序号不小于本卡" in out and "不存在" in out and "成环" in out, out[-500:])
+    rc, out = wc(good, "coverage", "--epic", "E01")
+    check(s, "AC 覆盖：抓到测试规格漏掉的 AC", rc == 1 and "AC-03" in out, out[-400:])
+    rc, out = wc(good, "handoff")
+    check(s, "handoff：源契约变了而快照没重发时失败", rc == 1 and "不一致" in out, out[-400:])
+    prd, jsd = good / "prd.md", good / "jsd.md"
+    prd.write_text("BR-01 BR-02 EX-01 SC-10 SC-J1-2", encoding="utf-8")
+    jsd.write_text("覆盖 BR-01、EX-01、SC-10、SC-J1-2；BR-010 不算 BR-02", encoding="utf-8")
+    rc, out = wc(good, "coverage", "--source", str(prd), "--target", str(jsd))
+    check(s, "编号覆盖：全部被引用时通过", rc == 0 and "[PASS]" in out, out[-300:])
+    jsd.write_text("覆盖 BR-01、EX-01；BR-020、SC-J1-2-1", encoding="utf-8")
+    rc, out = wc(good, "coverage", "--source", str(prd), "--target", str(jsd))
+    check(s, "编号覆盖：抓到漏掉的编号（含 PRD 自带的 SC-J1-x），前缀相同的不顶替", rc == 1 and "BR-02" in out and "SC-10" in out and "SC-J1-2" in out.split("未被引用")[-1], out[-300:])
+
+    old, new = good / "prd-old.md", good / "prd-new.md"
+    old.write_text("# PRD\n## 1. 范围\n租户\n## 2. 功能\n### 2.1 创建\nBR-01\n## 修订记录\n| 版本 | 摘要 |\n|---|---|\n| 1.0 | 首版 |\n", encoding="utf-8")
+    new.write_text("# PRD\n## 1. 范围\n租户\n## 2. 功能\n### 2.1 创建\nBR-01 BR-02\n### 2.2 按城市查询\nBR-03\n## 修订记录\n| 版本 | 摘要 |\n|---|---|\n| 1.0 | 首版 |\n| 1.1 | 新增：按城市查询 |\n", encoding="utf-8")
+    rc, out = wc(good, "changes", "--old", str(old), "--new", str(new))
+    check(s, "变更比对：列出新增、改动章节和新编号，带出修订记录最后一行，修订记录本身不算改动",
+          rc == 0 and "2.2 按城市查询" in out and "2.1 创建" in out and "BR-03" in out and "新增：按城市查询" in out
+          and "  - PRD / 修订记录" not in out, out[-500:])
+    new.write_text(new.read_text(encoding="utf-8").replace("| 1.1 | 新增：按城市查询 |", "| 1.1 | 新增：按城市查询；删掉旧 BR-77 |"), encoding="utf-8")
+    rc, out = wc(good, "changes", "--old", str(old), "--new", str(new))
+    check(s, "变更比对：修订记录里提到的编号不算新编号", rc == 0 and "BR-03" in out and "BR-77" not in out.split("新出现的编号")[1].split("\n")[0], out[-500:])
+    rc, out = wc(good, "changes", "--old", str(old), "--new", str(old))
+    check(s, "变更比对：两版相同时明说没有改动", rc == 0 and "[SKIP]" in out, out[-300:])
+
+    land = good / "AI-Native" / "backend" / "architecture"
+    land.mkdir(parents=True)
+    (land / "system-landscape.md").write_text("| 缓存封装类 | [TBD] |\n| 鉴权 | 基座 |\n```\n[TBD] 代码块里的不算\n```\n", encoding="utf-8")
+    rc, out = wc(good, "tbd")
+    check(s, "列出画像里仍是 [TBD] 的行，代码块里的不算", rc == 0 and "缓存封装类" in out and "1 行仍是 [TBD]" in out, out[-300:])
+
+    # 回写候选、ADR 过期提示、不变量负向用例
+    wb = r.root / "wc-wb"
+    for d in ("docs/requirements/E01", "docs/design/E01", "docs/design/hld", "docs/test-spec/E01", "AI-Native/backend/architecture"):
+        (wb / d).mkdir(parents=True)
+    def gitc(*a: str, when: str) -> None:
+        env = dict(r.env, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+        subprocess.run(["git", "-C", str(wb), "-c", "user.name=t", "-c", "user.email=t@t", *a], env=env, capture_output=True, check=True)
+    subprocess.run(["git", "-C", str(wb), "init", "-q"], check=True, capture_output=True)
+    (wb / "docs/design/hld/HLD-EPIC-E01-x.md").write_text("| ADR-03 | 宿主事务包住基座调用 |\n", encoding="utf-8")
+    (wb / "docs/requirements/E01/STORY-E01-008-x.md").write_text(_story("E01", "008", "无", "### AC-01：x") + "\nBR-05 依据 ADR-03\n", encoding="utf-8")
+    (wb / "docs/design/E01/DD-STORY-E01-008-x.md").write_text("# DD\n## 11. 变更记录\n", encoding="utf-8")
+    (wb / "AI-Native/backend/architecture/system-landscape.md").write_text("# 画像\n", encoding="utf-8")
+    (wb / "docs/design/E01/DD-STORY-E01-002-y.md").write_text(
+        "### 1.4 不变量与约束（INV）\n\n| 编号 | 不变量 | 来源 | 守护点 | 负向用例 |\n|---|---|---|---|---|\n"
+        "| INV-01 | 版本唯一 | BR-01 | A#b | `AT#dup` |\n| INV-02 | 唯一约束 | BR-02 | uk_x | 不适用：数据库唯一约束且有迁移测试 |\n| INV-03 | 事务内禁止出站 | BF-55 | C#d | `CT#tx` |\n\n"
+        "### 10.1 回写候选\n\n| 编号 | 目标卡 | 目标工件 | 要改什么 | 依据 |\n|---|---|---|---|---|\n"
+        "| WB-E01-002-01 | STORY-E01-008 | 详设 | 事务写法按 ADR-03 新版 | ADR-03 |\n"
+        "| WB-E01-002-02 | — | 画像 | §3.10 补封装类 | BF-55 |\n"
+        "| WB-E01-002-03 | STORY-E01-009 | 需求卡 | 补 AC | 待决：D-01 |\n"
+        "| WB-{Epic编号}-{序号}-01 | | | 模板占位不算 | |\n", encoding="utf-8")
+    (wb / "docs/test-spec/E01/TS-STORY-E01-002-y.md").write_text(
+        "## 2. AC → 用例追溯表\n\n| AC | 用例（测试类#方法） | 层 | 成败 |\n|---|---|---|---|\n| AC-01 / INV-01 | `AT#dup` | 单元 | 失败 |\n"
+        "| INV-03 | `CT#tx` | 单元 | 成功 |\n\n## 7. 变更记录\n\n| 2026 | 补 INV-04 说明 |\n", encoding="utf-8")
+    gitc("add", "-A", when="2026-01-01T10:00:00+08:00")
+    gitc("commit", "-q", "-m", "init", when="2026-01-01T10:00:00+08:00")
+    (wb / "docs/design/hld/HLD-EPIC-E01-x.md").write_text("| ADR-03 | 改为基座先提交 |\n", encoding="utf-8")
+    gitc("commit", "-qam", "hld: 修订 ADR-03", when="2026-01-02T10:00:00+08:00")
+    rc, out = wc(wb, "writebacks", "--target", "STORY-E01-008")
+    check(s, "回写候选：目标卡开工前查出未关条目，模板占位行不算", rc == 1 and "WB-E01-002-01" in out and "WB-E01-002-02" not in out and "{Epic" not in out, out[-500:])
+    rc, out = wc(wb, "writebacks", "--source", "STORY-E01-002")
+    check(s, "回写候选：来源卡收尾前只查发往概设/画像/词表的条目", rc == 1 and "WB-E01-002-02" in out and "WB-E01-002-01" not in out, out[-500:])
+    rc, out = wc(wb, "all")
+    wl = [l for l in out.splitlines() if l.startswith("[") and "回写候选" in l]
+    check(s, "回写候选：all 里目标卡已开工（有详设）的报失败，目标卡没开工、来源卡没完成的只提示",
+          any(l.startswith("[FAIL]") for l in wl) and "WB-E01-002-01" in out.split("[FAIL] 回写候选")[1].split("\n[")[0]
+          and "WB-E01-002-03" in out.split("[WARN] 回写候选")[1].split("\n[")[0]
+          and "WB-E01-002-02" in out.split("[WARN] 回写候选")[1].split("\n[")[0], out[-900:])
+    (wb / "docs/design/E01/DD-STORY-E01-008-x.md").write_text("# DD\n按 WB-E01-002-01 正文里提一句不算\n## 11. 变更记录\n", encoding="utf-8")
+    rc, out = wc(wb, "writebacks", "--target", "STORY-E01-008")
+    check(s, "回写候选：编号只写在目标工件正文里不算关", rc == 1 and "WB-E01-002-01" in out, out[-300:])
+    (wb / "docs/design/E01/DD-STORY-E01-008-x.md").write_text("# DD\n## 11. 变更记录\n| 2026-01-03 | 按 WB-E01-002-01 改事务写法 |\n", encoding="utf-8")
+    rc, out = wc(wb, "writebacks", "--target", "STORY-E01-008")
+    check(s, "回写候选：目标工件的变更记录写了编号即判为已关", rc == 0 and "都已关" in out, out[-300:])
+    wb2 = r.root / "wc-wb2"
+    for d in ("docs/requirements/epics", "docs/requirements/E02", "docs/design/E02", "docs/design/hld"):
+        (wb2 / d).mkdir(parents=True)
+    (wb2 / "docs/requirements/epics/JSD-EPIC-E02-x.md").write_text("# JSD\n## 变更记录\n| d | 初版 |\n", encoding="utf-8")
+    (wb2 / "docs/design/hld/HLD-EPIC-E02-x.md").write_text(
+        "### 11.1 回写候选\n\n| 编号 | 目标卡 | 目标工件 | 要改什么 | 依据 |\n|---|---|---|---|---|\n"
+        "| WB-E02-HLD-01 | — | JSD | 补场景 | ADR-01 |\n| WB-E02-HLD-02 | — | 运行台账 | 记决定 | ADR-02 |\n| WB-E02-HLD-03 | STORY-E02-005 | 画像 | 由 005 处理 | ADR-03 |\n", encoding="utf-8")
+    (wb2 / "docs/requirements/E02/STORY-E02-001-a.md").write_text(_story("E02", "001", "无", "### AC-01：x"), encoding="utf-8")
+    (wb2 / "docs/design/E02/DD-STORY-E02-001-a.md").write_text(
+        "### 10.1 回写候选\n\n| 编号 | 目标卡 | 目标工件 | 要改什么 | 依据 |\n|---|---|---|---|---|\n"
+        "| WB-E02-001-01 | — | 001 详设 | 改别的文档 | BF-01 |\n| WB-E02-001-02 | STORY-E02-005 | 需求卡 | 卡还没展开 | BF-02 |\n", encoding="utf-8")
+    rc, out = wc(wb2, "all")
+    bad = out.split("[FAIL] 回写候选写法")[1].split("\n[")[0] if "[FAIL] 回写候选写法" in out else ""
+    late = out.split("[FAIL] 回写候选（")[1].split("\n[")[0] if "[FAIL] 回写候选（" in out else ""
+    check(s, "回写候选：目标写成台账或找不到目标文件的报「永远关不掉」，目标卡还没展开的不算",
+          "WB-E02-HLD-02" in bad and "WB-E02-001-01" in bad and "WB-E02-001-02" not in bad, out[-900:])
+    check(s, "回写候选：概设自己的条目在本 Epic 已有详设后还没关，报已过关口；写了处理卡的按那张卡", "WB-E02-HLD-01" in late and "WB-E02-HLD-03" not in late, out[-900:])
+    (wb2 / "docs/requirements/epics/JSD-EPIC-E02-x.md").write_text("# JSD\n## 变更记录\n| d | 按 WB-E02-HLD-01 补场景 |\n", encoding="utf-8")
+    rc, out = wc(wb2, "writebacks", "--epic", "E02")
+    check(s, "回写候选：目标写 JSD 的，JSD 变更记录写了编号即关", "WB-E02-HLD-01" not in out, out[-600:])
+    rc, out = r.run([str(r.bin / "python3"), str(TPL / "backend/scripts/card_ops.py"), "finish", "STORY-E02-001", "--note", "x", "--root", str(wb2)])
+    check(s, "finish：本卡写法关不掉的回写候选也拦（发往别的卡的不拦）", rc == 1 and "WB-E02-001-01" in out and "永远关不掉" in out and "WB-E02-001-02" not in out, out[-500:])
+    (wb2 / "docs/test-spec/E02").mkdir(parents=True)
+    (wb2 / "docs/test-spec/E02/TS-STORY-E02-001-a.md").write_text("## 2. AC → 用例追溯表\n\n| AC | 用例（测试类#方法） |\n|---|---|\n| AC-01 | `AT#x` |\n", encoding="utf-8")
+    with open(wb2 / "docs/design/E02/DD-STORY-E02-001-a.md", "a", encoding="utf-8") as fh:
+        fh.write("| WB-E02-001-03 | STORY-E02-001 | 需求卡 | 改 AC-01 口径 | 审查 |\n")
+    rc, out = wc(wb2, "coverage", "--epic", "E02")
+    check(s, "测试规格领先需求卡：发往本卡需求卡的回写候选没落到卡上时提示", "[WARN] 测试规格领先需求卡 STORY-E02-001" in out and "WB-E02-001-03" in out, out[-400:])
+
+    rc, out = wc(wb, "stale", "--epic", "E01")
+    check(s, "过期提示：卡最后一次提交之后，概设里它引用的那条 ADR 改了", rc == 0 and "[WARN]" in out and "STORY-E01-008 引用 ADR-03" in out, out[-400:])
+    (wb / "docs/requirements/E01/STORY-E01-009-z.md").write_text(_story("E01", "009", "无", "### AC-01：x") + "\n依据 ADR-04\n", encoding="utf-8")
+    (wb / "docs/requirements/E01/STORY-E01-007-d.md").write_text(_story("E01", "007", "无", "### AC-01：x").replace("| 状态 | 草稿 |", "| 状态 | 已完成 |") + "\n依据 ADR-03\n", encoding="utf-8")
+    (wb / "docs/design/hld/HLD-EPIC-E01-x.md").write_text("| ADR-03 | 改为基座先提交 |\n| ADR-04 | 缓存走基座 |\n", encoding="utf-8")
+    gitc("add", "-A", when="2026-01-03T10:00:00+08:00")
+    gitc("commit", "-q", "-m", "009", when="2026-01-03T10:00:00+08:00")
+    (wb / "docs/design/hld/HLD-EPIC-E01-x.md").write_text("| ADR-03 | 改为基座先提交 |\n| ADR-04 | 缓存走基座 |\n\n## 11.1 回写候选\n\n按 ADR-04 新加的说明行，ADR-03 也提一句\n", encoding="utf-8")
+    gitc("commit", "-qam", "hld: 加回写候选", when="2026-01-04T10:00:00+08:00")
+    rc, out = wc(wb, "stale", "--epic", "E01")
+    check(s, "过期提示：概设别处提到 ADR 编号不算改了那一条；已完成的卡不报",
+          "STORY-E01-009" not in out and "STORY-E01-007" not in out and "STORY-E01-008 引用 ADR-03" in out, out[-400:])
+    rc, out = wc(wb, "inv", "--epic", "E01")
+    check(s, "不变量：按行核对，成败不是失败的行不算，带理由的「不适用」放行，AC 列写「AC-01 / INV-01」算",
+          rc == 1 and "INV-03" in out and "INV-02" not in out and "INV-01" not in out, out[-400:])
+    dd2 = (wb / "docs/design/E01/DD-STORY-E01-002-y.md")
+    dd2.write_text(dd2.read_text(encoding="utf-8").replace("| INV-03 | 事务内禁止出站 | BF-55 | C#d | `CT#tx` |",
+                   "| INV-03 | 事务内禁止出站 | BF-55 | C#d | `CT#tx` |\n| INV-04 | 金额非负 | BR-03 | E#f | `ET#neg` |"), encoding="utf-8")
+    rc, out = wc(wb, "inv", "--epic", "E01")
+    check(s, "不变量：编号只写在测试规格变更记录里不算", rc == 1 and "INV-04" in out.split("只在说明")[1], out[-400:])
+
+    # 增量卡：没有测试规格时 coverage / covered / inv 读卡内「测试用例」一节；跨卡测试清单进 covered
+    inc = (TPL / "backend/skills/story-splitting/templates/increment-card-template.md").read_text(encoding="utf-8")
+    inc = inc.replace("| 状态 | 草稿 / 已确认 / 已完成", "| 状态 | 已确认 |", 1).replace("{Epic编号}", "E01")
+    inc = inc.replace("| INV-01 | | | `测试类#方法` |", "| INV-01 | 城市名精确匹配不区分全半角 | 本项目：`Q#find` | `QIT#fullWidth` |")
+    inc = inc.replace("| AC-01 | | | 成功 | | | |", "| AC-01 | `QIT#byCity` | 集成 | 成功 | | 本项目 | |\n| INV-01 | `QIT#fullWidth` | 集成 | 失败 | | 本项目 | |")
+    inc = inc.replace("### AC-01：{标题}", "### AC-01：按城市查询\n\n### AC-02：城市为空")
+    (wb / "docs/requirements/E01/STORY-E01-012-city.md").write_text(inc, encoding="utf-8")
+    rc, out = wc(wb, "coverage", "--epic", "E01")
+    check(s, "增量卡：没有测试规格时读卡内「测试用例」一节，抓到漏掉的 AC", rc == 1 and "STORY-E01-012" in out and "AC-02" in out.split("STORY-E01-012")[-1] and "还没有测试规格" not in [l for l in out.splitlines() if "012" in l][0], out[-500:])
+    (wb / "docs/test-spec/E01/IT-CROSS-E01.md").write_text("| 链路 | 用例（测试类#方法） | 层 | 涉及卡 |\n|---|---|---|---|\n| 建租户后登录 | `TenantLoginChainIT#login` | 集成 | 002、008 |\n", encoding="utf-8")
+    rc, out = wc(wb, "covered", "--epic", "E01")
+    check(s, "已覆盖汇总：收进增量卡的用例和跨卡测试清单", rc == 0 and "QIT#byCity" in out and "TenantLoginChainIT#login" in out and "跨卡" in out, out[-500:])
+    rc, out = wc(wb, "inv", "--epic", "E01")
+    check(s, "增量卡：不变量按卡内「测试用例」一节核对，不要求详设两节", "STORY-E01-012" in out and "[PASS] 不变量 → 负向用例 STORY-E01-012" in out and "详设结构 STORY-E01-012" not in out, out[-500:])
+
+    inc2 = inc.replace("| INV-01 | `QIT#fullWidth` | 集成 | 失败 | | 本项目 | |\n", "")
+    (wb / "docs/requirements/E01/STORY-E01-012-city.md").write_text(inc2, encoding="utf-8")
+    rc, out = wc(wb, "inv", "--epic", "E01")
+    check(s, "增量卡：按模板 4 列不变量表登记的 INV，测试用例里没有负向用例时报失败",
+          rc == 1 and any(l.startswith("[FAIL]") and "STORY-E01-012" in l and "INV-01" in l for l in out.splitlines()), out[-500:])
+    (wb / "docs/requirements/E01/STORY-E01-012-city.md").write_text(inc, encoding="utf-8")
+
+    # AC 覆盖只认本卡定义的 AC 标题；测试规格 §5 标了 N/A 的算写到
+    ac = r.root / "wc-ac"
+    for d in ("docs/requirements/E01", "docs/test-spec/E01"):
+        (ac / d).mkdir(parents=True)
+    (ac / "docs/requirements/E01/STORY-E01-001-a.md").write_text(_story("E01", "001", "无",
+        "### AC-01：按信用代码筛选\n\n口径同 `STORY-E01-004` AC-08，分页沿用 004 AC-06。\n\n### AC-02：提示文案"), encoding="utf-8")
+    ts_ac = ac / "docs/test-spec/E01/TS-STORY-E01-001-a.md"
+    ts_head = ("## 2. AC → 用例追溯表\n\n| AC | 用例（测试类#方法） | 层 | 成败 |\n|---|---|---|---|\n| AC-01 | `QIT#byCode` | 集成 | 成功 |\n\n"
+               "## 5. 前端-only / N/A 标注\n\n| AC | 原因 |\n|---|---|\n")
+    ts_ac.write_text(ts_head + "| AC-02 | 前端-only：只改提示文案 |\n\n## 7. 变更记录\n", encoding="utf-8")
+    rc, out = wc(ac, "coverage", "--epic", "E01")
+    check(s, "AC 覆盖：正文引用别卡的 AC 不算本卡 AC，§5 标了 N/A 的算写到",
+          rc == 0 and "[PASS] AC → 测试规格 STORY-E01-001（2 条 AC）" in out, out[-400:])
+    ts_ac.write_text(ts_head + "\n## 7. 变更记录\n\n| 2026 | 去掉 AC-02 的 N/A |\n", encoding="utf-8")
+    rc, out = wc(ac, "coverage", "--epic", "E01")
+    check(s, "AC 覆盖：§5 没标、只在变更记录里提到的 AC 仍报缺", rc == 1 and "AC-02" in out and "AC-08" not in out and "AC-06" not in out, out[-400:])
+
+    # 技能要求落盘的 Epic 级文件过命名校验
+    code = ("import sys,re; sys.path.insert(0, sys.argv[1]); import epic_registry as m; "
+            "ok = lambda a, n: any(re.fullmatch(p.replace('{E}', 'E01'), n) for p in m.DIR_PATTERNS[a]); "
+            "print(ok('test-spec', 'IT-CROSS-E01.md'), ok('qa', 'QA-SUMMARY-E01.md'), ok('qa', 'QA-SUMMARY-E02.md'))")
+    rc, out = r.run([str(r.bin / "python3"), "-c", code, str(TPL / "backend" / "scripts")])
+    check(s, "命名校验：跨卡测试清单和 Epic 级验收汇总合规，编号对不上的不合规", rc == 0 and out.strip() == "True True False", out[-300:])
+
+    # 场景覆盖：交付计划「覆盖场景」可以写范围，只比场景编号
+    jsd2, plan2 = good / "jsd2.md", good / "plan2.md"
+    jsd2.write_text("SC-J1-01 SC-J1-02 SC-J1-06 SC-J1-08 SC-J2-01 BR-01", encoding="utf-8")
+    plan2.write_text("| 001 | SC-J1-01～08 |\n| 002 | SC-J2-01 |", encoding="utf-8")
+    rc, out = wc(good, "coverage", "--source", str(jsd2), "--target", str(plan2), "--ids", r"SC-J\d+-\d+")
+    check(s, "场景覆盖：范围写法展开，只比场景编号（BR 不算）", rc == 0 and "[PASS]" in out, out[-300:])
+    plan2.write_text("| 001 | SC-J1-01～05 |\n| 002 | SC-J2-01 |", encoding="utf-8")
+    rc, out = wc(good, "coverage", "--source", str(jsd2), "--target", str(plan2), "--ids", r"SC-J\d+-\d+")
+    check(s, "场景覆盖：范围外的场景报缺", rc == 1 and "SC-J1-06" in out and "SC-J1-08" in out, out[-300:])
+
+    # 基座事实表单元格里的 \| 不当列分隔；R1 复判已取消，r1 子命令不再接受
+    r1 = r.root / "wc-r1"
+    (r1 / "AI-Native/backend/standards").mkdir(parents=True)
+    (r1 / "AI-Native/backend/standards/base-integration.md").write_text(
+        "## 基座事实表（随时追加）\n\n| 编号 | 类别 | 事实 | 出处 | 版本 | 验证方式 | 发现环节 |\n|---|---|---|---|---|---|---|\n"
+        "| BF-01 | 鉴权 | 403 | A:1 | 1.0 | 已运行（SkIT#auth） | 冒烟 |\n| BF-06 | 入口 | q \\| r | A:6 | 1.0 | 已运行（SkIT#q） | 冒烟 |\n", encoding="utf-8")
+    rc, out = wc(r1, "r1", "--target", "STORY-E01-007")
+    check(s, "R1 复判已取消：r1 子命令报用法错误", rc != 0 and "invalid choice" in out, out[-300:])
+    rc, out = wc(r1, "facts")
+    check(s, "基座事实表：单元格里的 \\| 不当列分隔", "BF-06" not in out, out[-300:])
+    cov = r1 / "cov"
+    cov.mkdir()
+    (cov / "jsd.md").write_text("# JSD\n| SC-J9-01 | x |\n引用 PRD:SC-J9-07\n\n## 变更记录\n\n| 日期 | 变更 |\n|---|---|\n| d | 删掉 SC-J9-03 |\n", encoding="utf-8")
+    (cov / "plan.md").write_text("覆盖 SC-J9-01\n", encoding="utf-8")
+    rc, out = wc(r1, "coverage", "--source", str(cov / "jsd.md"), "--target", str(cov / "plan.md"))
+    check(s, "场景覆盖：带前缀的外部编号和只在变更记录里的编号不算", rc == 0 and "SC-J9-07" not in out and "SC-J9-03" not in out, out[-300:])
+    (cov / "prd.md").write_text("# PRD\n- BR-04 规则\n- BR-05 规则\n- BR-06 规则\n- BR-07 规则\n", encoding="utf-8")
+    (cov / "jsd2.md").write_text("| SC-01 | 依据 BR-04.1 |\n| BR-05 | 本文自己的规则 |\n| BR-06 | 本文自己的 |\n| SC-02 | PRD:BR-06 |\n| SC-03 | BR-07 |\n", encoding="utf-8")
+    rc, out = wc(r1, "coverage", "--source", str(cov / "prd.md"), "--target", str(cov / "jsd2.md"))
+    check(s, "编号覆盖：引用子编号算覆盖父编号；下游表格首列也有同形编号又没带前缀引用的只提示",
+          rc == 0 and "[WARN]" in out and "BR-05" in out.split("[WARN]")[1] and "BR-04" not in out and "BR-06" not in out and "BR-07" not in out, out[-400:])
+
+    # 滚动拆卡：交付计划里「已展开」写「否」的行算没展开的卡，Epic 收尾会被拦
+    plan_tpl = (TPL / "backend/skills/story-splitting/templates/epic-plan-template.md").read_text(encoding="utf-8")
+    pd = r.root / "wc-roll" / "requirements" / "E01"
+    pd.mkdir(parents=True)
+    (pd / "README-E01-交付计划.md").write_text(plan_tpl.replace("{Epic编号}", "E01"), encoding="utf-8")
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import epic_registry as m, pathlib; "
+            "print(','.join(m.unexpanded_cards(pathlib.Path(sys.argv[2]), 'E01')))")
+    rc, out = r.run([str(r.bin / "python3"), "-c", code, str(TPL / "backend" / "scripts"), str(r.root / "wc-roll")])
+    check(s, "滚动拆卡：按交付计划模板，「已展开」写「否」的卡被认出来", rc == 0 and out.strip() == "004", out[-300:])
+
+    # 基座事实表：一行混着几种验证方式时提示拆行
+    std = wb / "AI-Native/backend/standards"
+    std.mkdir(parents=True)
+    (std / "base-integration.md").write_text(
+        "## 基座事实表（随时追加）\n\n| 编号 | 类别 | 事实 | 出处 | 版本 | 验证方式 | 发现环节 |\n|---|---|---|---|---|---|---|\n"
+        "| BF-01 | 鉴权 | 无权限码 403 | A:1 | 1.0 | 已运行（SkIT#auth） | 骨架 |\n"
+        "| BF-02 | 入口 | 查询参数生效；路由重叠 | A:2 | 1.0 | 查询参数部分已运行，路由重叠仍为读源码 | 003 |\n"
+        "| BF-03 | 入口 | 写接口同样 | A:3 | 1.0 | 推论 | 003 |\n"
+        "| BF-04 | 入口 | 写接口同样 | A:3 | 1.0 | 推论（由 BF-01 推出） | 003 |\n"
+        "| BF-05 | 部署 | 代理传协议头 | 替身 FakeProxy；部署后 curl 看 Location | 1.0 | 留到部署 | 005 |\n", encoding="utf-8")
+    rc, out = wc(wb, "facts")
+    check(s, "事实表：混写验证方式、推论没写出处的提示拆行或补全，规范的行不报",
+          rc == 0 and "[WARN]" in out and "BF-02" in out and "BF-03" in out and "BF-01：" not in out and "BF-04" not in out and "BF-05" not in out, out[-500:])
+
+    # 详设两节「没写就算通过」堵上：缺节或空节报 FAIL，写「无」放行，已完成卡只提示，正文自由文字回写候选提示
+    ds = r.root / "wc-dd"
+    for d in ("docs/requirements/E01", "docs/design/E01"):
+        (ds / d).mkdir(parents=True)
+    (ds / "docs/requirements/E01/STORY-E01-001-a.md").write_text("| 状态 | 已确认 |\n", encoding="utf-8")
+    (ds / "docs/requirements/E01/STORY-E01-002-b.md").write_text("| 状态 | 已完成 |\n", encoding="utf-8")
+    (ds / "docs/requirements/E01/STORY-E01-003-c.md").write_text("| 状态 | 已确认 |\n", encoding="utf-8")
+    (ds / "docs/design/E01/DD-STORY-E01-001-a.md").write_text("# DD\n## 1. 概述\n正文\n### 1.4 不变量与约束（INV）\n\n> 没有不变量写「无」。\n\n## 10. 风险\n另案修订：画像要补\n", encoding="utf-8")
+    (ds / "docs/design/E01/DD-STORY-E01-002-b.md").write_text("# DD\n## 1. 概述\n旧模板写的详设\n", encoding="utf-8")
+    (ds / "docs/design/E01/DD-STORY-E01-003-c.md").write_text("# DD\n### 1.4 不变量与约束（INV）\n\n无\n\n### 10.1 回写候选\n\n| 编号 | 目标卡 | 目标工件 | 要改什么 | 依据 | 状态 |\n|---|---|---|---|---|---|\n| 无 | | | | | |\n", encoding="utf-8")
+    rc, out = wc(ds, "inv", "--epic", "E01")
+    f1 = [l for l in out.splitlines() if "STORY-E01-001" in l]
+    check(s, "详设缺回写候选一节、不变量一节只有说明没写「无」：进行中的卡报失败",
+          rc == 1 and any("[FAIL]" in l and "§10.1" in l and "缺" in l for l in f1) and any("[FAIL]" in l and "§1.4" in l and "没写「无」" in l for l in f1), out[-800:])
+    check(s, "正文自由文字写了另案修订而表里没有条目：提示搬进表里", any("[WARN]" in l and "另案修订" in l for l in f1), out[-800:])
+    check(s, "已完成的卡缺这两节只提示不报失败", all("[WARN]" in l for l in out.splitlines() if "STORY-E01-002" in l) and "STORY-E01-002" in out, out[-800:])
+    check(s, "写了「无」的两节算通过", not any("STORY-E01-003" in l for l in out.splitlines()), out[-800:])
+
+    # 运行台账：缺文件、排队待修没清、要你定的没答复都拦
+    rc, out = wc(ds, "ledger", "--epic", "E01")
+    check(s, "运行台账：有需求卡却没有台账时报失败", rc == 1 and "缺 docs/requirements/E01/RUN-E01.md" in out, out[-300:])
+    led = (TPL / "backend/skills/story-splitting/templates/run-ledger-template.md").read_text(encoding="utf-8").replace("{Epic编号}", "E01")
+    (ds / "docs/requirements/E01/RUN-E01.md").write_text(led, encoding="utf-8")
+    rc, out = wc(ds, "ledger", "--epic", "E01")
+    check(s, "运行台账：用模板新建、两栏为空时通过", rc == 0 and "[PASS] 运行台账 E01" in out, out[-300:])
+    led2 = led.replace("| 卡号 | 一句话 | 来源（被审的提交 / 文档审查） | 级别 |\n|------|--------|------------------------------|------|",
+                       "| 卡号 | 一句话 | 来源（被审的提交 / 文档审查） | 级别 |\n|------|--------|------------------------------|------|\n| STORY-E01-002 | 日志脱敏 | a1b2c3d | P2 |")
+    led2 = led2.replace("| 编号 | 决定 | 可选方案与推荐 | 用户答复 | 依赖的事实 |\n|------|------|----------------|----------|------------|",
+                        "| 编号 | 决定 | 可选方案与推荐 | 用户答复 | 依赖的事实 |\n|------|------|----------------|----------|------------|\n| D-01 | 分页上限 | 100 / 500，推荐 100 | | — |\n| D-02 | 时区 | UTC+8 | 同意 | BF-03 |")
+    (ds / "docs/requirements/E01/RUN-E01.md").write_text(led2, encoding="utf-8")
+    rc, out = wc(ds, "ledger", "--epic", "E01")
+    check(s, "运行台账：排队待修没清、要你定的没答复时报失败，已答复的不算",
+          rc == 1 and "排队待修」还有 1 条" in out and "D-01" in out and "D-02" not in out, out[-400:])
+    rc, out = wc(ds, "all", "--epic", "E01")
+    ll = [l for l in out.splitlines() if "运行台账" in l]
+    check(s, "运行台账：all 里只输出一行计数的提示，不报失败",
+          len(ll) == 1 and ll[0].startswith("[WARN]") and "排队待修 1 条" in ll[0] and "未答复 1 项" in ll[0], out[-600:])
+
+    led3 = led.replace("|------|--------|------------------------------|------|", "|------|--------|------------------------------|------|\n\n- STORY-E01-003 补日志脱敏（P2）", 1)
+    (ds / "docs/requirements/E01/RUN-E01.md").write_text(led3 + "\n" * 120, encoding="utf-8")
+    rc, out = wc(ds, "ledger", "--epic", "E01")
+    check(s, "运行台账：排队写成列表也算没清；超过一百行只提示", rc == 1 and "补日志脱敏" in out and "[WARN]" in out and "一百行" in out, out[-400:])
+    (ds / "docs/design/E01/DD-STORY-E01-004-d.md").write_text("# DD\n### 1.4 不变量与约束（INV）\n\n| 编号 | 不变量 | 来源 | 守护点 | 负向用例 |\n|---|---|---|---|---|\n| INV-01 | | | | |\n\n### 10.1 回写候选\n\n- **无**\n", encoding="utf-8")
+    (ds / "docs/requirements/E01/STORY-E01-004-d.md").write_text("| 状态 | 已确认 |\n", encoding="utf-8")
+    rc, out = wc(ds, "inv", "--epic", "E01")
+    l4 = [l for l in out.splitlines() if "STORY-E01-004" in l]
+    check(s, "详设：模板留下的空 INV 行不算条目，「- **无**」算写了无", any("§1.4" in l and "[FAIL]" in l for l in l4) and not any("§10.1" in l for l in l4), out[-600:])
+
+    # 产出模板按落盘位置写链接：原样复制到项目 docs 下，指向 AI-Native 的链接都能打开
+    tp = r.root / "wc-tpl"
+    (tp / "AI-Native").mkdir(parents=True)
+    (tp / "AI-Native" / "backend").symlink_to(TPL / "backend")
+    placed = {"story-splitting/templates/story-template.md": "docs/requirements/E01/STORY-E01-001-t.md",
+              "story-splitting/templates/epic-plan-template.md": "docs/requirements/E01/README-E01-交付计划.md",
+              "journey-scenario-design/templates/jsd-template.md": "docs/requirements/epics/JSD-EPIC-E01-t.md",
+              "high-level-design/templates/epic-input-template.md": "docs/requirements/epics/EPIC-E01-t.md",
+              "detail-design/templates/design-template.md": "docs/design/E01/DD-STORY-E01-001-t.md",
+              "test-spec-alignment/templates/ts-template.md": "docs/test-spec/E01/TS-STORY-E01-001-t.md",
+              "test-data-design/templates/data-profile-template.md": "docs/qa/data-profiles/E01/DP-STORY-E01-001-t.md"}
+    for src, dst in placed.items():
+        d = tp / dst
+        d.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(TPL / "backend" / "skills" / src, d)
+    rc, out = wc(tp, "links")
+    check(s, "产出模板复制到项目落盘位置后，指向 AI-Native 的链接都能打开", rc == 0 and "[PASS] 项目内相对链接" in out, out[-600:])
+
+
+def scene_card_ops(r: Runner) -> None:
+    """卡片杂活脚本 card_ops.py：翻状态、finish 前检查、预留事实编号、按卡号归集改动。"""
+    s = "卡片杂活脚本"
+    script = TPL / "backend" / "scripts" / "card_ops.py"
+    proj = r.root / "cardops"
+    for d in ("docs/requirements/E01", "docs/design/E01", "docs/test-spec/E01", "AI-Native/backend/standards"):
+        (proj / d).mkdir(parents=True)
+    tpl_story = (TPL / "backend/skills/story-splitting/templates/story-template.md").read_text(encoding="utf-8")
+    story = proj / "docs/requirements/E01/STORY-E01-003-x.md"
+    story.write_text(re.sub(r"^\| 状态 \|[^\n]*", "| 状态 | 草稿 |", tpl_story, count=1, flags=re.M), encoding="utf-8")
+    dd = proj / "docs/design/E01/DD-STORY-E01-003-x.md"
+    dd.write_text("# DD\n\n| 字段 | 值 |\n|---|---|\n| 状态 | 评审中 |\n\n## 10.1 回写候选\n\n| 编号 | 目标卡 | 目标工件 | 要改什么 | 依据 |\n|---|---|---|---|---|\n"
+                  "| WB-E01-003-01 | — | 画像 | 补封装类 | BF-60 |\n\n## 11. 变更记录\n\n| 日期 | 变更 | 作者 |\n|------|------|------|\n| | | |\n", encoding="utf-8")
+    ts = proj / "docs/test-spec/E01/TS-STORY-E01-003-x.md"
+    ts.write_text("# TS\n\n| 字段 | 值 |\n|---|---|\n| 状态 | 草稿 |\n\n## 2. AC → 用例追溯表\n\n| AC | 用例（测试类#方法） | 层 | 成败 |\n|---|---|---|---|\n"
+                  "| AC-01 | `FooIT#creates` | 集成 | 成功 |\n\n### 2.1 反证表\n\n"
+                  + [l for l in (TPL / "backend/skills/test-spec-alignment/templates/ts-template.md").read_text(encoding="utf-8").splitlines() if l.startswith("| 用例（测试类#方法） | 改坏")][0]
+                  + "\n|---|---|---|---|\n| `BarTest#rejectsDup` | 去掉查重 | 只有它断言 409，`Props#dupFlag` 为真 | 红 |\n", encoding="utf-8")
+    land = proj / "AI-Native/backend/architecture"
+    land.mkdir(parents=True)
+    (land / "system-landscape.md").write_text("# 画像\n", encoding="utf-8")
+    shutil.copy(TPL / "backend/standards/base-integration.md", proj / "AI-Native/backend/standards/base-integration.md")
+    run = lambda *a: r.run([str(r.bin / "python3"), str(script), *a, "--root", str(proj)])
+    rc, out = run("confirm", "STORY-E01-003", "--what", "dd")
+    check(s, "confirm 不写闭环摘要时拒绝", rc != 0, out[-200:])
+    rc, out = run("finish", "STORY-E01-003", "--note", "代码审查闭环")
+    check(s, "finish：详设、测试规格没确认、回写候选没关时拒绝，并逐条说明", rc == 1 and "DD-STORY-E01-003" in out and "TS-STORY-E01-003" in out
+          and "WB-E01-003-01" in out and "| 状态 | 草稿 |" in rd(story), out[-500:])
+    rc, out = run("confirm", "STORY-E01-003", "--what", "dd,ts", "--note", "DD/TS 审查闭环")
+    check(s, "confirm：详设和测试规格一起改为已确认，变更记录追加一行、模板空行去掉",
+          rc == 0 and "| 状态 | 已确认 |" in rd(dd) and "| 状态 | 已确认 |" in rd(ts) and "DD/TS 审查闭环" in rd(dd) and "| | | |" not in rd(dd), out[-300:])
+    (land / "system-landscape.md").write_text("# 画像\n## 变更记录\n| 2026 | 按 WB-E01-003-01 补封装类 |\n", encoding="utf-8")
+    rc, out = run("finish", "STORY-E01-003", "--note", "代码审查 L2 闭环")
+    check(s, "finish：测试规格写的「测试类#方法」在代码里找不到时拒绝", rc == 1 and "FooIT#creates" in out and "BarTest#rejectsDup" in out, out[-500:])
+    (proj / "app/src/test/java/x").mkdir(parents=True)
+    ts.write_text(rd(ts).replace("| AC-01 | `FooIT#creates` | 集成 | 成功 |", "| AC-01 | `FooIT#creates` | 集成 | 成功 |\n| AC-01 | `FooIT.Dup#rejected` | 集成 | 失败 |")
+                  + "\n## 7. 变更记录\n\n| 日期 | 变更 |\n|---|---|\n| 2026 | 用例由 `FooIT#dupFails` 改名为 `FooIT.Dup#rejected` |\n", encoding="utf-8")
+    (proj / "app/src/test/java/x/FooIT.java").write_text("class FooIT { @Test void creates() {} @Nested class Dup { @Test void rejected() {} } }", encoding="utf-8")
+    (proj / "app/src/test/java/x/BarTest.java").write_text("class BarTest { @Test void rejectsDup() {} }", encoding="utf-8")
+    ts.write_text(rd(ts).replace("| AC-01 | `FooIT#creates` | 集成 | 成功 |", "| AC-01 | `FooIT#creates` | 集成 | 成功 `Props#defaultId` 为空 |"), encoding="utf-8")
+    rc, out = run("finish", "STORY-E01-003", "--note", "代码审查 L2 闭环")
+    check(s, "finish：嵌套测试类到外层类文件里找，变更记录里的旧方法名、预期列里的「类#属性」都不算", rc == 0, out[-300:])
+    check(s, "finish：条件满足后需求卡改为已完成", rc == 0 and "| 状态 | 已完成 |" in rd(story) and "代码审查 L2 闭环" in rd(story), out[-300:])
+    bi = proj / "AI-Native/backend/standards/base-integration.md"
+    with open(bi, "a", encoding="utf-8") as fh:
+        fh.write("")
+    txt = rd(bi).replace("|------|------|------------------------------|-----------------|----------|----------|",
+                         "|------|------|------------------------------|-----------------|----------|----------|\n| BF-12 | 鉴权 | x | y | z | 读源码 | 接入 |", 1)
+    bi.write_text(txt, encoding="utf-8")
+    rc, out = run("reserve-bf", "STORY-E01-003", "--size", "5")
+    rc2, out2 = run("reserve-bf", "STORY-E01-004")
+    rc3, out3 = run("reserve-bf", "STORY-E01-003")
+    check(s, "预留事实编号：从现有最大号之后开始，号段不重叠，同一张卡不重复预留",
+          rc == rc2 == rc3 == 0 and "BF-13～BF-17" in out and "BF-18～BF-27" in out2 and "已经预留过" in out3
+          and rd(bi).count("| STORY-E01-003 |") == 1, out + out2 + out3)
+    rc, out = run("reserve-bf", "STORY-E01-003", "--more", "--size", "3")
+    rc2, out2 = run("reserve-bf", "STORY-E01-003 x")
+    check(s, "预留事实编号：--more 给同一张卡追加一段、接着全部号段往后排；卡号写错拒绝",
+          rc == 0 and "BF-28～BF-30" in out and "| STORY-E01-003（追加） |" in rd(bi) and rc2 == 1 and "卡号" in out2, out + out2)
+    subprocess.run(["git", "-C", str(proj), "init", "-q"], check=True, capture_output=True)
+    (proj / "src").mkdir()
+    (proj / "src/A.java").write_text("x", encoding="utf-8")
+    (proj / "docs/requirements/E01/STORY-E01-004-y.md").write_text("x", encoding="utf-8")
+    rc, out = run("files", "STORY-E01-003")
+    check(s, "按卡号归集：本卡、别的卡、归属不明分三组，默认不暂存",
+          rc == 0 and "TS-STORY-E01-003-x.md" in out.split("别的卡的")[0] and "STORY-E01-004-y.md" in out.split("别的卡的")[1].split("归属不明")[0]
+          and "src/A.java" in out.split("归属不明")[1], out[-600:])
+
+
+def _git_commit_all(path: pathlib.Path) -> None:
+    if not (path / ".git").exists():
+        subprocess.run(["git", "init", "-q"], cwd=path, check=True, capture_output=True)
+    subprocess.run(["git", "add", "-A"], cwd=path, check=True, capture_output=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], cwd=path, check=True, capture_output=True)
+
+
+def _fhash(r: Runner, f: pathlib.Path) -> str:
+    code = "import sys; sys.path.insert(0, sys.argv[1]); import onboard; print(onboard.fhash(open(sys.argv[2], 'rb').read()))"
+    return r.run([str(r.bin / "python3"), "-c", code, str(TPL / "scripts"), str(f)])[1].strip()
+
+
+def _tpl_old_version(path: str) -> str:
+    """模板仓里这个文件和当前不同的一个旧版内容（没有就返回空）。"""
+    cur = rd(TPL / path)
+    for rv in subprocess.run(["git", "log", "--format=%H", "--", path], cwd=TPL, capture_output=True, text=True).stdout.split()[1:]:
+        old = subprocess.run(["git", "show", f"{rv}:{path}"], cwd=TPL, capture_output=True, text=True, encoding="utf-8").stdout
+        if old and old != cur and "<!-- arch:" not in old:
+            return old
+    return ""
+
+
+def scene_upgrade(r: Runner) -> None:
+    """模板升级：默认预演、--apply 写入；没改过的换新、模板没动的不提示、项目删掉的不装回、项目段落保留、早期项目按模板历史识别。"""
+    s = "模板升级"
+    proj = r.root / "upgrade-app"
+    proj.mkdir()
+    rc, out = r.onboard("--target", str(proj), "--agent", "none")
+    no_crash(s, rc, out, "接入")
+    st = json.loads(rd(proj / ".ai-native/onboard.json") or "{}")
+    hashes = json.loads(rd(proj / ".ai-native/template-files.json") or "{}")
+    check(s, "接入时记下模板提交号和日期", len(st.get("template_rev", "")) == 40 and re.match(r"\d{4}-\d{2}-\d{2}$", st.get("template_date", "")), str(st)[:300])
+    check(s, "接入时记下每个装进项目的文件和项目根入口的校验值", "backend/rules/code-review.md" in hashes and "../AGENTS.md" in hashes, str(list(hashes))[:300])
+    _git_commit_all(proj)
+    rc, out = r.onboard("upgrade", "--target", str(proj))
+    check(s, "刚接入就预演：没有要换、要手工合并的文件", rc == 0 and "替换 0 个" in out and "新增 0 个" in out and "手工合并" not in out, out[-600:])
+    ai = proj / "AI-Native"
+    old_rule, mine, gone_f = ai / "backend/rules/code-review.md", ai / "backend/rules/story-review.md", ai / "backend/rules/retired.md"
+    old_rule.write_text("旧版规则\n", encoding="utf-8")                       # 模拟旧版模板装的、项目没改过
+    hashes["backend/rules/code-review.md"] = _fhash(r, old_rule)
+    mine.write_text(rd(mine) + "\n项目自己加的一行\n", encoding="utf-8")       # 项目改过、模板没变
+    both = ai / "backend/rules/change-intake.md"                             # 项目改过、模板也变了
+    both.write_text(rd(both) + "\n项目改的\n", encoding="utf-8")
+    hashes["backend/rules/change-intake.md"] = "0" * 64
+    gone_f.write_text("x", encoding="utf-8")                                 # 模板后来删掉的文件
+    hashes["backend/rules/retired.md"] = _fhash(r, gone_f)
+    (ai / "backend/rules/memory-safe-io.md").unlink()                        # 新版模板新增的文件（校验值表里没有）
+    hashes.pop("backend/rules/memory-safe-io.md", None)
+    shutil.rmtree(ai / "backend/skills/legacy-test-migration")              # 项目裁剪掉的技能
+    land = ai / "backend/architecture/system-landscape.md"
+    land.write_text(rd(land) + "\n项目事实\n", encoding="utf-8")
+    (proj / ".ai-native/template-files.json").write_text(json.dumps(hashes), encoding="utf-8")
+    old = subprocess.run(["git", "log", "-1", "--format=%H", "HEAD~1"], cwd=TPL, capture_output=True, text=True).stdout.strip()
+    st.update({"template_rev": old, "template_date": "2000-01-01"})
+    (proj / ".ai-native/onboard.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    rc, out = r.onboard("upgrade", "--target", str(proj))
+    check(s, "默认只预演，不改文件", rc == 0 and "旧版规则" in rd(old_rule) and "只是预演" in out, out[-600:])
+    rc, out = r.onboard("upgrade", "--target", str(proj), "--apply")
+    check(s, "工作区有未提交改动时 --apply 停下", rc == 1 and "未提交" in out and "旧版规则" in rd(old_rule), out[-400:])
+    _git_commit_all(proj)
+    rc, out = r.onboard("upgrade", "--target", str(proj), "--apply")
+    no_crash(s, rc, out, "升级")
+    def section_of(title: str) -> str:
+        return out.split(title)[1].split("\n[升级]")[0] if title in out else ""
+    check(s, "项目没改过的文件换成新版，按名字列出", "旧版规则" not in rd(old_rule) and "L0" in rd(old_rule) and "backend/rules/code-review.md" in section_of("替换成新版"), out[-900:])
+    check(s, "项目改过、模板没变的：不动，也不提示", "项目自己加的一行" in rd(mine) and "story-review.md" not in out, out[-900:])
+    check(s, "两边都改过的：不动，列进「手工合并」", "项目改的" in rd(both) and "change-intake.md" in section_of("手工合并"), out[-900:])
+    check(s, "新版新增的文件装上并列出名字", (ai / "backend/rules/memory-safe-io.md").is_file() and "memory-safe-io.md" in section_of("新增（"), out[-900:])
+    check(s, "项目裁剪掉的技能不装回，只列出", not (ai / "backend/skills/legacy-test-migration").exists()
+          and "legacy-test-migration" in section_of("项目删掉的") and "legacy-test-migration" not in section_of("新增（"), out[-900:])
+    check(s, "模板删掉的文件列出来，不自动删", gone_f.is_file() and "backend/rules/retired.md" in section_of("已删除"), out[-900:])
+    check(s, "项目资产（画像）不碰", "项目事实" in rd(land))
+    check(s, "列出跨过的模板提交和升级说明", "跨过的模板提交" in out and "升级说明" in out, out[-800:])
+    st2 = json.loads(rd(proj / ".ai-native/onboard.json") or "{}")
+    head = subprocess.run(["git", "log", "-1", "--format=%H"], cwd=TPL, capture_output=True, text=True).stdout.strip()
+    check(s, "升级后记下新的模板提交号", st2.get("template_rev") == head, str(st2)[:200])
+    _git_commit_all(proj)
+    rc, out = r.onboard("upgrade", "--target", str(proj))
+    check(s, "再预演一次：没有要替换的，项目改过而模板没变的不再列出", "替换 0 个" in out and "story-review.md" not in out, out[-600:])
+
+    # 入口模板和项目根 AGENTS.md 都是旧版、项目没改过：一次 --apply 就把根入口升到新版
+    root_ag, ag_tpl = proj / "AGENTS.md", ai / "templates/AGENTS.template.md"
+    fresh = rd(root_ag)
+    root_ag.write_text("旧版入口\n", encoding="utf-8")
+    ag_tpl.write_text("旧版入口模板\n", encoding="utf-8")
+    hashes = json.loads(rd(proj / ".ai-native/template-files.json"))
+    hashes["../AGENTS.md"], hashes["templates/AGENTS.template.md"] = _fhash(r, root_ag), _fhash(r, ag_tpl)
+    (proj / ".ai-native/template-files.json").write_text(json.dumps(hashes), encoding="utf-8")
+    _git_commit_all(proj)
+    rc, out = r.onboard("upgrade", "--target", str(proj), "--apply")
+    check(s, "入口模板也是旧版时，项目根 AGENTS.md 一次升级就换成新版", rc == 0 and rd(root_ag) == fresh and "旧版入口模板" not in rd(ag_tpl), out[-600:])
+    _git_commit_all(proj)
+
+    # 新版模板删掉或改名了项目段落标记：项目里那段有内容就不自动替换，列进手工合并
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import onboard as o; "
+            "cur = b'x\\n<!-- project:facts -->\\n| BF-01 |\\n<!-- /project:facts -->\\n'; "
+            "print(o.lost_blocks(b'y\\n<!-- project:fact -->\\n<!-- /project:fact -->\\n', cur), "
+            "o.lost_blocks(b'y\\n<!-- project:facts -->\\n<!-- /project:facts -->\\n', cur))")
+    rc, out = r.run([str(r.bin / "python3"), "-c", code, str(TPL / "scripts")])
+    check(s, "新版模板没有项目段落 facts 时认出来会丢内容，标记还在时不误报", rc == 0 and out.strip() == "['facts'] []", out[-300:])
+    rc, out = r.run([str(r.bin / "python3"), "-c", "import sys; sys.path.insert(0, sys.argv[1]); import onboard as o, inspect; "
+                     "src = inspect.getsource(o.upgrade); print(src.index('lost_blocks(new, cur)') < src.index('rec and h_cur == rec'))", str(TPL / "scripts")])
+    check(s, "升级时先查项目段落会不会丢，再按「项目没改过」替换", out.strip() == "True", out[-300:])
+
+    # 滚动拆卡：还有没展开的卡时，--status 和门禁都不说「可以收尾」；Epic 标已完成会报失败
+    epics, e01 = proj / "docs/requirements/epics", proj / "docs/requirements/E01"
+    epics.mkdir(parents=True, exist_ok=True)
+    e01.mkdir(parents=True, exist_ok=True)
+    card = ("# Epic：EPIC-E01-demo\n\n| 字段 | 值 |\n|------|-----|\n| 编号 | `E01` |\n| 名称 | 演示 |\n| slug | `demo` |\n| 状态 | 已确认 |\n"
+            "| 交付状态 | 进行中 |\n| 前置 Epic | — |\n| 目标版本 | `0.1.0` |\n")
+    (epics / "EPIC-E01-demo.md").write_text(card, encoding="utf-8")
+    (e01 / "STORY-E01-001-a.md").write_text("# STORY-E01-001-a\n\n| 字段 | 值 |\n|---|---|\n| 状态 | 已完成 |\n", encoding="utf-8")
+    plan = rd(TPL / "backend/skills/story-splitting/templates/epic-plan-template.md").replace("{Epic编号}", "E01")
+    (e01 / "README-E01-交付计划.md").write_text(plan, encoding="utf-8")
+    reg = [str(r.bin / "python3"), "AI-Native/backend/scripts/epic_registry.py"]
+    rc, out = r.run(reg + ["--status"], cwd=proj)
+    check(s, "滚动拆卡：--status 在还有没展开的卡时建议展开下一波，不说可以收尾", "没展开" in out and "可以收尾发版" not in out, out[-600:])
+    rc, out = r.run(reg, cwd=proj)
+    check(s, "滚动拆卡：门禁提示展开下一波", "没展开" in out and "可收尾" not in out, out[-600:])
+    (epics / "EPIC-E01-demo.md").write_text(card.replace("| 交付状态 | 进行中 |", "| 交付状态 | 已完成 |"), encoding="utf-8")
+    rc, out = r.run(reg, cwd=proj)
+    check(s, "滚动拆卡：Epic 标了已完成却还有没展开的卡，门禁报失败", rc != 0 and "还有没展开的卡" in out, out[-600:])
+
+    # 校验器第 1b 步：规则里写死 Agent 工具名会被拦
+    bad = ai / "backend/rules/tool-name.md"
+    bad.write_text("派发时用 invoke_subagent 开子代理\n", encoding="utf-8")
+    rc, out = r.run(["bash", "AI-Native/backend/scripts/validate-skills.sh", "--quiet-tick"], cwd=proj)
+    check(s, "校验器拦住写死的工具名", rc != 0 and "写死了工具名" in out and "tool-name.md" in out, out[-400:])
+    bad.unlink()
+
+
+def scene_upgrade_base(r: Runner) -> None:
+    """依赖基座的项目：规范里的项目段落（必答项、事实行、编号预留）不算改动，升级换规则文字、保留项目内容；早期项目按模板历史识别。"""
+    s = "模板升级（基座项目与早期项目）"
+    ws = r.root / "upg-base"
+    proj = ws / "app"
+    proj.mkdir(parents=True)
+    shutil.copytree(FIX / "base" / "demo-platform", ws / "demo-platform")
+    rc, out = r.onboard("--target", str(proj), "--agent", "none", "--base", str(ws / "demo-platform"))
+    no_crash(s, rc, out, "接入")
+    ai = proj / "AI-Native"
+    bi = ai / "backend/standards/base-integration.md"
+    check(s, "基座接入规范切到「适用」且带项目段落标记", "状态：适用" in rd(bi) and "<!-- project:facts -->" in rd(bi) and "<!-- project:head -->" in rd(bi))
+    txt = rd(bi).replace("|------|------|------------------------------|-----------------|----------|----------|\n<!-- /project:facts -->",
+                         "|------|------|------------------------------|-----------------|----------|----------|\n| BF-01 | 鉴权 | 无权限码 403 | A:1 | 1.0 | 读源码 | 接入 |\n<!-- /project:facts -->")
+    bi.write_text(txt, encoding="utf-8")
+    rc, out = r.run([str(r.bin / "python3"), "AI-Native/backend/scripts/card_ops.py", "reserve-bf", "STORY-E01-003"], cwd=proj)
+    check(s, "编号预留写进项目段落里", rc == 0 and rd(bi).index("### 编号预留") < rd(bi).index("<!-- /project:reserve -->"), out[-300:])
+    _git_commit_all(proj)
+    rc, out = r.onboard("upgrade", "--target", str(proj))
+    check(s, "加了事实行和预留后预演：基座接入规范不算项目改过", "base-integration.md" not in out.split("升级说明")[0] and "替换 0 个" in out, out[-600:])
+    # 模拟旧版模板：规则文字不同、项目段落相同
+    old_txt = rd(bi).replace("**一行只写一个能断言的结论**", "**旧版的一句规则**")
+    bi.write_text(old_txt, encoding="utf-8")
+    hashes = json.loads(rd(proj / ".ai-native/template-files.json"))
+    hashes["backend/standards/base-integration.md"] = _fhash(r, bi)
+    (proj / ".ai-native/template-files.json").write_text(json.dumps(hashes), encoding="utf-8")
+    _git_commit_all(proj)
+    rc, out = r.onboard("upgrade", "--target", str(proj), "--apply")
+    t = rd(bi)
+    check(s, "升级换掉规则文字，事实行、编号预留、必答项结论原样保留",
+          "旧版的一句规则" not in t and "一行只写一个能断言的结论" in t and "| BF-01 | 鉴权 | 无权限码 403" in t
+          and "STORY-E01-003" in t and "状态：适用" in t, out[-600:] + t[:400])
+
+    # 早期接入的项目：没有校验值表、没记版本
+    _git_commit_all(proj)
+    (proj / ".ai-native/template-files.json").unlink()
+    st = json.loads(rd(proj / ".ai-native/onboard.json"))
+    st.pop("template_rev", None)
+    st.pop("template_date", None)
+    (proj / ".ai-native/onboard.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    rc, out = r.onboard("--target", str(proj), "--agent", "none")
+    st = json.loads(rd(proj / ".ai-native/onboard.json"))
+    check(s, "早期项目重跑接入（一个文件都没复制）不把版本号记成最新", "template_rev" not in st, str(st)[:200])
+    oldp = "backend/rules/code-review.md"
+    oldv = _tpl_old_version(oldp)
+    if not check(s, "模板仓里能找到 code-review.md 的旧版", bool(oldv)):
+        return
+    (ai / oldp).write_text(oldv, encoding="utf-8")
+    agents = proj / "AGENTS.md"
+    agents.write_text(rd(agents) + "\n旧入口里的一句\n", encoding="utf-8")
+    _git_commit_all(proj)
+    rc, out = r.onboard("upgrade", "--target", str(proj))
+    check(s, "早期项目：内容等于模板旧版的文件认出来、换成新版", oldp in out.split("等于模板旧版")[1].split("\n[升级")[0] if "等于模板旧版" in out else False, out[-900:])
+    check(s, "早期项目：项目根 AGENTS.md 列进对照清单", "AGENTS.md（项目根入口" in out, out[-900:])
+
+
+def scene_lines(r: Runner) -> None:
+    """只接一条线：指向另一条线的链接换成文字说明、不装用不到的后端入口模板、完成提示按装的线说；两条线都接时原样。"""
+    s = "只接一条线"
+    fe, be, both = r.root / "lines-fe", r.root / "lines-be", r.root / "lines-both"
+    for d in (fe, be, both):
+        d.mkdir()
+    rc, out = r.onboard("--target", str(fe), "--lines", "frontend", "--agent", "none")
+    no_crash(s, rc, out, "只接前端线")
+    readme = rd(fe / "AI-Native/README.md")
+    check(s, "只接前端：不装后端入口模板", not (fe / "AI-Native/templates/AGENTS.template.md").exists())
+    check(s, "只接前端：根 README 里指向后端线的链接换成文字说明", "](backend/" not in readme and "接了后端线才有" in readme, readme[:300])
+    check(s, "只接前端：ONBOARDING 里没有指向后端线的链接", "](backend/" not in rd(fe / "AI-Native/ONBOARDING.md"))
+    check(s, "只接前端：完成提示按前端技能说，不提后端技能和脚本",
+          "frontend-story-splitting" in out and "journey-scenario-design" not in out and "epic_registry" not in out, out[-600:])
+    check(s, "只接前端：项目根入口指向前端执行节奏规则", "frontend/rules/execution-cadence.md" in rd(fe / "AGENTS.md"))
+    rc, out = r.onboard("--target", str(be), "--lines", "backend", "--agent", "none", "--base", "none")
+    no_crash(s, rc, out, "只接后端线")
+    readme = rd(be / "AI-Native/README.md")
+    check(s, "只接后端：项目根入口文档地图里没有前端线", "AI-Native/frontend/" not in rd(be / "AGENTS.md"))
+    check(s, "只接后端：根 README 里指向前端线的链接换成文字说明", "](frontend/" not in readme and "接了前端线才有" in readme, readme[:300])
+    check(s, "只接后端：后端文档里没有指向前端线的链接",
+          not any("](../frontend/" in rd(be / "AI-Native/backend" / f) for f in ("README.md", "USAGE.md", "Skill清单与栈依赖.md")))
+    for d in (fe, be):
+        _git_commit_all(d)
+        rc, out = r.onboard("upgrade", "--target", str(d))
+        check(s, f"{d.name} 刚接入就预演：没有要换、要新增的文件", rc == 0 and "替换 0 个" in out and "新增 0 个" in out, out[-500:])
+    # 旧版接入的只接后端项目：README 还是带前端链接的原文、项目没改过 → 升级换成处理过的版本
+    (be / "AI-Native/README.md").write_text(rd(TPL / "README.md"), encoding="utf-8")
+    hashes = json.loads(rd(be / ".ai-native/template-files.json"))
+    hashes["README.md"] = _fhash(r, be / "AI-Native/README.md")
+    (be / ".ai-native/template-files.json").write_text(json.dumps(hashes), encoding="utf-8")
+    _git_commit_all(be)
+    rc, out = r.onboard("upgrade", "--target", str(be), "--apply")
+    check(s, "旧版接入的只接后端项目：升级把 README 里的前端链接换成文字说明", rc == 0 and "](frontend/" not in rd(be / "AI-Native/README.md"), out[-500:])
+    # 早期接入（没记校验值）的只接后端项目：README 是旧版安装脚本装的（没处理跨线链接）也认成模板旧版
+    old_readme = subprocess.run(["git", "show", "HEAD:README.md"], cwd=TPL, capture_output=True, text=True, encoding="utf-8").stdout
+    (be / "AI-Native/README.md").write_text(old_readme, encoding="utf-8")
+    (be / ".ai-native/template-files.json").unlink()
+    st = json.loads(rd(be / ".ai-native/onboard.json"))
+    st.pop("template_rev", None)
+    st.pop("template_date", None)
+    (be / ".ai-native/onboard.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    _git_commit_all(be)
+    rc, out = r.onboard("upgrade", "--target", str(be))
+    sec = out.split("等于模板旧版")[1].split("\n[升级")[0] if "等于模板旧版" in out else ""
+    check(s, "早期只接后端项目：旧版装的 README 认成模板旧版、自动换新", "README.md" in sec.split("\n  ") or "  README.md" in sec, out[-900:])
+    # 追加另一条线：没改过的文档换回链接，入口按两条线重新生成
+    be2, fe2 = r.root / "lines-be2", r.root / "lines-fe2"
+    be2.mkdir()
+    fe2.mkdir()
+    r.onboard("--target", str(be2), "--lines", "backend", "--agent", "none", "--base", "none")
+    rc, out = r.onboard("--target", str(be2), "--lines", "frontend", "--agent", "none")
+    check(s, "只接后端再追加前端：README、后端 USAGE 的「接了前端线才有」换回链接",
+          "接了前端线才有" not in rd(be2 / "AI-Native/README.md") and "](../frontend/USAGE.md)" in rd(be2 / "AI-Native/backend/USAGE.md"), out[-600:])
+    check(s, "只接后端再追加前端：项目根入口补回前端线一行", "AI-Native/frontend/README.md" in rd(be2 / "AGENTS.md"), out[-600:])
+    r.onboard("--target", str(fe2), "--lines", "frontend", "--agent", "none")
+    rc, out = r.onboard("--target", str(fe2), "--lines", "backend", "--agent", "none", "--base", "none")
+    check(s, "只接前端再追加后端：入口换成完整入口、装上入口模板、链接换回",
+          "编码约束" in rd(fe2 / "AGENTS.md") and (fe2 / "AI-Native/templates/AGENTS.template.md").is_file()
+          and "接了后端线才有" not in rd(fe2 / "AI-Native/README.md"), out[-600:])
+    rc, out = r.onboard("--target", str(both), "--lines", "backend,frontend", "--agent", "none", "--base", "none")
+    no_crash(s, rc, out, "两条线都接")
+    check(s, "两条线都接：链接原样，入口有前端线", "](frontend/README.md)" in rd(both / "AI-Native/README.md")
+          and "接了前端线才有" not in rd(both / "AI-Native/README.md") and "接了后端线才有" not in rd(both / "AI-Native/README.md") and "AI-Native/frontend/README.md" in rd(both / "AGENTS.md"))
+
+
+def scene_openapi_merge(r: Runner) -> None:
+    """契约合并脚本 merge_openapi_delta.py：已有 path 下追加方法、保留注释、默认只预演、冲突阻断、悬空引用不落盘。"""
+    s = "契约合并脚本"
+    script = TPL / "backend" / "scripts" / "merge_openapi_delta.py"
+    d = r.root / "oas"
+    d.mkdir()
+    target = d / "openapi.yaml"
+    base = ("openapi: 3.0.3\ninfo:\n  title: demo\n  version: 0.1.0\n# 主契约注释要保留\ntags:\n  - name: order\npaths:\n"
+            "  /orders:\n    post:\n      operationId: createOrder\n      x-stories: [STORY-E01-001]\n      tags: [order]\n      responses:\n        '200':\n"
+            "          description: ok\n          content:\n            application/json:\n              schema:\n"
+            "                $ref: '#/components/schemas/Order'\ncomponents:\n  schemas:\n    Order:\n      type: object\n"
+            "      properties:\n        id:\n          type: string\n")
+    target.write_text(base, encoding="utf-8")
+    run = lambda *a: r.run([str(r.bin / "python3"), str(script), "--target", str(target), *a])
+    rc, out = run("--check-only")
+    check(s, "校验：合法主契约通过", rc == 0, out[-300:])
+    delta = d / "delta.yaml"
+    delta.write_text("paths:\n  /orders:\n    get:\n      operationId: listOrders\n      x-stories: [STORY-E01-002]\n      tags: [order]\n      responses:\n        '200':\n"
+                     "          description: ok\n          content:\n            application/json:\n              schema:\n"
+                     "                $ref: '#/components/schemas/OrderPage'\ncomponents:\n  schemas:\n    OrderPage:\n      type: object\n"
+                     "      properties:\n        total:\n          type: integer\n", encoding="utf-8")
+    rc, out = run("--source", str(delta))
+    check(s, "默认只预演，不改文件", rc == 0 and rd(target) == base, out[-300:])
+    rc, out = run("--source", str(delta), "--write")
+    t = rd(target)
+    check(s, "已有 path 下追加新方法，原方法、注释和新 schema 都在", rc == 0 and "createOrder" in t and "listOrders" in t
+          and "OrderPage:" in t and "# 主契约注释要保留" in t, out[-400:] + t[-400:])
+    rc, out = run("--source", str(delta), "--write")
+    check(s, "同样的增量再合一次：已有的接口报出来、不改文件，并提示 --skip-existing", rc != 0 and rd(target) == t and "--skip-existing" in out, out[-400:])
+    rc, out = run("--source", str(delta), "--write", "--skip-existing")
+    check(s, "加 --skip-existing 重跑：保留已有定义，文件不变", rc == 0 and rd(target) == t, out[-400:])
+    clash = d / "clash.yaml"
+    clash.write_text("components:\n  schemas:\n    Order:\n      type: object\n      properties:\n        id:\n          type: integer\n", encoding="utf-8")
+    rc, out = run("--source", str(clash), "--write")
+    check(s, "已有 schema 内容不同：默认阻断，不改文件", rc != 0 and rd(target) == t, out[-400:])
+    rc, out = run("--source", str(clash), "--write", "--replace-existing")
+    check(s, "显式 --replace-existing 才原地替换", rc == 0 and "type: integer" in rd(target).split("Order:")[1].split("OrderPage")[0], out[-400:])
+    t2 = rd(target)
+    dangling = d / "dangling.md"
+    dangling.write_text("# DD\n\n```yaml\npaths:\n  /orders/{id}:\n    get:\n      operationId: getOrder\n      x-stories: [STORY-E01-003]\n      tags: [order]\n"
+                        "      parameters:\n        - name: id\n          in: path\n          required: true\n          schema:\n            type: string\n"
+                        "      responses:\n        '200':\n          description: ok\n          content:\n            application/json:\n"
+                        "              schema:\n                $ref: '#/components/schemas/Missing'\n```\n", encoding="utf-8")
+    rc, out = run("--source", str(dangling), "--write")
+    check(s, "从详设 Markdown 的 yaml 代码块取增量；$ref 悬空时不落盘", rc != 0 and rd(target) == t2 and "Missing" in out, out[-400:])
+
+
+SCENES = [scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_template, scene_workflow_checks, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_lines, scene_openapi_merge]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="接入回归")
+    ap.add_argument("--python", default=sys.executable, help="跑接入脚本用的解释器（默认当前解释器）")
+    ap.add_argument("--keep", action="store_true", help="保留临时目录")
+    ap.add_argument("--only", help="只跑场景说明里含这几个字的场景")
+    args = ap.parse_args()
+    root = pathlib.Path(tempfile.mkdtemp(prefix="onboard-regress-"))
+    r = Runner(args.python, root)
+    print(f"解释器：{r.version}；临时目录：{root}")
+    for fn in SCENES:
+        doc = (fn.__doc__ or fn.__name__).strip().splitlines()[0]
+        if args.only and args.only not in doc and args.only not in fn.__name__:
+            continue
+        print(f"\n== {fn.__name__}：{doc}")
+        try:
+            fn(r)
+        except Exception as e:      # 场景本身出错也算失败，继续跑下一个
+            check(fn.__name__, "场景执行", False, repr(e))
+    failed = [x for x in results if not x[2]]
+    print(f"\n共 {len(results)} 项检查，失败 {len(failed)} 项（{r.version}）")
+    for scene, name, _, detail in failed:
+        print(f"  - [{scene}] {name}" + (f"：{detail[:200]}" if detail else ""))
+    if not args.keep:
+        shutil.rmtree(root, ignore_errors=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

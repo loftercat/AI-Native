@@ -1,6 +1,10 @@
 # AI Native 架构说明
 
+<!-- arch:microservices -->
 > 本文描述后端微服务线的 AI Native 工程方法论：Skill 流水线、文档资产、Java 微服务分层。  
+<!-- arch:monolith -->
+> 本文描述后端线的 AI Native 工程方法论：Skill 流水线、文档资产、Java 单体分层。  
+<!-- arch:end -->
 > 产品域系统画像见 [`architecture/system-landscape.md`](../../architecture/system-landscape.md)。
 
 ---
@@ -10,50 +14,19 @@
 | 主线 | 目的 | 主要目录 |
 |------|------|----------|
 | **方法论流水线** | 用 Agent Skill + Rule + 文档契约，把「需求 → 设计 → 代码 → 测试」做成可重复、可审计的流程 | `skills/`（模板平铺，无镜像）、`docs/*/_golden/`、`docs/agile/` |
+<!-- arch:microservices -->
 | **可运行后端** | Java 微服务实现业务编排：API 网关 + 独立 BFF + 独立领域微服务 + 南向适配服务 | `{project}-*/`、`docs/api/`、`docs/schema/` |
+<!-- arch:monolith -->
+| **可运行后端** | Java 单体实现业务编排：一个制品 + 若干业务模块（含适配模块） | `{project}-*/`、`docs/api/`、`docs/schema/` |
+<!-- arch:end -->
 
-**本仓库不是 Python/FastAPI Demo**；Skill 与 Rule 已按 **Java 21 + Spring Boot 3.2 + Maven 多模块** 特化。方法论精华可迁移到其他 Java 业务仓库；`architecture/system-landscape.md` 为**本项目独有**，勿被其它产品线覆盖。
+Skill 与 Rule 已按 **Java 21 + Spring Boot 3.2 + Maven 多模块** 特化。方法论精华可迁移到其他 Java 业务仓库；`architecture/system-landscape.md` 为**本项目独有**，勿被其它产品线覆盖。
 
 ---
 
 ## 2. 方法论总体架构
 
-```text
-                    ┌─────────────────────────────────────┐
-                    │         横切 Rule（rules/）    │
-                    │  java-project / TDD / AC / 命名      │
-                    └─────────────────┬───────────────────┘
-                                      │ 约束所有 Skill 产出
-    业务原始需求 ──► journey-scenario-design ──► JSD（用户旅程 + 业务场景）
-                                    │
-                                    ▼
-        EPIC 卡（Epic/PRD 先行则直接建；JSD 先行则缺失时由 JSD 起草，人确认）
-                                    │
-                                    ▼
-                       high-level-design ──► HLD（边界/集成/建议 Story）
-                         │
-                         ▼
-              story-splitting ──► Story（AC/BR）
-                         │
-                         ▼
-              detail-design ──► 详设 + OpenAPI + schema + Java 骨架
-                         │
-                         ▼
-              test-spec-alignment ──► TS（用例级测试规格 + AC 覆盖校验）
-                         │
-                         ▼
-              feature-coding ──► TDD 实现（mvn test）
-                         │
-                         ▼
-              独立只读代码审查（对话 / 消息内闭环，不落盘）
-                         │
-                         ▼
-              integration-test-design ──► *IT / *ScenarioIT
-                         │
-                         ├── QA 专线：qa-acceptance-case-design → api-blackbox-test / test-data-design
-                         ├── 交接：api-handoff → 前端 3 环（前后端分离时）
-                         └── 旁路：bugfix / legacy-test-migration
-```
+环节顺序和每个环节的产出见根 [README.md](../../../README.md)「工作流全景」，每个技能的触发时机与输入产出见 [Skill清单与栈依赖.md](../../Skill清单与栈依赖.md)。本节只讲资产怎么分层。
 
 ### 2.1 四层资产模型
 
@@ -84,12 +57,17 @@
 | Skill | 输入 | 产出 | 不做 |
 |-------|------|------|------|
 | **journey-scenario-design** | 业务原始需求（PRD 草稿/口头/原型） | `docs/requirements/epics/JSD-EPIC-*.md`（Persona、旅程图、场景矩阵） | HLD/Story/AC/代码 |
-| **high-level-design** | Epic / PRD + 系统画像（+ JSD 建议必读） | `docs/design/epics/HLD-EPIC-*.md`、建议 Story 列表 | Story AC、全字段 OpenAPI、Java 代码 |
+| **high-level-design** | Epic / PRD + 系统画像（+ JSD 建议必读） | `docs/design/hld/HLD-EPIC-*.md`、建议 Story 列表 | Story AC、全字段 OpenAPI、Java 代码 |
 | **story-splitting** | Epic / PRD / HLD（+ JSD 场景为 AC 完备性源头） | `docs/requirements/{Epic编号}/STORY-*.md` | 详设、代码 |
 | **detail-design** | Story | `DD-*.md`、OpenAPI、schema、类骨架 | 改 Story 卡、写实现 |
 | **test-spec-alignment** | Story + 详设 §9 | `docs/test-spec/{Epic编号}/TS-*.md`（AC→用例追溯、分层矩阵、Fixture、缺口阻断） | 写 Java 测试/实现、改 Story/详设正文 |
+<!-- arch:microservices -->
 | **integration-test-design** | 已实现业务 Story + 详设（+ 可选 TS） | 各微服务 `src/test/java/` 下单服务 `*IT`/`*ScenarioIT`（继承本服务 `AbstractIntegrationTest`，下游微服务模拟隔离） | 单元/入口 MockMvc 测试（归 feature-coding）、多服务真实联调（归 `api-blackbox-test`）、改业务实现、改 Story/详设正文 |
 | **feature-coding** | Story + 详设（+ TS） | `*-api`/`*-impl`/BFF Java、`mvn test` | 无变更记录时偷偷改 AC |
+<!-- arch:monolith -->
+| **integration-test-design** | 已实现业务 Story + 详设（+ 可选 TS） | 制品 `src/test/java/` 下的 `*IT`/`*ScenarioIT`（继承 `AbstractIntegrationTest`，只模拟外部系统） | 单元/入口 MockMvc 测试（归 feature-coding）、连真实外部环境的联调（归 api-blackbox-test） |
+| **feature-coding** | Story + 详设（+ TS） | 归属模块的 Java 代码与单测、`mvn test` | 无变更记录时偷偷改 AC |
+<!-- arch:end -->
 
 > QA 专线（`qa-acceptance-case-design` → `api-blackbox-test` / `test-data-design`）、交接（`api-handoff` → 前端 3 环）与旁路（`bugfix` / `legacy-test-migration`）不占主线；触发与产出见清单表。
 
@@ -103,9 +81,10 @@
 
 ---
 
+<!-- arch:microservices -->
 ## 4. 应用代码架构（微服务版）
 
-与 `rules/java-project.md`、`system-landscape.md` §三 / §5.4 一致：
+与 `standards/coding.md`、`system-landscape.md` §三 / §5.4 一致：
 
 ```text
 API 网关（可选）→ 路由转发、清理外部伪造请求头、拦截内部路径
@@ -132,6 +111,36 @@ API 网关（可选）→ 路由转发、清理外部伪造请求头、拦截内
 
 - 对外 HTTP **仅** BFF；领域服务内部入口须按画像 §5.4 P-5 防外泄，严禁直接暴露到公网网关
 - 每服务独立启动与独立数据库；**严禁跨服务 SQL JOIN、跨服务外键、跨服务依赖 `*-impl`、把跨服务调用包进本地 `@Transactional`**
+<!-- arch:monolith -->
+## 4. 应用代码架构（单体版）
+
+与 `standards/coding.md`、`system-landscape.md` §三 / §5.4 一致：
+
+```text
+{project}-app（制品：唯一启动类、全局配置、鉴权 Filter、集成测试）
+    ↓ 装配
+{project}-module-{domain}（业务模块，不单独启动）
+    ├── api/         给其他模块用的进程内接口、DTO、错误码
+    ├── controller/  对外 HTTP
+    ├── service/     Facade（按需）与 Service，本地事务与领域规则
+    ├── dal/         DO/Entity、持久化访问层（ORM 见画像 P-3）
+    └── client/      外部系统防腐层（按需）
+```
+
+| 层 | 职责 | 典型位置 |
+|----|------|----------|
+| 制品 | 唯一启动类、全局配置与装配、鉴权、迁移脚本（位置见画像 §二）、`*IT` | `{project}-app/` |
+| `api/` | 模块对外接口（进程内）、DTO、模块错误码 | `{module}/api/` |
+| controller | 对外 HTTP、守卫、VO 组装 | `{module}/controller/` |
+| facade / service | 编排、本地事务与领域规则 | `{module}/service/` |
+| client | 外部系统防腐层 | `{module}/client/` |
+| dal | DO/Entity、持久化访问层 | `{module}/dal/` |
+
+**硬约束**：
+
+- 对外 HTTP 只在各模块 `controller/`；模块之间只经对方 `api/` 进程内调用，不另开 HTTP 接口，不要为了套用模板新建网关
+- 每张表只归一个模块；**严禁跨模块 SQL JOIN、跨模块外键、依赖其他模块的内部类、把外部系统调用包进本地 `@Transactional`**
+<!-- arch:end -->
 - 仓库模式（P-1）、同步调用协议（P-2）、ORM（P-3）、响应与错误码（P-4）、内部鉴权（P-5）、公共库边界（P-6）以及异步/一致性/调度/契约测试/追踪（E-1~E-7）统一由 `architecture/system-landscape.md` §5.4 占位驱动，接入时由 AI 引导补全，未定则阻断
 
 技术栈基线：**Java 21、Spring Boot / Spring Cloud、JUnit 5、Mockito、Testcontainers、Maven**（具体中间件与 ORM 见画像 §5.4）。
@@ -146,17 +155,29 @@ API 网关（可选）→ 路由转发、清理外部伪造请求头、拦截内
 |------|----------|
 | Epic | `docs/requirements/epics/EPIC-{Epic编号}-{slug}.md` |
 | 旅程场景（JSD） | `docs/requirements/epics/JSD-EPIC-{Epic编号}-{slug}.md` |
-| 概设（HLD） | `docs/design/epics/HLD-EPIC-{Epic编号}-{slug}.md` |
+| 概设（HLD） | `docs/design/hld/HLD-EPIC-{Epic编号}-{slug}.md` |
 | Story | `docs/requirements/{Epic编号}/STORY-{Epic编号}-{序号}-{slug}.md` |
 | 详设 | `docs/design/{Epic编号}/DD-STORY-{Epic编号}-{序号}-{slug}.md` |
 | 测试规格（TS） | `docs/test-spec/{Epic编号}/TS-STORY-{Epic编号}-{序号}-{slug}.md` |
+<!-- arch:microservices -->
 | OpenAPI | `docs/api/{服务标识}/openapi.yaml` |
 | schema | `docs/schema/{服务标识}/schema.md` |
+<!-- arch:monolith -->
+| OpenAPI | `docs/api/{制品标识}/openapi.yaml` |
+| schema | `docs/schema/{模块标识}/schema.md` |
+<!-- arch:end -->
 
+<!-- arch:microservices -->
 **接口契约服务标识**（对齐画像 §二）：
 
 - 对外 BFF：`{project}-bff-app`、`{project}-bff-admin`
 - 领域微服务：`{project}-{domain-a}`、`{project}-{domain-b}`（内部服务间契约按画像 §5.4 P-2：HTTP 写内部 `openapi.yaml`，RPC 写 `*-api`/`.proto`）
+<!-- arch:monolith -->
+**接口契约标识**（对齐画像 §二）：
+
+- 对外契约：一个制品一份，`docs/api/{制品标识}/openapi.yaml`
+- 模块之间：进程内 Java 接口（模块 `api/`），不写 OpenAPI
+<!-- arch:end -->
 
 **URL 前缀**（对外 HTTP，见 system-landscape §六）：
 
@@ -171,20 +192,7 @@ Golden（方法论范本，相对线根 `AI-Native/backend/`；重写后归项�
 
 ---
 
-## 6. 与 Python Demo 方法论的区别
-
-| 维度 | 原 AI Native Demo（Python） | 本仓库（Java） |
-|------|------------------------------|----------------|
-| 运行时 | FastAPI `app/modules/` | Spring Boot `*-api`/`*-impl` + 双 BFF |
-| 分层 Rule | `architecture`（公司级 Rule，未随附） | `rules/java-project.md` |
-| 测试 | pytest | JUnit 5 + Mockito + `mvn test` |
-| 测试规格 Skill | test-spec-alignment（**已落地**）；integration-test-design（**已落地**）；test-quality-audit 未落地；bugfix **已落地**（旁路） | 编码前生成 TS（`docs/test-spec/`）；单服务 `*IT`（各服务独立）+ 部署后 `api-blackbox-test`（跨服务主链路） |
-| 跨服务调用 | 同进程 import | 按画像 §5.4 P-2 选定远程协议（OpenFeign / Dubbo / gRPC 等） |
-| 系统画像实例 | `ai-native-org-project` | 接入项目的 `architecture/system-landscape.md` |
-
----
-
-## 7. 延伸阅读
+## 6. 延伸阅读
 
 | 主题 | 文档 |
 |------|------|
@@ -197,8 +205,8 @@ Golden（方法论范本，相对线根 `AI-Native/backend/`；重写后归项�
 | 详设思想 | [detail-design.md](./detail-design.md) |
 | 测试规格 | [skills/test-spec-alignment/](../../skills/test-spec-alignment/)（SKILL、模板、ac-to-case-guide） |
 | 集成测试 | [skills/integration-test-design/](../../skills/integration-test-design/)（SKILL、指南、Mock/种子策略） |
-| TDD | `rules/tdd-project-conventions.md` |
-| 迁移说明 | 迁移指引（见 [MIGRATION.md](../../MIGRATION.md)） |
+| TDD | `standards/unit-testing.md` |
+| 迁移说明 | 接入指引（见 [ONBOARDING.md](../../../ONBOARDING.md)） |
 
 ---
 
@@ -206,7 +214,8 @@ Golden（方法论范本，相对线根 `AI-Native/backend/`；重写后归项�
 
 | 日期 | 变更 |
 |------|------|
-| 2026-07-26 | 从 Python Demo 方法论迁移；对齐源项目 Java 单体 + 双 BFF 画像 |
+| 2026-07-26 | 从 Python Demo 方法论迁移；对齐源项目 Java 画像 |
 | 2026-08-14 | 流水线加入 test-spec-alignment 节点；§5 补 TS 路径与 Golden；§6 状态改「已落地」 |
 | 2026-08-29 | integration-test-design 落地：§3 加 Skill 行、§6 状态改「已落地」、§7 加链接 |
 | 2026-10-17 | journey-scenario-design 落地：流水线加最上游节点（原始需求→JSD）；§2 图、§3 表、§5 路径、§7 链接；story-splitting/high-level-design 挂接 JSD 输入 |
+| 2026-12-20 | §2 流程图改为指向根 README「工作流全景」；删除与 Python Demo 的对比（原 §6），延伸阅读改为 §6 |
