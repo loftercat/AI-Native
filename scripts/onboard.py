@@ -20,6 +20,7 @@
     python3 AI-Native/scripts/onboard.py check                                               # 单独自检（退出码非 0 = 有 FAIL）
     python3 AI-Native/scripts/onboard.py distribute --agent <名>                              # 刷新技能指针
     python3 AI-Native/scripts/onboard.py presets                                             # 列出新项目预设
+    python3 AI-Native/scripts/onboard.py pack-base [--out <zip>]                             # 在基座仓里打 AI-Native 文档包（基座发正式版时附带）
     python3 scripts/onboard.py template [--out <路径>|--check]                                # 生成《项目技术约定》填写模板（问题来自 slots.json）
 
     # 用户按填写模板写好了技术约定：接入时带上，AI 不再追问里面写到的项
@@ -37,8 +38,13 @@ import posixpath
 import re
 import shutil
 import subprocess
+import stat
 import sys
+import tempfile
+import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
+import zipfile
 from collections import Counter
 
 AI = pathlib.Path(__file__).resolve().parents[1]          # 本脚本所在的 AI-Native 目录
@@ -112,7 +118,8 @@ def walk_files(root: pathlib.Path, names=None, suffixes=None, max_depth: int = 8
             return
         for c in children:
             if c.is_dir():
-                if c.name in SCAN_IGNORE or (c.name.startswith(".") and c.name != ".ai-native"):
+                if c.name in SCAN_IGNORE or (c.name.startswith(".") and c.name != ".ai-native") \
+                        or (d.name == ".ai-native" and c.name == CACHE_DIR[0]):     # 拉下来的基座文档包不算项目文件
                     continue
                 yield from rec(c, depth + 1)
             elif (names and c.name in names) or (suffixes and c.suffix in suffixes):
@@ -171,7 +178,7 @@ def render_doc(text: str, posix: str, pack: str, lines) -> str:
     return render_lines(render_arch(text, pack) if ARCH_MARK.search(text) else text, posix, lines)
 
 
-LOCAL_KEYS = ("template", "base_path")   # 本机才有意义的位置，存 .ai-native/local.json
+LOCAL_KEYS = ("template", "base_path", "base_artifact")   # 本机才有意义的位置，存 .ai-native/local.json
 KNOWN_COORDS: set[str] = set()          # 本次识别出的基座坐标（groupId:artifactId），摘要里缩写成「基座」
 NO_BASE = ("无", "没有", "不依赖", "否", "none", "无基座")
 
@@ -600,6 +607,12 @@ def upgrade(ctx: Ctx, apply: bool = False) -> int:
            and (not old_day or re.match(r"## (\d{4}-\d{2}-\d{2})", b).group(1) >= old_day)]
     if due:
         print(f"{head} 升级说明（{UPGRADE_DOC}，{'接入或上次升级以来' if old_day else '全部'}）：\n" + "\n".join(b.rstrip() for b in due))
+    coord = project_coord(ctx)[0] if "backend" in lines and ctx.state.get("base") != "none" else None
+    old_c = parse_coord(ctx.state.get("base_coord", ""))
+    moved = bool(coord and old_c and coord_label(coord) == coord_label(old_c) and concrete(coord[2]) and concrete(old_c[2]) and coord[2] != old_c[2])
+    if moved and not apply:
+        print(f"{head} 基座版本 {old_c[2]} → {coord[2]}：--apply 时按新坐标重新找基座（本机仓库或 {coord[2]} 版文档包），"
+              f"并把基座事实表里不是 {coord[2]} 的行标「待复核」")
     if not apply:
         print(f"{head} 以上只是预演，没有改任何文件。确认后加 --apply 再跑一次（项目工作区要先提交干净）。")
         return 0
@@ -613,6 +626,12 @@ def upgrade(ctx: Ctx, apply: bool = False) -> int:
     record_rev(ctx, force=True)
     for n in distribute(ctx, "auto"):
         print(n)
+    if moved:
+        b, note = resolve_base(ctx)
+        for n in ctx.notes + ([note] if note else []):
+            print(n.replace("[基座]", "[升级][基座]", 1))
+        if b is not None:
+            print(f"[升级][基座] 基座接入规范、画像里来自基座的结论，按 {b} 里的新版本文档核对一遍")
     ctx.save()
     print("[升级] 下一步：处理上面列出的文件，跑 bash AI-Native/backend/scripts/validate-skills.sh 和 onboard.py check，再提交。")
     return 0
@@ -641,6 +660,11 @@ def render_agents(ctx: Ctx, name: str, tpl: str | None = None) -> str:
             "> 日常用法见 `AI-Native/frontend/USAGE.md`；技能正文在 `AI-Native/frontend/skills/<技能名>/SKILL.md`。\n"
             "> 主会话怎么派子代理、什么能并行、构建跑多大范围，按 `AI-Native/frontend/rules/execution-cadence.md`。\n"
             "> 画像里标 `[TBD]` / `[待确认]` 的项尚未定稿：命中时停下来问人，不要猜。\n\n"
+            "## 常用指令\n\n"
+            "| 用户说 | 怎么做 |\n|--------|--------|\n"
+            "| 「升级工作流」「升级模板」「更新 AI-Native」，或只说「升级」 | 前端线不涉及基座，「升级」就是升级工作流。按 `AI-Native/ONBOARDING.md`「升级」一节的「升级工作流」："
+            "拉新版模板仓，在**模板仓内**运行 `python3 scripts/onboard.py upgrade --target <项目根>` 预演，项目工作区提交干净后加 `--apply`；"
+            "按输出手工合并列出的文件，跑 `validate-skills.sh` 和 `onboard.py check` 后提交 |\n\n"
             f"| 日期 | 变更 |\n|------|------|\n| {today} | 初版（由 AI-Native 模板生成） |\n")
 
 
@@ -1369,6 +1393,9 @@ def resolve_base(ctx: Ctx) -> tuple[pathlib.Path | None, str]:
     if src == "技术约定无":
         dropped = [k for k in ("base_coord", "base_path") if ctx.state.pop(k, None)]
         return None, ("[基座] 技术约定写了不依赖基座，已去掉之前记下的基座" if dropped else "")
+    bump = base_bump(ctx, coord)
+    if bump:
+        ctx.notes.append(bump)
     lp = ctx.state.get("base_path")
     if lp:
         b = pathlib.Path(lp).expanduser()
@@ -1387,9 +1414,17 @@ def resolve_base(ctx: Ctx) -> tuple[pathlib.Path | None, str]:
         if b:
             return b, (lost + f"[基座] {WHO_SAYS.get(src, src)}基座 `{coord_label(coord)}`，在相邻目录找到它的仓库 {b}，已从中带出选型"
                        "（只读，不改它；不对就加 --base <路径> 或 --base none）")
+        b, how = fetch_base_pack(ctx, coord)
+        if b:
+            ctx.base_how = ("artifact", src)
+            return b, (lost + f"[基座] {WHO_SAYS.get(src, src)}基座 `{coord_label(coord)}`，本机相邻目录没有它的仓库，"
+                       f"改用 {coord[2]} 版的基座文档包（制品 `{pack_name(coord)}`，{how}），解压在 "
+                       f".ai-native/{'/'.join(CACHE_DIR)}/{coord[0]}/{coord[1]}/{coord[2]}/（不入库），已从中带出选型"
+                       "（只读；不对就加 --base <路径> 或 --base none）")
+        fail = f"[基座] 没拿到基座 `{coord_label(coord)}` 的文档包：{how}。"
         if src == "根 POM":
-            return None, lost
-        return None, (lost + f"[基座] {WHO_SAYS.get(src, src)}基座 `{coord_label(coord)}` 在本机相邻目录没找到仓库。"
+            return None, (lost + fail + "请加 --base <基座仓路径> 重跑，或把基座文档放进项目（比如 docs/基座/）")
+        return None, (lost + fail + f"{WHO_SAYS.get(src, src)}基座 `{coord_label(coord)}` 在本机相邻目录也没找到仓库。"
                       "请加 --base <基座仓路径> 重跑接入命令，AI 会从基座仓带出选型和基座接入规范；"
                       "基座仓不在本机的，把基座文档放进项目（比如 docs/基座/），在技术约定「基座接入」一节第一行写路径。"
                       "这次先按技术约定和预设起草")
@@ -1428,6 +1463,217 @@ def parent_coord(b: pathlib.Path) -> tuple[str, str, str] | None:
         if (d / "pom.xml").is_file() and repo_coord(d):
             return repo_coord(d)
     return repo_coord(b)
+
+
+# ── 基座文档包：基座发正式版时附带的 classifier=ai-native 的 zip，宿主只写坐标，接入时按坐标拉 ──
+PACK_CLASSIFIER = "ai-native"
+PACK_MARK = ".ai-native-pack.json"           # 解压完成的标记：有它才算缓存可用
+PACK_DIRS = ("docs", "AI-Native/backend/architecture", "AI-Native/backend/standards")   # 整个目录带上
+PACK_FILES = ("README.md", "AGENTS.md", ".ai-native/onboard.json")                      # 单个文件，有就带
+CACHE_DIR = ("cache", "base")                # 相对 .ai-native/
+FETCHED: dict[str, str] = {}                 # 本次运行里拉到的文档包 → 来源（同一次运行会多次找基座，提示里写第一次的来源）
+
+
+def concrete(v: str) -> bool:
+    return bool(v) and "$" not in v and "{" not in v
+
+
+def pack_name(coord: tuple[str, str, str]) -> str:
+    return f"{coord[0]}:{coord[1]}:{coord[2]}:zip:{PACK_CLASSIFIER}"
+
+
+def pack_members(base: pathlib.Path) -> list[pathlib.Path]:
+    """文档包清单：各级 pom.xml（含 *-parent，读坐标、BOM、模块名）+ 基座画像与规范 + README / docs。"""
+    out = [p for p in walk_files(base, names={"pom.xml"}, max_depth=4)]
+    for d in PACK_DIRS:
+        if (base / d).is_dir():
+            out += [f for f in sorted((base / d).rglob("*")) if f.is_file() and not set(f.relative_to(base).parts) & COPY_IGNORE]
+    out += [base / f for f in PACK_FILES if (base / f).is_file()]
+    return sorted(set(out))
+
+
+def pack_base(base: pathlib.Path, out: pathlib.Path | None) -> int:
+    """pack-base：在基座仓里打文档包（基座发版流水线调用）。"""
+    base = base.resolve()
+    coord = parent_coord(base)
+    if not (base / "pom.xml").is_file() or not coord:
+        print(f"[FAIL] {base} 不是 Maven 基座仓（根目录没有可读的 pom.xml）")
+        return 1
+    if not (base / "AI-Native" / "backend" / "architecture" / "system-landscape.md").is_file():
+        print("[WARN] 基座自己还没接入 AI-Native（没有 AI-Native/backend/architecture/system-landscape.md）：宿主只能从包里读到 POM 和文档")
+    ver = coord[2] if concrete(coord[2]) else "VERSION"
+    out = out or base / "target" / f"{coord[1]}-{ver}-{PACK_CLASSIFIER}.zip"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    files = pack_members(base)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            z.write(f, f.relative_to(base).as_posix())
+    print(f"[生成] {out}（{len(files)} 个文件；坐标 {coord[0]}:{coord[1]}:{ver}:zip:{PACK_CLASSIFIER}）")
+    print("随正式版一起发布：父 POM 里用 build-helper-maven-plugin 的 attach-artifact 挂上这个 zip（type=zip，classifier="
+          f"{PACK_CLASSIFIER}），mvn deploy 时一起上传；或单独 mvn deploy:deploy-file -DgroupId={coord[0]} -DartifactId={coord[1]} "
+          f"-Dversion={ver} -Dpackaging=zip -Dclassifier={PACK_CLASSIFIER} -DgeneratePom=false -Dfile={out} -Durl=<私服> -DrepositoryId=<私服 id>")
+    return 0
+
+
+def safe_extract(zp: pathlib.Path, dest: pathlib.Path) -> str:
+    """解压文档包；条目带绝对路径、盘符、..、符号链接的整包拒收（防路径穿越）。返回错误原因，成功返回空串。"""
+    try:
+        with zipfile.ZipFile(zp) as z:
+            for i in z.infolist():
+                n = i.filename.replace("\\", "/")
+                if n.startswith("/") or re.match(r"^[A-Za-z]:", n) or ".." in n.split("/") \
+                        or stat.S_ISLNK(i.external_attr >> 16):
+                    return f"文档包里有越界路径「{i.filename}」，整包拒收"
+            dest.mkdir(parents=True, exist_ok=True)
+            root = dest.resolve()
+            for i in z.infolist():
+                t = (dest / i.filename.replace("\\", "/")).resolve()
+                if root != t and root not in t.parents:
+                    return f"文档包里有越界路径「{i.filename}」，整包拒收"
+                if i.is_dir():
+                    t.mkdir(parents=True, exist_ok=True)
+                else:
+                    t.parent.mkdir(parents=True, exist_ok=True)
+                    with z.open(i) as src, open(t, "wb") as fo:
+                        shutil.copyfileobj(src, fo)
+    except (zipfile.BadZipFile, OSError) as e:
+        return f"解压失败（{e}）"
+    return ""
+
+
+def locate_pack(src: str, coord: tuple[str, str, str]) -> pathlib.Path | None:
+    """--base-artifact：zip 文件，或 Maven 仓库目录 / file:// 仓库（按坐标找 a-v-ai-native.zip）。"""
+    if src.startswith("file:"):
+        src = urllib.request.url2pathname(urllib.parse.urlparse(src).path)
+    p = pathlib.Path(src).expanduser()
+    if p.is_file():
+        return p
+    if p.is_dir():
+        f = p.joinpath(*coord[0].split("."), coord[1], coord[2], f"{coord[1]}-{coord[2]}-{PACK_CLASSIFIER}.zip")
+        return f if f.is_file() else None
+    return None
+
+
+def mvn_fetch(coord: tuple[str, str, str], out: pathlib.Path) -> tuple[pathlib.Path | None, str]:
+    """用本机 mvn（本机 settings.xml / 私服配置）拉文档包到 out。返回 (zip, 失败原因)。"""
+    exe = os.environ.get("AI_NATIVE_MVN", "")
+    if exe.lower() == "none":
+        return None, "已用环境变量 AI_NATIVE_MVN=none 关掉了 mvn 拉取"
+    exe = shutil.which(exe or "mvn") or (exe if exe and os.path.isfile(exe) else "")
+    if not exe:
+        return None, "本机没有 mvn"
+    cmd = [exe, "-q", "-B", "dependency:copy", f"-Dartifact={pack_name(coord)}", f"-DoutputDirectory={out}"]
+    try:
+        r = subprocess.run(cmd, cwd=out, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, f"mvn 没跑起来（{e}）"
+    zips = sorted(out.glob("*.zip"))
+    if r.returncode == 0 and zips:
+        return zips[0], ""
+    log = r.stdout + r.stderr
+    if re.search(r"Could not (?:find|resolve|transfer) artifact|was not found|Could not resolve", log):
+        why = "私服上没有这个文档包，或连不上私服（离线 / settings.xml 没配）"
+    else:
+        why = "mvn 失败：" + next((l.strip() for l in log.splitlines() if "ERROR" in l), log.strip()[-160:] or f"退出码 {r.returncode}")
+    return None, why[:240]
+
+
+def ignore_cache(ctx: Ctx) -> None:
+    ign = ctx.state_path.parent / ".gitignore"
+    cur = rd(ign) if ign.is_file() else ""
+    if "cache/" not in cur.split():
+        wr(ign, cur + ("" if not cur or cur.endswith("\n") else "\n") + "cache/\n")
+
+
+def fetch_base_pack(ctx: Ctx, coord: tuple[str, str, str]) -> tuple[pathlib.Path | None, str]:
+    """按坐标拿基座文档包：缓存 > --base-artifact / AI_NATIVE_BASE_ARTIFACT > mvn。返回 (解压目录, 来源说明或失败原因)；不抛异常。"""
+    g, a, v = coord
+    if not concrete(v):
+        return None, "坐标没有具体版本（技术约定「基座」一行写成 groupId:artifactId:版本 才能按坐标拉）"
+    if v.upper().endswith("SNAPSHOT"):
+        return None, f"基座是 SNAPSHOT（{v}），不按坐标拉文档包：先发正式版本，或用 --base 指本机基座源码"
+    dest = ctx.project / ".ai-native" / pathlib.Path(*CACHE_DIR) / g / a / v
+    if (dest / PACK_MARK).is_file():
+        ignore_cache(ctx)
+        return dest, FETCHED.get(str(dest), "本机缓存")
+    src = os.environ.get("AI_NATIVE_BASE_ARTIFACT") or ctx.state.get("base_artifact", "")
+    try:
+        with tempfile.TemporaryDirectory(prefix="ai-native-pack-") as tmp:
+            tmp_p = pathlib.Path(tmp)
+            if src:
+                zp, why = locate_pack(src, coord), ""
+                if not zp:
+                    why = f"--base-artifact 给的 {src} 里没有 {a}-{v}-{PACK_CLASSIFIER}.zip"
+                how = f"本机文档包 {src}"
+            else:
+                zp, why = mvn_fetch(coord, tmp_p)
+                how = "mvn 从私服拉取"
+            if not zp:
+                return None, why
+            if dest.exists():
+                shutil.rmtree(dest, ignore_errors=True)
+            stage = dest.parent / f".{v}.partial"
+            shutil.rmtree(stage, ignore_errors=True)
+            err = safe_extract(zp, stage)
+            if not err:
+                got = parent_coord(stage)
+                if not (stage / "pom.xml").is_file():
+                    err = "文档包根目录没有 pom.xml，不是按约定打的包"
+                elif got and concrete(got[2]) and got[2] != v:
+                    err = f"文档包是 {got[2]} 版的，项目要的是 {v}"
+            if err:
+                shutil.rmtree(stage, ignore_errors=True)
+                return None, err
+            wr(stage / PACK_MARK, json.dumps({"coord": f"{g}:{a}:{v}", "from": how}, ensure_ascii=False) + "\n")
+            stage.rename(dest)
+    except OSError as e:
+        return None, f"写缓存失败（{e}）"
+    ignore_cache(ctx)
+    FETCHED[str(dest)] = how
+    return dest, how
+
+
+def mark_facts_bump(ctx: Ctx, new_v: str) -> int:
+    """基座升版本：事实表里「基座版本 / 提交」不是新版本的行，在「发现环节」追加「待复核（基座升至 x）」。不重写表。"""
+    f = ctx.ai / "backend" / "standards" / "base-integration.md"
+    text = rd(f)
+    i, j = text.find("<!-- project:facts -->"), text.find("<!-- /project:facts -->")
+    if i < 0 or j < i:
+        return 0
+    lines = text[i:j].split("\n")
+    head = next((l for l in lines if l.startswith("|") and "验证方式" in l), "")
+    hc = [c.strip() for c in head.strip().strip("|").split("|")]
+    if "发现环节" not in hc:
+        return 0
+    vi = next((k for k, c in enumerate(hc) if c.startswith("基座版本")), -1)
+    fi = hc.index("发现环节")
+    tag, n = f"待复核（基座升至 {new_v}）", 0
+    for k, l in enumerate(lines):
+        if not re.match(r"^\|\s*`?BF-\d+", l):
+            continue
+        cells = l.strip().strip("|").split("|")
+        if len(cells) != len(hc) or tag in l:
+            continue
+        ver = cells[vi] if vi >= 0 else ""
+        if re.search(r"(?<![\w.\-])" + re.escape(new_v) + r"(?![\w.\-])", ver):
+            continue
+        cur = cells[fi].strip()
+        cells[fi] = f" {cur}；{tag} " if cur else f" {tag} "
+        lines[k] = "|" + "|".join(cells) + "|"
+        n += 1
+    if n:
+        wr(f, text[:i] + "\n".join(lines) + text[j:])
+    return n
+
+
+def base_bump(ctx: Ctx, coord: tuple[str, str, str] | None) -> str:
+    """POM 里的基座版本和上次记下的不同：标事实表。返回给用户的一行提示。"""
+    old = parse_coord(ctx.state.get("base_coord", ""))
+    if not (coord and old and coord_label(coord) == coord_label(old) and concrete(coord[2]) and concrete(old[2]) and coord[2] != old[2]):
+        return ""
+    n = mark_facts_bump(ctx, coord[2])
+    return (f"[基座] 基座版本 {old[2]} → {coord[2]}" + (f"：基座事实表里 {n} 行标了「待复核（基座升至 {coord[2]}）」，用到时先按新版本复核" if n else "")
+            + "；基座接入规范和画像里来自基座的结论也要按新版本文档包核对一遍")
 
 
 def base_label(ctx: Ctx, base: pathlib.Path | None) -> str:
@@ -1734,6 +1980,8 @@ def apply_standards(ctx: Ctx) -> None:
             rel = ""
         how, src = ctx.base_how
         where = ("基座仓位置由 `--base` 指定，记在 `.ai-native/local.json`（只在本机，不入库）" if how == "given" and bpath
+                 else f"基座仓不在本机，接入脚本按坐标拉了基座文档包（`{pack_name(parse_coord(ctx.state.get('base_coord', '')) or ('', '', ''))}`），"
+                      f"解压在 `{rel}/`（不入库；换机器重跑接入会按坐标再拉）" if how == "artifact" and rel
                  else f"接入时在相邻目录找到基座仓：`{rel}`（相对项目根；换一台机器位置可能不同）" if rel
                  else "基座仓不在本机，需要用户用 `--base` 给出位置，或把基座文档放进项目")
         src = {"根 POM": "根 `pom.xml`", "技术约定": f"`{ctx.state.get('conventions', '技术约定')}` 第一部分「基座」"}.get(src, src or "根 `pom.xml`")
@@ -1832,7 +2080,8 @@ CONV_E_ASKS = {   # 技术约定第三部分的固定行：用户事先多半知
 }
 CONV_BASE_KEY = "基座"
 CONV_BASE_Q = "依赖哪个公司基座？写基座父 POM 的坐标"
-CONV_BASE_OPTS = "`groupId:artifactId`，版本可不写，比如 `com.xxx.platform:xxx-parent`；不依赖写「无」；不知道就留空"
+CONV_BASE_OPTS = ("`groupId:artifactId:版本`，比如 `com.xxx.platform:xxx-parent:1.2.0`；写了正式版本，本机没有基座仓时接入会按坐标拉基座文档包；"
+                  "版本可不写（根 POM 继承基座时以 POM 为准）；不依赖写「无」；不知道就留空")
 MW_HEADER = "| 组件 | 用途 | 项目里的封装类或入口 | 约束 | 来源 |"
 # 接入时扫依赖识别的中间件：(名称, artifactId 片段, 已有选型项)。已有选型项的只提示「用到时按该项问」，其余登记进画像 §3.10。
 # 只认这张表里的，普通工具库不登记；要识别新技术就往这里加一行。
@@ -1871,7 +2120,7 @@ def conventions_template() -> str:
            "- 只改「答案」列，问题和标题不要改，AI 靠它们对号入座。",
            "- 第一部分就是必须的 5 项选型（架构形态、仓库与发版、调用方式、数据访问、响应与错误码，后者拆成了 5 行）。不知道的先留空，接入时 AI 会从代码和基座里找，找不到再问你。最后一行「基座」写公司基座的坐标，不依赖写「无」，不知道就留空，都不挡接入。",
            "- 第二部分可选。每一节要么不填（用模板自带的默认规范），要么填全；只填了一部分的，没填的项第一次用到时会问你。已经有现成规范文档的，只填那一节第一行的文档路径（放在项目里，写相对项目根的路径）。",
-           "- 依赖公司基座时，基座定好的照实写，并注明「沿用基座」；类名写全限定名（比如 `沿用基座：统一包装体 R<T>，code == 0 为成功`、`com.xxx.common.result.R`），不要只写「用基座的」。基座只提供了类、没规定做法的项（比如下游报错怎么处理）由项目自己定。第二部分「基座接入」一节可以不填，接入时 AI 会读基座仓的文档补上；基座仓不在本机时，把基座文档放进项目（比如 `docs/基座/`）再在那一节第一行写路径。",
+           "- 依赖公司基座时，基座定好的照实写，并注明「沿用基座」；类名写全限定名（比如 `沿用基座：统一包装体 R<T>，code == 0 为成功`、`com.xxx.common.result.R`），不要只写「用基座的」。基座只提供了类、没规定做法的项（比如下游报错怎么处理）由项目自己定。第二部分「基座接入」一节可以不填，接入时 AI 会读基座仓或基座文档包（按坐标从私服拉）补上；两样都拿不到时，把基座文档放进项目（比如 `docs/基座/`）再在那一节第一行写路径。",
            "- 第三部分登记模板没有覆盖的中间件，比如 Redis、Elasticsearch、对象存储。不写也行，接入时会扫依赖列出来，用到时再问你。",
            "- 不用写每个需求的技术方案（模块划分、接口、表结构），那部分由工作流从 PRD 产出，你只审核。", "",
            "## 一、技术选型（必须）", "",
@@ -1887,7 +2136,7 @@ def conventions_template() -> str:
     out.append("")
     for s in template_slots():
         if s["id"] == "base-integration":
-            hint = "不用基座就不填。用了基座也可以不填，接入时 AI 会读基座仓补上；基座仓不在本机时，把基座文档放进项目，在第一行写路径。"
+            hint = "不用基座就不填。用了基座也可以不填，接入时 AI 会读基座仓或按坐标拉下来的基座文档包补上；两样都拿不到时，把基座文档放进项目，在第一行写路径。"
         else:
             hint = f"不填时默认：{s.get('default', '模板自带规范')}。和你们不同就填这一节，或在第一行写现成规范文档的路径。"
         out += [f"### {s['title']}（{s['id']}）", "", f"{s['plain']}。", "", hint, "",
@@ -2483,6 +2732,17 @@ def check(ctx: Ctx, validate: bool = True) -> int:
             else:
                 oks.append(f"{line} 线校验器 PASSED")
 
+    if "backend" in ctx.lines and ctx.state.get("base") != "none":
+        rec = parse_coord(ctx.state.get("base_coord", ""))
+        cur, src = project_coord(ctx)
+        cache = ctx.project / ".ai-native" / pathlib.Path(*CACHE_DIR) / (rec or ("", "", ""))[0] / (rec or ("", "", ""))[1]
+        cached = sorted(d.name for d in cache.iterdir() if (d / PACK_MARK).is_file()) if rec and cache.is_dir() else []
+        if rec and cur and src != "上次记录" and coord_label(rec) == coord_label(cur) and concrete(cur[2]):
+            had = rec[2] if concrete(rec[2]) else (cached[-1] if cached and cur[2] not in cached else "")
+            if had and had != cur[2]:
+                warns.append(f"基座版本对不上：{'根 POM' if src == '根 POM' else '技术约定'}写的是 {cur[2]}，接入时按 {had} 读的基座"
+                             "（文档包、事实表都是旧版本的）：在项目根运行 python3 AI-Native/scripts/onboard.py draft（模板也要升级时，模板仓内 upgrade --apply 会顺带做），"
+                             "会按新版本重新拉基座文档包，并把事实表里旧版本的行标「待复核」")
     ready = readiness(ctx, form) if not fails else []
     fails += [f"缺技能文件：{x['skill']}（从模板仓重新运行接入命令补齐）" for x in ready if x["missing"]]
 
@@ -2768,7 +3028,7 @@ def main(argv: list[str] | None = None) -> int:
             pass
     ap = argparse.ArgumentParser(description="AI-Native 接入：安装 → 最小画像起草 → 确认 → 自检")
     ap.add_argument("command", nargs="?", default="all",
-                    choices=("all", "draft", "confirm", "check", "distribute", "presets", "adopt", "template", "upgrade"))
+                    choices=("all", "draft", "confirm", "check", "distribute", "presets", "adopt", "template", "upgrade", "pack-base"))
     ap.add_argument("--target", help="目标项目根（在模板仓内运行时必填）")
     ap.add_argument("--lines", help="接入哪条线：backend / frontend / backend,frontend（默认按代码探测）")
     ap.add_argument("--agent", default="auto", help="auto（默认：识别正在执行本命令的 Agent）/ cursor / claude / codex / copilot / none，可逗号分隔")
@@ -2776,14 +3036,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--name", help="项目名（默认取目标目录名）")
     ap.add_argument("--set", dest="sets", action="append", default=[], metavar="键=值",
                     help="confirm 时回填用户认可的答案，可重复；键见 confirm 的未确认提示")
-    ap.add_argument("--base", help="基座仓路径：本项目继承外部父 POM 时，从基座带出 ORM / 响应体 / 公共库（默认在相邻目录自动找；none = 不用）")
+    ap.add_argument("--base", help="基座仓路径：本项目继承外部父 POM 时，从基座带出 ORM / 响应体 / 公共库（默认在相邻目录自动找，找不到按坐标拉基座文档包；none = 不用）")
+    ap.add_argument("--base-artifact", help="基座文档包（classifier=ai-native 的 zip）的本机位置：zip 文件，或 Maven 仓库目录 / file:// 地址；"
+                    "离线或测试用，只存 local.json（默认：相邻目录找不到基座仓时用本机 mvn 按坐标从私服拉）")
     ap.add_argument("--arch", choices=tuple(ARCH_NAMES), help="指定架构形态（默认按模块依赖与启动类探测）；决定安装微服务还是单体那一套内容，换形态要在模板仓内重跑")
     ap.add_argument("--standard", dest="standards", action="append", default=[], metavar="槽位=文档路径",
                     help="adopt 时：让项目里的规范文档接管某个规范槽位，可重复")
     ap.add_argument("--reset-standard", dest="reset_standards", action="append", default=[], metavar="槽位",
                     help="在模板仓内重跑时：把某个规范槽位恢复成模板默认内容，可重复")
     ap.add_argument("--conventions", help="用户按《项目技术约定模板》写的技术约定文档：写到的选型、规范、中间件直接用，不再追问")
-    ap.add_argument("--out", help="template 时：写到这个文件（默认打印）")
+    ap.add_argument("--out", help="template 时：写到这个文件（默认打印）；pack-base 时：文档包 zip 的位置（默认 target/<artifactId>-<版本>-ai-native.zip）")
     ap.add_argument("--check", action="store_true", help="template 时：检查模板仓里的填写模板是否与生成结果一致")
     ap.add_argument("--apply", action="store_true", help="upgrade 时：真正写入（默认只预演）")
     ap.add_argument("--quiet", action="store_true", help="不输出摘要（脚本内部调用用）")
@@ -2814,7 +3076,15 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(body)
         return 0
+    if args.command == "pack-base":
+        root = pathlib.Path(args.target).expanduser() if args.target else (None if TEMPLATE_MODE else AI.parent)
+        if root is None:
+            sys.exit("[ERROR] 当前在模板仓内运行：请加 --target <基座仓根>。")
+        return pack_base(root, pathlib.Path(args.out).expanduser().resolve() if args.out else None)
     ctx = resolve_ctx(args)
+    if args.base_artifact:
+        b = args.base_artifact
+        ctx.state["base_artifact"] = b if b.startswith("file:") else str(pathlib.Path(b).expanduser().resolve())
     if args.conventions:
         take_conventions(ctx, args.conventions)
     name = args.name or ctx.state.get("name") or ctx.project.name

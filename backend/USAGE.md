@@ -73,9 +73,9 @@
 | 存量项目无 Story 的老用例 | `legacy-test-migration`（旁路） |
 
 <!-- arch:microservices -->
-QA 专员另有一条专线（同源 Story，非上下游）：本卡编码完成后 → `qa-acceptance-case-design` 只产部署态增量的验收用例（已被自动化覆盖的由 `workflow_checks.py covered` 汇总），其中 `execution=blackbox` 的行 → 部署后 `api-blackbox-test` 跑黑盒，需要环境数据时 → `test-data-design` 造数。**微服务架构下，即使没有独立 QA 团队也建议保留 `api-blackbox-test`**，用于部署后跨微服务主链路验证（单服务 `*IT` 仅守单服务边界）。
+QA 专员另有一条专线（同源 Story，非上下游）：本卡编码完成后 → `qa-acceptance-case-design` 只产部署态增量的验收用例（已被自动化覆盖的由 `workflow_checks.py covered` 汇总；只收需求卡状态为「已完成」的卡，按波次复核时还没 `finish` 的卡不出现；汇总表头为「AC / INV」，不变量的负向用例也列在里面），其中 `execution=blackbox` 的行 → 部署后 `api-blackbox-test` 跑黑盒，需要环境数据时 → `test-data-design` 造数。**微服务架构下，即使没有独立 QA 团队也建议保留 `api-blackbox-test`**，用于部署后跨微服务主链路验证（单服务 `*IT` 仅守单服务边界）。
 <!-- arch:monolith -->
-QA 专员另有一条专线（同源 Story，非上下游）：本卡编码完成后 → `qa-acceptance-case-design` 只产部署态增量的验收用例（已被自动化覆盖的由 `workflow_checks.py covered` 汇总），其中 `execution=blackbox` 的行 → 部署后 `api-blackbox-test` 跑黑盒，需要环境数据时 → `test-data-design` 造数。**有外部系统对接时，即使没有独立 QA 团队也建议保留 `api-blackbox-test`**，用于部署后连真实外部环境的主链路验证（`*IT` 把外部系统隔离掉了）。
+QA 专员另有一条专线（同源 Story，非上下游）：本卡编码完成后 → `qa-acceptance-case-design` 只产部署态增量的验收用例（已被自动化覆盖的由 `workflow_checks.py covered` 汇总；只收需求卡状态为「已完成」的卡，按波次复核时还没 `finish` 的卡不出现；汇总表头为「AC / INV」，不变量的负向用例也列在里面），其中 `execution=blackbox` 的行 → 部署后 `api-blackbox-test` 跑黑盒，需要环境数据时 → `test-data-design` 造数。**有外部系统对接时，即使没有独立 QA 团队也建议保留 `api-blackbox-test`**，用于部署后连真实外部环境的主链路验证（`*IT` 把外部系统隔离掉了）。
 <!-- arch:end -->
 
 前后端分离时另有一条**交接线**：前端要开工、或 operation 语义变了（新增端点/改字段/改错误码）→ `api-handoff` 把契约冻结成 handoff 包（快照 + VERSION + Story↔operationId 索引），前端只读快照、不读后端仓。纯后端项目可整线裁掉。
@@ -154,6 +154,11 @@ QA 专员另有一条专线（同源 Story，非上下游）：本卡编码完�
 - 审查期间下一张卡可以同时开工；卡内只跑受影响的测试，全量构建每张卡收尾跑一次。
 - 启动 Epic 时可以一次授权「问题最后汇总（阻断照停）」，AI 自己定的决定记进运行台账 `docs/requirements/E{nn}/RUN-E{nn}.md`；遇到阻断照样停下问你，跑完给你一份复核清单（[rules/review-focus.md](rules/review-focus.md) §三）。
 - 被额度或会话中断打断后，开新会话让 AI 接着做，它先读运行台账和最近提交再继续。
+- **几条容易踩的命令约定**（AI 按这些跑，你看日志时也照这个核对）：
+  - 跨模块跑定点集成测试时用 `-pl <目标模块>` 且不带 `-am`，所以要先把被依赖模块装进本地仓库：`mvn -B -o install -pl <被依赖模块> -DskipTests`。这一步是「严禁 `-DskipTests`」的唯一例外，只用于安装被依赖模块，跑目标模块的测试时照样不跳。
+  - failsafe 一次跑多个定点类用逗号分隔：`-Dit.test=AIT,BIT`（PowerShell 下整个参数加双引号），不要写多个 `-Dit.test`，后一个会覆盖前一个。
+  - 主会话提交一律按路径暂存（`git add <路径>`），不用 `git add -A` / `git add .`，以免把并行子代理没写完的文件带进本卡提交。
+  - 几张卡并行时，代码审查的 diff 基线取**本卡第一个提交的父提交**，不取 `HEAD~1` 或主干（规则见 [rules/code-review.md](rules/code-review.md) §三第 6 项）。
 
 ---
 

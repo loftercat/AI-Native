@@ -33,6 +33,7 @@ python3 <模板仓>/scripts/onboard.py --target <项目根> --agent <你自己�
 | `--conventions <技术约定路径>` | 用户给了技术约定，且是按 [项目技术约定模板](templates/项目技术约定模板.md) 写的（标题与问题能对上）。脚本会把写到的选型填进画像、写到的规范接管对应槽位、写到的中间件登记进画像 §3.10，【给用户看】里标「来自你的技术约定」，不再追问这些项。文档不在项目里时脚本会复制到 `docs/技术约定.md` |
 | `--lines backend,frontend` | 探测出的线不对，或用户点名只接某条线（后端先、前端后） |
 | `--base <基座仓路径>` / `--base none` | 输出提示没找到基座，或找错了基座 |
+| `--base-artifact <zip 或仓库目录>` | 本机没有 mvn 或连不上私服（离线），手上有基座文档包时；也接受 `file://` 仓库地址。只记在 `local.json` |
 | `--arch microservices\|monolith` | 用户已经说过是单体还是微服务（新项目尤其有用，省一次往返），或探测出的结构不对 |
 | `--preset <名>` | 新项目，用户说明的技术栈更接近另一套预设 |
 | `--form existing\|new`、`--name <项目名>` | 项目形态或名字判断错了 |
@@ -95,7 +96,11 @@ python3 AI-Native/scripts/onboard.py confirm --set "键=值" --set "键=值"
 
 脚本只会扫 Java（Maven / Gradle）工程。其他技术栈由你按上面三块逐项问用户后填写，再用 `--set` 回填。
 
-**继承基座的项目**：根 POM 的父 POM 不在本仓时，ORM、响应体、公共库通常定义在基座仓里，本仓扫不到。脚本会在项目的同级和上一级目录里找定义这个父 POM 的仓库（只读），找到后按这个顺序取结论：本仓代码 > 基座画像里已确认的 P-1 到 P-4 与 `§3.7` 选型结论 > 基座代码。来自基座的每一格都在依据里写明，同样标 `[待确认]`。找不到时输出会提示加 `--base`。
+**继承基座的项目**：根 POM 的父 POM 不在本仓时，ORM、响应体、公共库通常定义在基座仓里，本仓扫不到。脚本会在项目的同级和上一级目录里找定义这个父 POM 的仓库（只读），找到后按这个顺序取结论：本仓代码 > 基座画像里已确认的 P-1 到 P-4 与 `§3.7` 选型结论 > 基座代码。来自基座的每一格都在依据里写明，同样标 `[待确认]`。
+
+**基座在哪由坐标决定，宿主只写坐标 + 版本**（根 POM 的父 POM，或技术约定「基座」一行），不写路径。脚本按这个顺序找基座：`--base` 给的本机路径 > 相邻目录里定义这个父 POM 的仓库 > 按坐标拉基座文档包（`<groupId>:<artifactId>:<版本>:zip:ai-native`，用本机 `mvn dependency:copy` 和本机 `settings.xml` 的私服配置；离线时用 `--base-artifact`）。文档包解压在 `.ai-native/cache/base/<g>/<a>/<版本>/`，已写进 `.ai-native/.gitignore`，同一版本只拉一次。版本是 SNAPSHOT 或带 `${}` 的不拉；没有 mvn、私服上没有文档包、解压失败都不挡接入，输出里一行说明原因，退回原来的办法：加 `--base <基座仓路径>`，或把基座文档放进项目。
+
+**基座发正式版时附带文档包**：在基座仓里运行 `python3 AI-Native/scripts/onboard.py pack-base`，打出 `target/<artifactId>-<版本>-ai-native.zip`。包里是宿主接入时要读的：各级 `pom.xml`（含 `*-parent`，读坐标、BOM、模块名）、`AI-Native/backend/architecture/`（基座画像）、`AI-Native/backend/standards/`（含 `base-integration.md`）、`.ai-native/onboard.json`、`README.md`、`AGENTS.md`、`docs/`（文档、Epic、JSD）。随版本以 classifier `ai-native` 发到私服：父 POM 里用 `build-helper-maven-plugin` 的 `attach-artifact` 挂上，或单独 `mvn deploy:deploy-file … -Dpackaging=zip -Dclassifier=ai-native -DgeneratePom=false`（命令会打印完整参数）。groupId、artifactId 和宿主继承的父 POM 一致。
 
 **单体与微服务装的是两套内容**：`standards/` 里的规范、项目根 `AGENTS.md` 的编码约束、画像的表头与选型项、各技能里和结构有关的步骤，模板里都并排写了两套，安装时只落一套，项目里看到的就是适用于自己的写法，不需要对着微服务的措辞去换读。单模块的小工程也按单体装，文中的「模块」在这种工程里指顶层包。
 
@@ -172,11 +177,37 @@ python3 AI-Native/scripts/onboard.py draft --preset feign-jpa # 换一套（只�
 
 ---
 
+## 升级
+
+用户说「升级工作流」「升级模板」「更新 AI-Native」，或说「升级基座」「基座升版本了」「基座发新版」，按下面对应的一节做（项目根 `AGENTS.md`「常用指令」一节列的是同一组说法）。只说「升级」的，先问是哪一件：两件事互不包含，升级工作流不换基座版本，升级基座也不换 `AI-Native/` 里的文件。
+
+### 升级工作流
+
+模板仓出了新版，要把项目里的 `AI-Native/` 换成新版：
+
+1. 拉新版模板仓（`git pull`），在**模板仓内**运行 `python3 scripts/onboard.py upgrade --target <项目根>`。默认只预演，列出会新增、替换、要手工合并的文件和这次跨过的升级说明（[UPGRADE.md](UPGRADE.md)）。
+2. 项目工作区先提交干净，再加 `--apply` 写入。
+3. 按输出处理「项目改过、模板也改了」「请对照后手工处理」「模板里已删除」几类文件，照打印的升级说明补在途文档。
+4. 跑 `bash AI-Native/backend/scripts/validate-skills.sh`（接了前端线也跑前端的）和 `python3 AI-Native/scripts/onboard.py check`，提交。
+
+规则见下面「约定」里「模板升级」一条。
+
+### 升级基座
+
+项目依赖的基座换版本（只接后端线、继承基座父 POM 或技术约定写了基座坐标的项目才有这件事）：
+
+1. 改版本：根 `pom.xml` 父 POM 的 `<version>`；项目没继承基座父 POM 的，改技术约定「基座」一行坐标里的版本。新版本要是基座已发的正式版本，SNAPSHOT 不按坐标拉。
+2. 在项目根运行 `python3 AI-Native/scripts/onboard.py draft`。脚本按新坐标重新找基座（`--base` 记下的本机路径 > 相邻目录 > 按坐标拉新版本的基座文档包），把基座事实表里「基座版本 / 提交」不是新版本的行在「发现环节」追加「待复核（基座升至 x.y.z）」，记下的基座坐标换成新版本。`draft` 只改仍是占位或 `[待确认]` 的格，已确认的结论不动。模板同时也要升级的，模板仓内 `upgrade --apply` 会顺带做同样的事，不用再跑 `draft`。
+3. 把标了「待复核」的行列给用户：这些结论要按新版本文档或源码复核，**不要自己改结论**；复核后按事实表的规则改原行或另开新行。基座接入规范里引用基座版本的结论（「基座是什么、锁定哪个版本」）也提醒用户看一眼。
+4. 跑 `onboard.py check`。版本对上后，「基座版本对不上」这条 WARN 就没了；还在说明第 2 步没跑，或者拉文档包失败了（输出里有原因，按提示加 `--base` 或把基座文档放进项目）。
+
+---
+
 ## 约定
 
 - **三层分工。** `rules/` 是流程规则（怎么写卡、怎么审查），接入不改；`standards/` 是技术规范（代码怎么写），由项目定；画像是项目事实与选型（选了什么）。技能只认 `standards/` 下的固定文件名，所以换规范不用改任何技能。
 - **项目事实只写画像一处。** 接入和日常使用都不改 `skills/` 与 `rules/` 正文；主键与删除在画像 P-3，公共库 API 在 `§3.7`，项目根 `AGENTS.md` 不复制服务表。
 - **Agent 技能目录里放的是指针，不是副本。** 指针文件只带技能的 `name` 与 `description`，正文指回 `AI-Native/<线>/skills/<技能>/SKILL.md`，不会出现两份技能各自漂移。新增或删除技能后运行 `onboard.py distribute` 刷新。不用 symlink（Windows 检出会失效）。
-- **`.ai-native/` 属于项目，要提交入库。** 里面是 `onboard.json`（项目形态、系统结构、基座坐标、接入的线、Agent、接管了哪些规范）和可选的 `protected-paths`。模板升级不会动它。例外是 `local.json`：它记基座仓、模板仓在这台机器上的位置，已写进 `.ai-native/.gitignore`，不入库；换机器后找不到基座仓时，按提示加 `--base <基座仓路径>` 重跑即可。
+- **`.ai-native/` 属于项目，要提交入库。** 里面是 `onboard.json`（项目形态、系统结构、基座坐标、接入的线、Agent、接管了哪些规范）和可选的 `protected-paths`。模板升级不会动它。例外是 `local.json`（基座仓、基座文档包、模板仓在这台机器上的位置）和 `cache/`（按坐标拉下来的基座文档包），已写进 `.ai-native/.gitignore`，不入库；换机器后重跑接入会按坐标再拉，拉不到时按提示加 `--base <基座仓路径>` 重跑即可。
 - **重跑是安全的。** 安装不覆盖已有文件；起草只改仍是占位、`[TBD]` 或 `[待确认]` 的格，用户确认过的值不会被改。换系统结构时只替换没被改过的文件，已接管的规范和改过的文件原样保留并列出来。
 - **模板升级**：在新版模板仓内运行 `python3 scripts/onboard.py upgrade --target <项目根>` 先预演，确认后加 `--apply` 写入（写入前项目工作区要提交干净）。接入时已在 `.ai-native/onboard.json` 记下模板提交号、在 `.ai-native/template-files.json` 记下每个装进项目的文件（含项目根 `AGENTS.md`）的校验值。升级时：项目没改过的文件换成新版；规范文件里 `<!-- project:… -->` 标记之间的项目内容原样保留；模板没动、只是项目改过的不提示；两边都改过的列出来手工合并；早期接入没记校验值的，内容等于模板某个旧版就直接换新，否则列出来；项目删掉的技能和文件不装回；模板删掉的只列不删。同时打印跨过的模板提交和 [UPGRADE.md](UPGRADE.md) 里的升级说明。画像、词表、`_golden/`、`docs/handoff/`、`.ai-native/` 与已接管的规范是项目资产，不碰。早期版本接入的项目里，技术规范还放在 `rules/` 下并使用旧文件名，升级时要按 [backend/standards/README.md](backend/standards/README.md) 的对照表搬到 `standards/`。

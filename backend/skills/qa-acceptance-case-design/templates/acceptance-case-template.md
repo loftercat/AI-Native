@@ -61,7 +61,7 @@
 
 > **解决什么问题**：避免验收用例与研发 TS **重复设计同一条断言**——在此显式记录「哪条 AC 已被 CI 全覆盖（`ci_covered`）、哪条因部署态独有仍需黑盒（`blackbox`）」，让 `api-blackbox-test` 只挑真正需要部署态的行去写 pytest。
 
-- **自动化覆盖**：见 [CI-COVERED-{Epic编号}.md](CI-COVERED-{Epic编号}.md)（`workflow_checks.py covered --epic {Epic编号} --out` 生成，禁止手改）；一句结论：
+- **自动化覆盖**：见 [CI-COVERED-{Epic编号}.md](CI-COVERED-{Epic编号}.md)（`workflow_checks.py covered --epic {Epic编号} --out` 生成，禁止手改；只收已完成的卡，表头为「AC / INV」）；一句结论：
 - **TS 覆盖矩阵只读引用**（不复制正文）
 - **`ci_covered` 双条件判定**（BR-05）：
 <!-- arch:microservices -->

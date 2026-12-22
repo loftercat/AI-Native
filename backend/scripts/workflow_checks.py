@@ -7,8 +7,8 @@
     python AI-Native/backend/scripts/workflow_checks.py coverage --epic E01     # 每张需求卡的 AC 是否都出现在它的测试规格里（增量卡读卡内「测试用例」一节）
     python AI-Native/backend/scripts/workflow_checks.py coverage --source PRD.md --target JSD.md   # 上游编号是否都被下游引用
     python AI-Native/backend/scripts/workflow_checks.py handoff [--handoff DIR] # 前端 handoff 快照是否与源契约一致
-    python AI-Native/backend/scripts/workflow_checks.py covered --epic E01 [--out FILE]   # 汇总已被自动化测试覆盖的用例（含增量卡和跨卡测试清单）
-    python AI-Native/backend/scripts/workflow_checks.py writebacks [--target STORY-E01-008 | --source STORY-E01-002] [--epic E01]  # 关口用：回写候选未关的条目一律报失败
+    python AI-Native/backend/scripts/workflow_checks.py covered --epic E01 [--out FILE]   # 汇总已完成的卡里已被自动化测试覆盖的用例（含 INV 行、增量卡和跨卡测试清单）
+    python AI-Native/backend/scripts/workflow_checks.py writebacks [--target STORY-E01-008 | --source STORY-E01-002] [--epic E01]  # 关口用：回写候选未关的报失败（目标卡没展开 / 草稿未开工、来源详设还在审查的延后只提示；--target 不延后目标）
     python AI-Native/backend/scripts/workflow_checks.py stale [--epic E01]     # 需求卡引用的 ADR 那一行在卡之后改过（已完成的卡不查）
     python AI-Native/backend/scripts/workflow_checks.py inv [--epic E01]       # 详设 §1.4 每条不变量在测试规格 §2 表里有一行失败用例
     python AI-Native/backend/scripts/workflow_checks.py ledger [--epic E01]    # Epic 收尾前：运行台账的排队待修为空、要你定的都有答复
@@ -33,7 +33,7 @@ import sys
 STORY_RE = re.compile(r"STORY-(E\d{2,})-(\d{3})")
 STORY_FILE_RE = re.compile(r"^STORY-(E\d{2,})-(\d{3})-.+\.md$")
 DEFAULT_IDS = r"\b(?:BR|EX|SC|FR|NFR|AC|US|UC)(?:-[A-Z]{0,3}\d+(?:\.\d+)*)+\b"   # BR-01、SC-J1-2、UC-3.1
-REV_RE = re.compile(r"(修订|变更)记录|版本记录|change ?log", re.I)
+REV_RE = re.compile(r"(修订|变更|修改|版本)(记录|历史)|文档历史|change ?log|revision history", re.I)
 LINK_RE = re.compile(r"\]\(([^)\s]+?)(?:\s+\"[^\"]*\")?\)")
 
 
@@ -237,12 +237,47 @@ def ts_for(root: pathlib.Path, sid: str) -> pathlib.Path | None:
     return hits[0] if hits else None
 
 
-INCR_RE = re.compile(r"^\|\s*来源\s*\|\s*变更[:：]", re.M)
+INCR_RE = re.compile(r"^\|\s*\**来源\**\s*\|\s*[*`]*变更[*`]*\s*[:：]", re.M)
 
 
 def is_increment(text: str) -> bool:
-    """增量卡：表头「来源」写「变更：…」（change-intake 小变更）。"""
-    return bool(INCR_RE.search(text.split("\n## ", 1)[0]))
+    """增量卡：表头「来源」写「变更：…」（change-intake 小变更）。表头在第一个二级标题前；没有表头表时看全文第一张「来源」行，
+    并要求卡里有「测试用例」一节（普通需求卡来源写 JSD，不会误判）。"""
+    if INCR_RE.search(text.split("\n## ", 1)[0]):
+        return True
+    m = re.search(r"^\|\s*\**来源\**\s*\|.*$", text, re.M)
+    return bool(m and INCR_RE.match(m.group(0)) and heading_block(text, r"测试用例") is not None)
+
+
+CASE_ID_RE = re.compile(r"(AC|INV)-(\d+)")
+
+
+def split_ids(cell: str) -> list[str]:
+    """AC 列归一拆分：「AC-05、06」「AC-05/06」→ AC-05、AC-06；「AC-02/INV-03」「AC-01 / INV-01」→ AC-02、INV-03。
+    省略前缀的数字沿用前一个编号的前缀和位数。"""
+    out: list[str] = []
+    prefix, width = "", 2
+    for tok in re.findall(r"(?:AC|INV)-\d+|(?<![\w.-])\d{1,3}(?![\w.])", cell):
+        m = CASE_ID_RE.fullmatch(tok)
+        if m:
+            prefix, width = m.group(1), len(m.group(2))
+            i = tok
+        elif prefix:
+            i = f"{prefix}-{int(tok):0{width}d}"
+        else:
+            continue
+        if i not in out:
+            out.append(i)
+    return out
+
+
+def normalized_ids_text(block: str) -> str:
+    """表格每行首列（AC 列）拆分后的编号，追加在文末供覆盖检查用（「AC-05、06」里的 AC-06 也算写到）。"""
+    extra = []
+    for r in md_rows(block):
+        if r:
+            extra += [i for i in split_ids(r[0]) if i not in r[0]]
+    return block + ("\n" + " ".join(extra) if extra else "")
 
 
 def case_table(root: pathlib.Path, sid: str) -> tuple[pathlib.Path, str] | None:
@@ -288,6 +323,7 @@ def check_coverage_epic(root: pathlib.Path, epic: str | None, rep: Report) -> No
         if not acs:
             rep.add("SKIP", f"AC → 测试规格 {sid}", "需求卡里没有 AC-编号")
             continue
+        ts_text = normalized_ids_text(ts_text)
         missing = [a for a in acs if not re.search(rf"\b{re.escape(a)}\b", ts_text)]
         checked += 1
         if missing:
@@ -336,20 +372,30 @@ def check_handoff(root: pathlib.Path, override: str | None, rep: Report) -> None
 
 # ── covered ───────────────────────────────────────────
 def covered_rows(root: pathlib.Path, epic: str | None) -> list[tuple[str, str, str, str, str]]:
+    """只收需求卡状态为「已完成」的卡（含增量卡）；AC 列为 AC-xx 或 INV-xx 的行都收，「AC-05、06」「AC-02/INV-03」拆成逐个编号各一行。"""
     out = []
     sids = sorted(load_stories(root, epic))
     for sid in sids:
+        if not story_state(root, sid).startswith("已完成"):
+            continue
         ct = case_table(root, sid)
         if ct is None:
             continue
         src, block = ct
+        ci, li = 1, 2
         for row in md_rows(block):
-            if len(row) < 3 or not re.match(r"^AC-\d+", row[0]):
+            if not row or not re.match(r"^\**`?(AC|INV)-\d+", row[0].strip()):
+                if any("用例" in c for c in row):    # 表头：按列名找「用例」「层」两列
+                    ci = next(i for i, c in enumerate(row) if "用例" in c)
+                    li = next((i for i, c in enumerate(row) if c.strip() == "层"), ci + 1)
                 continue
-            case = row[1].strip("` ")
+            if len(row) <= max(ci, li):
+                continue
+            case = row[ci].strip("` ")
             if "#" not in case:                   # 没写到「测试类#方法」的不算已覆盖
                 continue
-            out.append((sid, row[0], case, row[2], src.name))
+            for i in split_ids(row[0]):
+                out.append((sid, i, case, row[li], src.name))
     base = root / "docs" / "test-spec"
     for cross in sorted(base.glob(f"{epic or 'E*'}/IT-CROSS-E*.md")) if base.is_dir() else []:
         for row in md_rows(read(cross)):
@@ -363,10 +409,10 @@ def cmd_covered(root: pathlib.Path, epic: str | None, out: str | None, rep: Repo
     rows = covered_rows(root, epic)
     name = f"已被自动化覆盖的用例（{epic or '全部 Epic'}）"
     if not rows:
-        rep.add("SKIP", name, "测试规格 §2 里没有写成「测试类#方法」的用例")
+        rep.add("SKIP", name, "已完成的卡的测试规格 §2（增量卡：「测试用例」一节）和跨卡测试清单里没有写成「测试类#方法」的用例")
         return
     lines = ["<!-- 自动生成：workflow_checks.py covered；禁止手改，改测试规格后重新生成 -->",
-             "", "| 需求卡 | AC | 用例（测试类#方法） | 层 | 来源 |", "|---|---|---|---|---|"]
+             "", "| 需求卡 | AC / INV | 用例（测试类#方法） | 层 | 来源 |", "|---|---|---|---|---|"]
     lines += [f"| {a} | {b} | `{c}` | {d} | {e} |" for a, b, c, d, e in rows]
     text = "\n".join(lines) + "\n"
     if out:
@@ -391,17 +437,24 @@ def wb_items(root: pathlib.Path) -> list[dict[str, str]]:
     docs = root / "docs"
     if not docs.is_dir():
         return out
+    cols = {"target_card": "目标卡", "kind": "目标工件", "what": "要改什么", "basis": "依据"}
     for f in sorted(docs.rglob("*.md")):
         if "_golden" in f.parts:
             continue
+        idx = {"target_card": 1, "kind": 2, "what": 3, "basis": 4}
         for row in md_rows(read(f)):
-            if not row or not WB_RE.match(row[0].strip("` ")) or len(row) < 5:
+            heads = [c.strip() for c in row]
+            if "目标卡" in heads and "目标工件" in heads:   # 表头：按列名取，多出来的列（如「状态」）不读也不要求
+                idx = {k: next((i for i, h in enumerate(heads) if h.startswith(v)), d) for (k, v), d in zip(cols.items(), (1, 2, 3, 4))}
+                continue
+            if not row or not WB_RE.match(row[0].strip("` ")) or len(row) <= max(idx.values()):
                 continue
             wid = row[0].strip("` ")
             if "{" in wid:
                 continue
-            out.append({"id": wid, "target_card": row[1], "kind": row[2], "what": row[3], "basis": row[4],
-                        "source": str(f.relative_to(root))})
+            item = {k: row[i] for k, i in idx.items()}
+            item.update(id=wid, source=str(f.relative_to(root)))
+            out.append(item)
     return out
 
 
@@ -427,12 +480,22 @@ def wb_target_files(root: pathlib.Path, item: dict[str, str]) -> list[pathlib.Pa
         return sorted((root / "docs/requirements/epics").glob(f"JSD-EPIC-{e}-*.md"))
     if not m:
         return []
-    sid = f"STORY-{m.group(1)}-{m.group(2)}"
-    pref = {"需求卡": ("requirements", "STORY"), "详设": ("design", "DD-STORY"), "测试规格": ("test-spec", "TS-STORY")}
-    for k, (area, head) in pref.items():
-        if k in kind:
-            return sorted((root / "docs" / area / m.group(1)).glob(f"{head}-{m.group(1)}-{m.group(2)}-*.md"))
-    return sorted((root / "docs").rglob(f"*{sid}-*.md"))
+    area, head = wb_card_area(kind)
+    if area:                                  # 只认这一种工件的文件：目标是需求卡时不把同卡号的详设、测试规格也算进来
+        return sorted((root / "docs" / area / m.group(1)).glob(f"{head}-{m.group(1)}-{m.group(2)}-*.md"))
+    return []
+
+
+WB_CARD_KINDS = (("需求卡", "requirements", "STORY"), ("详设", "design", "DD-STORY"), ("测试规格", "test-spec", "TS-STORY"))
+
+
+def wb_card_area(kind: str) -> tuple[str, str]:
+    """「目标工件」写的是哪一种卡内工件：需求卡 / 详设 / 测试规格（也认 Story、DD、TS），返回（docs 下目录，文件名前缀）。"""
+    alias = {"需求卡": r"需求卡|\bstory\b", "详设": r"详设|\bDD\b", "测试规格": r"测试规格|\bTS\b"}
+    for k, area, head in WB_CARD_KINDS:
+        if re.search(alias[k], kind, re.I):
+            return area, head
+    return "", ""
 
 
 def wb_invalid(root: pathlib.Path, item: dict[str, str]) -> str:
@@ -442,14 +505,14 @@ def wb_invalid(root: pathlib.Path, item: dict[str, str]) -> str:
         return "目标是运行台账：台账事项（要用户定的、AI 自己定的）直接记台账，不进回写候选表"
     if wb_target_files(root, item):
         return ""
-    if STORY_RE.search(item["target_card"]) and any(k in kind for k in ("需求卡", "详设", "测试规格")):
+    if wb_to_card(item):
         return ""                                         # 目标卡还没展开或还没写详设，到时候再关
     return "找不到目标工件（或只写了文件名、同名文件不止一个）：「目标工件」写 需求卡 / 详设 / 测试规格 / 概设 / 画像 / 词表 / JSD，别的文档写反引号完整路径"
 
 
 def wb_to_card(item: dict[str, str]) -> bool:
     """发往某张卡自己的需求卡 / 详设 / 测试规格（其余：概设、画像、词表、JSD、别的文档，都算发往全局工件）。"""
-    return bool(STORY_RE.search(item["target_card"])) and any(k in item["kind"] for k in ("需求卡", "详设", "测试规格"))
+    return bool(STORY_RE.search(item["target_card"])) and bool(wb_card_area(item["kind"])[0])
 
 
 def change_log(text: str) -> str:
@@ -466,6 +529,44 @@ def wb_open(root: pathlib.Path, item: dict[str, str]) -> bool:
     """已关 = 目标工件的「变更记录」一节里写了这个编号；写在正文、说明或别的表里不算。"""
     files = [f for f in wb_target_files(root, item) if f.is_file()]
     return not any(re.search(rf"(?<![\w-]){re.escape(item['id'])}(?![\w-])", change_log(read(f))) for f in files)
+
+
+NOT_STARTED_RE = re.compile(r"^(草稿|未开工|待开工|未开始)")
+DRAFT_SRC_RE = re.compile(r"^(草稿|评审中|审查中|待审查)")
+
+
+def header_state(p: pathlib.Path) -> str:
+    """文件表头（第一个二级标题之前）「状态」一行的值；没有返回空串。"""
+    if not p.is_file():
+        return ""
+    ms = re.search(r"^\|\s*\**状态\**\s*\|\s*([^|]+)\|", read(p).split("\n## ", 1)[0], re.M)
+    return ms.group(1).strip().strip("*").strip() if ms else ""
+
+
+def wb_deferred(root: pathlib.Path, item: dict[str, str], by_target: bool = True) -> str:
+    """延后（只提示、不算失败）的原因；不延后返回空串。
+    来源详设（或概设）还在草稿 / 评审中：条目可能还会改，先不追。
+    by_target 时再看目标：发往某张卡的需求卡 / 详设 / 测试规格，而那张卡还没展开（没有卡文件）、
+    状态是草稿 / 未开工且还没有详设、或目标工件（详设、测试规格）还没写出来——到那张卡开工时再关。"""
+    src = header_state(root / item["source"])
+    if DRAFT_SRC_RE.match(src):
+        return f"来源 {pathlib.Path(item['source']).name} 还是「{src[:6]}」"
+    if not by_target or not wb_to_card(item):
+        return ""
+    m = STORY_RE.search(item["target_card"])
+    e, n = m.group(1), m.group(2)
+    sid = f"STORY-{e}-{n}"
+    cards = sorted((root / "docs/requirements" / e).glob(f"{sid}-*.md"))
+    if not cards:
+        return f"目标卡 {sid} 还没展开"
+    has_dd = any((root / "docs/design" / e).glob(f"DD-{sid}-*.md"))
+    state = story_state(root, sid)
+    if NOT_STARTED_RE.match(state) and not has_dd:
+        return f"目标卡 {sid} 状态「{state[:6]}」，还没开工"
+    area, _ = wb_card_area(item["kind"])
+    if area != "requirements" and not wb_target_files(root, item):
+        return f"目标卡 {sid} 的{'详设' if area == 'design' else '测试规格'}还没写"
+    return ""
 
 
 def wb_overdue(root: pathlib.Path, item: dict[str, str]) -> bool:
@@ -513,11 +614,19 @@ def cmd_writebacks(root: pathlib.Path, target: str | None, source: str | None, e
                 + "\n  ".join(f"{it['id']}（来源 {it['source']}）：{why}" for it, why in bad))
         opened = [it for it in opened if it not in [b[0] for b in bad]]
         sel = [it for it in sel if it not in [b[0] for b in bad]]
+    deferred = [(it, wb_deferred(root, it, by_target=not target)) for it in opened]
+    deferred = [(it, why) for it, why in deferred if why]
+    if deferred:
+        rep.add("WARN", f"{name}延后（{scope}）", f"{len(deferred)} 条未关，延后：目标未开工或来源还在审查，不算失败，到目标卡开工时（writebacks --target）再查：\n  "
+                + "\n  ".join(f"{line(it)}——{why}" for it, why in deferred))
+        opened = [it for it in opened if it not in [d[0] for d in deferred]]
     if strict:
         if opened:
             rep.add("FAIL", f"{name}（{scope}）", f"{len(opened)} 条未关（目标工件的变更记录里还没写这个编号）：\n  " + "\n  ".join(map(line, opened)))
-        else:
+        elif not deferred:
             rep.add("PASS", f"{name}（{scope}）", f"{len(sel)} 条都已关" if sel else "没有相关条目")
+        elif len(sel) > len(deferred):
+            rep.add("PASS", f"{name}（{scope}）", f"延后之外的 {len(sel) - len(deferred)} 条都已关")
         return
     late = [it for it in opened if wb_overdue(root, it)]
     early = [it for it in opened if it not in late]
@@ -525,7 +634,7 @@ def cmd_writebacks(root: pathlib.Path, target: str | None, source: str | None, e
         rep.add("FAIL", f"{name}（{scope}）", f"{len(late)} 条已过关口还没关（目标卡已有详设，或来源卡已完成；概设来源的：处理它的卡已开工，或本 Epic 已有卡写详设）：\n  " + "\n  ".join(map(line, late)))
     if early:
         rep.add("WARN", f"{name}（{scope}）", f"{len(early)} 条未关，目标卡还没开工或来源卡还没完成，到关口再处理：\n  " + "\n  ".join(map(line, early)))
-    if not late and not early:
+    if not late and not early and not deferred:
         rep.add("PASS", f"{name}（{scope}）", f"{len(sel)} 条都已关" if sel else "没有相关条目")
 
 
@@ -545,8 +654,30 @@ def git_out(root: pathlib.Path, *args: str) -> str:
     return r.stdout if r.returncode == 0 else ""
 
 
+NOT_ADR_BODY_RE = re.compile(r"回写候选|(?:变更|修订|版本)记录|change ?log", re.I)
+
+
+def drop_sections(text: str, title_re: re.Pattern) -> str:
+    """去掉标题匹配 title_re 的节（任意级别，含其子节）。"""
+    out, skip, in_code = [], 0, False
+    for line in text.split("\n"):
+        if line.strip().startswith("```"):
+            in_code = not in_code
+        m = None if in_code else re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", line)
+        if m:
+            if skip and len(m.group(1)) <= skip:
+                skip = 0
+            if not skip and title_re.search(m.group(2)):
+                skip = len(m.group(1))
+        if not skip:
+            out.append(line)
+    return "\n".join(out)
+
+
 def adr_entry(text: str, adr: str) -> str:
-    """ADR 自己的那一条：首列是该编号的表格行，或以该编号开头的标题及其正文。别处提到这个编号不算。"""
+    """ADR 自己的那一条：首列是该编号的表格行，或以该编号开头的标题及其正文。别处提到这个编号不算；
+    「回写候选」「变更记录 / 修订记录」两类节先整节去掉——在 §11.1 回写候选里加一行、在变更记录里记一笔都不是改了 ADR。"""
+    text = drop_sections(text, NOT_ADR_BODY_RE)
     pat = rf"{re.escape(adr)}(?!\d)"
     out = []
     for line in text.split("\n"):
@@ -627,22 +758,27 @@ def story_state(root: pathlib.Path, sid: str) -> str:
     hits = sorted((root / "docs/requirements" / m.group(1)).glob(f"{sid}-*.md"))
     if not hits:
         return ""
-    ms = re.search(r"^\|\s*状态\s*\|\s*([^|]+)\|", read(hits[0]).split("\n## ", 1)[0], re.M)
-    return ms.group(1).strip() if ms else ""
+    return header_state(hits[0])
+
+
+NEG_COL = ("成败", "正负", "正向/负向", "用例类型", "类型")
+NEG_RE = re.compile(r"失败|负向|反向|异常|拒绝")
 
 
 def neg_rows(block: str) -> list[list[str]]:
-    """「AC → 用例」表里「成败」一栏是失败的行（按表头找列；没有表头时按第 4 列）。"""
+    """「AC → 用例」表里失败 / 负向类的行：按表头找「AC」列和「成败」列（也认「正负」「用例类型」「类型」），该列写失败、负向、反向、异常、拒绝之一；
+    没有表头时按第 1 列、第 4 列。返回的每行首元素是 AC 列（已归一拆分成「AC-01 INV-03」这样的编号串）。"""
     rows = md_rows(block)
     out, ac_i, ok_i = [], 0, 3
     for r in rows:
-        if any(c.strip() == "成败" for c in r):
-            ac_i = next((i for i, c in enumerate(r) if c.strip() == "AC"), 0)
-            ok_i = next(i for i, c in enumerate(r) if c.strip() == "成败")
+        heads = [c.strip() for c in r]
+        if any(h in NEG_COL for h in heads) and not CASE_ID_RE.search(r[0] if r else ""):
+            ac_i = next((i for i, h in enumerate(heads) if re.match(r"^AC\b", h)), 0)
+            ok_i = next(i for i, h in enumerate(heads) if h in NEG_COL)
             continue
-        if len(r) > max(ac_i, ok_i) and "失败" in r[ok_i]:
+        if len(r) > max(ac_i, ok_i) and NEG_RE.search(r[ok_i]):
             out.append(r)
-    return [[r[ac_i]] + r for r in out]
+    return [[" ".join(split_ids(r[ac_i])) or r[ac_i]] + r for r in out]
 
 
 def check_inv(root: pathlib.Path, epic: str | None, rep: Report) -> None:
@@ -704,7 +840,7 @@ def check_inv_rows(root: pathlib.Path, sid: str, text: str, rep: Report, min_col
         if missing:
             parts.append(f"{ts.name} 没有引用：" + ", ".join(missing))
         if loose:
-            parts.append("只在说明、变更记录或成功用例里提到，§2 表里没有「AC 列写该编号、成败为失败」的行：" + ", ".join(loose))
+            parts.append("只在说明、变更记录或成功用例里提到，用例表里没有「AC 列写该编号、成败为失败（负向）」的行：" + ", ".join(loose))
         rep.add("FAIL", name, "；".join(parts) + "（每条要有负向用例，或在详设 §1.4 写「不适用：原因」）")
     else:
         rep.add("PASS", name)
@@ -840,20 +976,26 @@ def md_sections(text: str) -> dict[str, str]:
 
 
 def without_revision(text: str) -> str:
-    """去掉修订记录一节（含其子节），修订记录里提到的编号不算新编号。"""
-    out, skip, in_code = [], 0, False
+    """去掉修订记录一节（含其子节）和没有标题的修订记录表（表头同时有「版本」「日期」和「修订 / 变更 / 说明」类列），
+    修订记录里提到的编号不算新编号。"""
+    text = drop_sections(text, REV_RE)
+    out, in_rev = [], False
     for line in text.split("\n"):
-        if line.strip().startswith("```"):
-            in_code = not in_code
-        m = None if in_code else re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", line)
-        if m:
-            if skip and len(m.group(1)) <= skip:
-                skip = 0
-            if not skip and REV_RE.search(m.group(2)):
-                skip = len(m.group(1))
-        if not skip:
-            out.append(line)
+        s = line.strip()
+        if s.startswith("|"):
+            if not in_rev and is_rev_header(md_rows(s)[0] if md_rows(s) else []):
+                in_rev = True
+            if in_rev:
+                continue
+        else:
+            in_rev = False
+        out.append(line)
     return "\n".join(out)
+
+
+def is_rev_header(cells: list[str]) -> bool:
+    j = "|".join(cells)
+    return "版本" in j and "日期" in j and bool(re.search(r"修订|变更|修改|说明|摘要|内容", j))
 
 
 def revision_last_row(text: str) -> str:
@@ -863,7 +1005,16 @@ def revision_last_row(text: str) -> str:
             rows = [r for r in md_rows(v) if any(c for c in r)]
             if len(rows) >= 2:
                 return " | ".join(rows[-1])
-    return ""
+    last, in_rev = "", False                      # 没有标题的修订记录表：按表头认
+    for line in text.split("\n"):
+        r = md_rows(line)
+        if not r:
+            in_rev = in_rev and line.strip().startswith("|")     # 表头下的分隔行不打断
+        elif is_rev_header(r[0]):
+            in_rev = True
+        elif in_rev and any(c for c in r[0]):
+            last = " | ".join(r[0])
+    return last
 
 
 def cmd_changes(old: str | None, new: str | None, pattern: str, rep: Report) -> None:

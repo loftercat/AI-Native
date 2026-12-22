@@ -16,7 +16,7 @@ description: >-
 ## 定位与边界
 
 - **做什么**：从 Story AC/BR + OpenAPI 产出**部署态增量**的验收用例 Given-When-Then（GWT）+ 追溯表：GWT 只展开 `blackbox` 和 `manual` 两类，也就是 CI 证明不了、必须部署后或由人验证的点；标 `execution` / `suite` / `blackbox_rationale`（含义见下节「字段与枚举定义」）；与 TS 对齐去重
-- **已被自动化覆盖的部分不逐条写**：由脚本从测试规格、增量卡和跨卡测试清单汇总，`python AI-Native/backend/scripts/workflow_checks.py covered --epic E{nn} --out docs/qa/E{nn}/CI-COVERED-E{nn}.md`，清单 §5 只链接这个文件并写一句结论
+- **已被自动化覆盖的部分不逐条写**：由脚本从测试规格、增量卡和跨卡测试清单汇总，`python AI-Native/backend/scripts/workflow_checks.py covered --epic E{nn} --out docs/qa/E{nn}/CI-COVERED-E{nn}.md`（只收需求卡状态为「已完成」的卡，表头为「AC / INV」，不变量的负向用例也在里面；卡还没 `finish` 的，等它完成后重新生成），清单 §5 只链接这个文件并写一句结论
 - **没有对外接口的卡**（装配卡、基础设施卡）：没有部署态增量时，清单只写一行「无部署态增量，自动化覆盖见 CI-COVERED」，不硬凑用例
 - **不做**：写 pytest/Java 测试代码（归 `api-blackbox-test` / `feature-coding`）
 - **不做**：替代 TS（验收用例**不以** TS 为主输入；TS 仅**对齐参考**，硬依赖仍为 Story + OpenAPI）

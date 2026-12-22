@@ -4,13 +4,14 @@
     python AI-Native/backend/scripts/card_ops.py confirm STORY-E01-003 --what dd,ts --note "DD/TS 审查闭环，P0/P1 已清"
     python AI-Native/backend/scripts/card_ops.py confirm docs/requirements/epics/EPIC-E01-x.md docs/requirements/epics/JSD-EPIC-E01-x.md --note "JSD 审查通过，用户确认"
     python AI-Native/backend/scripts/card_ops.py finish STORY-E01-003 --note "代码审查 L2 闭环，无未关 P0/P1，全仓构建通过"
-    python AI-Native/backend/scripts/card_ops.py reserve-bf STORY-E01-003 [--size 10] [--more]
+    python AI-Native/backend/scripts/card_ops.py reserve-bf STORY-E01-003 [STORY-E01-004 ...] [--size 10] [--more]
     python AI-Native/backend/scripts/card_ops.py files STORY-E01-003 [--stage]
 
-confirm：把卡的需求卡 / 详设 / 测试规格（--what 选，默认全部已存在的）或直接给出的文件的表头「状态」改为「已确认」，并在变更记录追加一行。
+confirm：把卡的需求卡 / 详设 / 测试规格（--what 选，默认全部已存在的）或直接给出的文件的表头「状态」改为「已确认」，并在变更记录追加一行；
+         增量卡写「已确认（增量卡免需求卡审查，按 change-intake §四）」。
 finish：代码审查闭环后用。先检查详设、测试规格已是「已确认」，本卡发往概设、画像、词表、JSD 等全局工件的回写候选已关（写法关不掉的也拦），
         测试规格 §2（增量卡是卡内「测试用例」一节）和 §2.1 反证表里写的每个「测试类#方法」在代码里都找得到；都满足才把需求卡改为「已完成」并记一行。
-reserve-bf：在基座事实表下的「编号预留」表里给本卡预留一段 BF 编号，从现有最大编号（事实行和全部预留号段）之后开始，号段用不完留空号也没关系；
+reserve-bf：在基座事实表下的「编号预留」表里给本卡预留一段 BF 编号（给几张卡就逐张预留，号段依次往后排），从现有最大编号（事实行和全部预留号段）之后开始，号段用不完留空号也没关系；
             号段用完加 --more 再追加一段。几个代理同时预留时按文件锁排队，不会撞号。不要手工往预留表里加行。
 files：按文件名里的卡号把未提交的改动分成「本卡的」「别的卡的」「归属不明」三组；加 --stage 只暂存本卡的。从不提交、不推送。
 --note 必填：写审查闭环记录的一句话摘要，脚本照抄进变更记录，便于事后核对。
@@ -95,6 +96,18 @@ def append_change(text: str, line: str) -> str:
     return text[:start] + "\n".join(lines) + "\n" + ("\n" if nxt else "") + text[end:]
 
 
+INCR_SUFFIX = "（增量卡免需求卡审查，按 change-intake §四）"
+
+
+def is_increment_card(p: pathlib.Path) -> bool:
+    """需求卡目录下的增量卡（表头「来源」写「变更：…」）：状态写「已确认」加后缀，说明这次确认代替需求卡审查；判定仍按以「已确认」开头。"""
+    if not p.name.startswith("STORY-") or "requirements" not in p.parts:
+        return False
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    from workflow_checks import is_increment
+    return is_increment(rd(p))
+
+
 def cmd_confirm(root: pathlib.Path, targets: list[str], what: str | None, note: str) -> int:
     files: list[pathlib.Path] = []
     for t in targets:
@@ -117,7 +130,7 @@ def cmd_confirm(root: pathlib.Path, targets: list[str], what: str | None, note: 
             files.append(p)
     bad = 0
     for p in files:
-        msg = set_state(p, "已确认", note)
+        msg = set_state(p, "已确认" + (INCR_SUFFIX if is_increment_card(p) else ""), note)
         bad += msg.startswith("[FAIL]")
         print(msg)
     return 1 if bad else 0
@@ -302,8 +315,8 @@ def main(argv: list[str]) -> int:
         return cmd_confirm(root, a.targets, a.what, a.note)
     if a.cmd == "finish":
         return cmd_finish(root, a.targets[0], a.note)
-    if a.cmd == "reserve-bf":
-        return cmd_reserve_bf(root, a.targets[0], a.size, a.more)
+    if a.cmd == "reserve-bf":                    # 给了几张卡就逐张预留，号段依次往后排；有一张失败退出码为 1
+        return max([cmd_reserve_bf(root, t, a.size, a.more) for t in a.targets])
     return cmd_files(root, a.targets[0], a.stage)
 
 

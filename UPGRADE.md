@@ -1,5 +1,7 @@
 # 模板升级说明
 
+本文件是「升级工作流」（用户说「升级工作流」「升级模板」「更新 AI-Native」）的升级说明。「升级基座」「基座升版本了」是另一件事，步骤见 [ONBOARDING.md](ONBOARDING.md)「升级」一节的「升级基座」；只说「升级」的先问是哪一件。
+
 已接入的项目升级模板：在新版模板仓内运行
 
 ```bash
@@ -9,6 +11,13 @@ python3 scripts/onboard.py upgrade --target <项目根>
 脚本按接入时记下的校验值（`.ai-native/template-files.json`）判断：项目没改过的模板文件直接换成新版；项目改过的、或接入时还没记校验值的，列出来手工对照；画像、词表、`_golden/`、`docs/handoff/` 和已接管的规范是项目资产，不碰。升级完跑 `validate-skills.sh` 和 `onboard.py check`，再提交。
 
 下面每节是一次需要已接入项目额外处理的改动，按日期倒序。升级时脚本会打印接入（或上次升级）以来的各节。只改了规则文字、换上新版文件就够的改动不用写在这里。
+
+## 2026-12-21
+
+- **基座按坐标自动拿**：宿主只写基座坐标 + 版本（根 POM 的父 POM，或技术约定「基座」一行），不再要求基座仓放在本机相邻目录。接入、升级时找基座的顺序：`--base` 本机路径 > 相邻目录 > 按坐标拉基座文档包（`<g>:<a>:<版本>:zip:ai-native`，本机 `mvn` + 私服；离线用 `--base-artifact`）。解压在 `.ai-native/cache/`，自动写进 `.ai-native/.gitignore`。SNAPSHOT 不拉；拉不到不挡接入，退回加 `--base` 或把基座文档放进项目。
+- **基座发版要附带文档包**：基座仓里跑 `python3 AI-Native/scripts/onboard.py pack-base` 打包（各级 `pom.xml`、基座画像 `AI-Native/backend/architecture/`、`AI-Native/backend/standards/`、`README.md`、`docs/`），随正式版以 classifier `ai-native` 发到私服。基座没发文档包前，宿主照旧用 `--base`。
+- 项目根入口（`AGENTS.md`，或项目原有入口旁的 `AGENTS.ai-native.md`）新增「常用指令」一节：「升级工作流」和「升级基座」两类说法各对应什么操作，只说「升级」时先问。入口没改过的升级时自动换新；改过的会列出来，从 `AI-Native/templates/AGENTS.template.md`（只接前端线的项目对照重新接入生成的入口）把这一节补进去。
+- **升级基座版本**：改了 POM 里的基座版本后，在项目根跑 `onboard.py draft`（模板也要升级时 `upgrade --apply` 会顺带做）会按新版本重新拉文档包，并在基座事实表「发现环节」给「基座版本 / 提交」不是新版本的行追加「待复核（基座升至 x.y.z）」，用到这些行时先按新版本复核。`onboard.py check` 发现 POM 版本和接入时记下的不一致会给 WARN。在途项目不用改文件。
 
 ## 2026-12-20
 
