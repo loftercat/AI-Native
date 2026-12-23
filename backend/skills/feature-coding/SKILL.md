@@ -43,6 +43,7 @@ description: >-
 ## 输入方式
 
 - **必备**：Story 需求卡（用户 `@` 或按编号自动查找）
+- 普通卡开工前按 [阶段工件审查规则](../../rules/artifact-review.md) §四 核对 Story、DD 和 TS 的确认状态与版本。
 - **必备**：测试规格 TS（`docs/test-spec/{Epic编号}/TS-{Story编号}-*.md`；缺失则阻断，提示先跑 `test-spec-alignment`）
 - **必备**：详设 `DD-STORY-{Epic编号}-{序号}-*.md`（§9 测试策略是 TS 的输入；缺失则阻断，见降级策略表）
 - **增量卡例外**：表头「来源」以「变更：」开头的增量卡（[rules/change-intake.md](../../rules/change-intake.md) 小变更路径），以卡内「实现要点」代替详设、卡内「测试用例」表代替测试规格，没有 DD、TS 不阻断；契约有变化时仍要先改 OpenAPI
@@ -127,7 +128,7 @@ description: >-
 4. 均未命中 → 阻断，请用户 @ Story 或给出编号
 ```
 
-> 本卡详设若是和上游并行写的（上游当时还没编码，见 detail-design「详设不超前」）：开工前对照上游的实际代码核一遍详设，有出入先改详设（走 detail-design）再编码。
+> 编码前按 [详设不超前](../detail-design/SKILL.md) 核对阻塞上游的验收结果与实际版本。
 
 **Epic 编号**（与 detail-design 对齐）：`用户指令 > Story 所在目录名 > 询问用户`
 
@@ -323,9 +324,9 @@ description: >-
 ### 步骤 7：Story 范围局部验收（对齐 `standards/coding.md`「构建命令约定」）
 
 <!-- arch:microservices -->
-工作目录：仓库根（含根 `{project}/pom.xml`；一服务一独立仓库/单模块仓直接去掉 `-pl`，首次拉仓或增改 POM 依赖时去掉 `-o`）。卡内迭代 `-pl` **严禁带 `-am`**，编码与 L3 修复期严禁无过滤跑全量存量 IT 或整套 E2E（控在 30–90s 内保上下文缓存时效）：
+工作目录：仓库根（含根 `{project}/pom.xml`；一服务一独立仓库/单模块仓直接去掉 `-pl`，首次拉仓或增改 POM 依赖时去掉 `-o`）。卡内迭代 `-pl` **严禁带 `-am`**，编码与修复期严禁无过滤跑全量存量 IT 或整套 E2E：
 <!-- arch:monolith -->
-工作目录：仓库根（含根 `{project}/pom.xml`；单模块工程直接去掉 `-pl`，首次拉仓或增改 POM 依赖时去掉 `-o`）。卡内迭代 `-pl` **严禁带 `-am`**，编码与 L3 修复期严禁无过滤跑全量存量 IT 或整套 E2E（控在 30–90s 内保上下文缓存时效）：
+工作目录：仓库根（含根 `{project}/pom.xml`；单模块工程直接去掉 `-pl`，首次拉仓或增改 POM 依赖时去掉 `-o`）。卡内迭代 `-pl` **严禁带 `-am`**，编码与修复期严禁无过滤跑全量存量 IT 或整套 E2E：
 <!-- arch:end -->
 
 ```bash
@@ -352,7 +353,7 @@ mvn -B -o test -pl {project}-module-{domain-a}
 mvn -B -o verify -pl {target-module} "-Dit.test={本卡新增/受影响IT}"
 ```
 
-**验收标准**：受影响模块全量单测与本卡新增/受影响定点 IT **全部通过**（严禁编码/修复/送审前无过滤跑全量存量 IT 或整套 E2E）。全量构建验证 `mvn -B -o clean verify` 每张 Story 仅跑 1 次：若本卡**无后续 `integration-test-design` 阶段**，在步骤 8 收尾触发（触发 L3 R2 差量复审时同步并行）；若需走 `integration-test-design`，统一推迟到该阶段收尾仅跑 1 次。
+**验收标准**。受影响模块全量单测与本卡新增、受影响的定点 IT 全绿。步骤 8 收尾构建按 [执行节奏](../../rules/execution-cadence.md) 第 2 条执行。
 
 **禁止** `@Disabled` / 删测 / 注释断言使 Story 范围变绿。
 
@@ -374,29 +375,20 @@ mvn -B -o verify -pl {target-module} "-Dit.test={本卡新增/受影响IT}"
 
 - 只是把表述改准确、含义不变的（比如 AC 里的字段名写错、错误码文案措辞），可以直接改需求卡正文，变更记录写「编码同步表述，含义不变」。
 - **改变了 AC 含义的**（放宽或收紧了条件、换了错误码、改了成功或失败的判定），属于和 PRD 口径冲突，按「契约偏差」停下来问人，不自己改。
-- 测试规格 §2 的用例名、断言随实现调整的，同步改测试规格；§2.1 反证表的「结果」一栏在这里填。
+- 用例名、验证结果同步到 TS §2 和 §2.1。修改断言或设计导致审查结论失效时，先按 [工件审查规则](../../rules/artifact-review.md) §四 处理受影响部分。
+- 从本卡实际差异核对 [已确认工件](../detail-design/SKILL.md) 和画像。运行 `python AI-Native/backend/scripts/workflow_checks.py tbd` 辅助定位，只核对本次涉及的公共类、基础设施、模块与调用边界、技术选型。已由实现或配置确定的事实按 [画像变更约束](../../rules/system-landscape-change.md) 回写，注明类名或路径。未涉及的占位保留，待决选型按原阻断规则处理。
 
 清单写进步骤 8 的送审输入（`code-review.md` §三第 7 项），没有偏差写「无」。`card_ops.py finish` 会机械检查测试规格里写的每个「测试类#方法」在代码里存在。
 
 ### 步骤 8：独立代码审查（本地提交后、标「已完成」前）
 
-**触发**：Step 7 受影响模块全量单测与定点 IT 全部通过、偏差清单写好，本卡改动已**本地提交**（提交说明带卡号）后。审查人只读这个提交（`code-review.md` §三第 6 项）。规则见 [code-review.md](../../rules/code-review.md)。
+**触发**。步骤 7 局部验收通过、偏差清单写好、本卡改动已本地提交后，按 [代码审查规则](../../rules/code-review.md) §三第 6 项确定送审范围。
 
 **动作**：
 
-1. **定档**：按规则 §二（L0 文档/路径/机械改动不派 agent；L1 ≤3 文件；L2 一般功能；L3 核心链路/DDL/部署或迁移任务/跨模块契约；机械改动不因文件数升档）。
-2. **提交审查**：独立只读审查人（新开的 AI 会话 / 只读审查子代理 / 人），按规则 §三给全输入——档位、改动背景（Story/AC）、分组变更文件清单（核心生产类 / 配置与 SQL / 测试类）、上游工件路径、自动门禁结果、关注点；要求审查代理首 2–3 轮并行读 6–10 个文件。
-3. **对话内闭环（严禁落盘）**：审查人只读并在消息中直接返回 findings 与结论；**严禁创建或落盘 `docs/reviews/` 下的任何 `REVIEW-CODE-*.md` 文件**。主会话将 findings 通过消息交由原实现代理定向修复。
-4. **闭环与复审**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；P3 记录；不默认复审，仅 L3 且第 1 轮有 P0 或触及核心逻辑的 P1 修复时差量复审一次（与收尾全仓 `clean verify` 并行）；连续 2 轮不通过交还人工（用户一次性授权了「问题最后汇总（阻断照停）」时按 [execution-cadence.md](../../rules/execution-cadence.md) 第 8 条由主会话收口）。
-5. **回写候选与画像 [TBD]（标「已完成」前）**：先运行 `python AI-Native/backend/scripts/workflow_checks.py writebacks --source STORY-{Epic编号}-{序号}`，本卡发往概设、画像、词表、JSD 等全局工件的回写候选必须全部关掉（这些是后续每张卡都要读的；脚本报「永远关不掉」的改写目标）；发往别的卡的可以留着，由目标卡开工时处理；目标卡**已完成**的除外，由本卡按 detail-design「改动已确认的卡」关掉。然后运行 `python AI-Native/backend/scripts/workflow_checks.py tbd` 列出画像和规范里仍是 `[TBD]` 的行，逐行看本卡代码是否已经事实上定下了（比如引入了缓存封装类、选了依赖、用了某个错误码号段）。定下了的按 [rules/system-landscape-change.md](../../rules/system-landscape-change.md) 回写，出处写类名或文件路径，并在收尾汇报里列出「本卡代码定下并回写了画像的几项」；没定下的不动。
-6. **放行与 Story 状态收尾**：结论「通过」且该档位闭环门槛满足，才允许推送 / 提测。在收尾全仓 `mvn -B -o clean verify`（若触发 L3 R2 差量复审则同步并行）与 `bash scripts/validate-skills.sh --quiet-tick` 全绿后，**必须将当前 Story 表头 `状态` 更新为「已完成」**（仅改表头不改需求正文）：用 `python AI-Native/backend/scripts/card_ops.py finish STORY-{Epic编号}-{序号} --note "<审查闭环摘要>"`，它会先检查详设、测试规格已确认、本卡发往概设、画像、词表、JSD 等全局工件的回写候选已关，再翻状态并记变更记录。提交前可用 `card_ops.py files STORY-…` 看哪些改动属于本卡，归属不明的（代码、共享契约、事实表）自己判断。
-
-**约束**：
-
-- 提交与送审的先后、审查通过前能做什么，只以 [code-review.md](../../rules/code-review.md) §三第 6 项为准，这里不另写。
-- L0 改动（纯注释/格式化/重命名/日志文案）不送审，在汇总中注明跳过原因。
-- 不把代码审查塞进 Story 审查；两者对象与时机不同。
-- 审查人只读，不修代码；修复由本 Skill/实现者完成。
+1. 主会话按 [代码审查规则](../../rules/code-review.md) §二至六 组织本卡实现、单测和定点 IT 的一次审查及必要的差量复审，提交偏差清单和验证结果。
+2. **回写核对**。主会话在标「已完成」前运行 `python AI-Native/backend/scripts/workflow_checks.py writebacks --source STORY-{Epic编号}-{序号}`，关闭发往全局工件或已完成卡的条目。`card_ops.py finish` 同时检查指向本卡的到期回写。修复影响画像或关联工件时只补查变化部分。
+3. **放行与 Story 状态收尾**。主会话按 [执行节奏](../../rules/execution-cadence.md) 第 1、2、6 条组织收尾验证。审查闭环、回写和验证通过后，用 `python AI-Native/backend/scripts/card_ops.py finish STORY-{Epic编号}-{序号} --note "<审查闭环摘要>"` 更新状态。提交前可用 `card_ops.py files STORY-…` 归集本卡改动，共享文件单独核对归属。
 
 ### 步骤 9：实现汇总（仅对话输出）
 
@@ -428,9 +420,10 @@ mvn -B -o verify -pl {target-module} "-Dit.test={本卡新增/受影响IT}"
 
 ### 8. 共享 OpenAPI 遗留项（若有）
 ### 9. 代码审查（对话内闭环，不落盘）
-- 档位/结论：{L1/L2/L3} / {通过/不通过}
+- 仅在对话中按代码审查规则 §六 汇总审查结论。
 - 未闭环项：{无 / P0-P3 清单 / L0 跳过}
 - Story 状态收尾：{全仓 clean verify + validate-skills 全绿，已更新当前 Story 表头状态为「已完成」}
+- 画像更新（有变化时）：{小节、已确定的事实及依据}
 
 ### 10. 建议后续
 - detail-design 补 {缺口}

@@ -209,7 +209,7 @@ classDiagram
 |------|------|------|
 | 新建写入 | `{Entity}CommandService` 按画像 §5.4 P-3 主键分支写入 | 应用侧分支：注入 `{IdGenerator}`，`INSERT` 前 `do.setId(...)`。自增分支：不 `setId` |
 | 主键查询 | `{Entity}Mapper` 继承 `BaseMapper<{Entity}DO>` | 允许 `selectById` 等；软删支若要排除已删行，在本表或 XML 写明 |
-| 业务删除 | `{Entity}Mapper` XML | 软删支：`UPDATE ... SET deleted=1, deleted_at=NOW()`。状态作废支：按状态列条件 `UPDATE`。两支都**禁止**把 `deleteById` 当作业务删除 |
+| 业务删除 | `{Entity}Mapper` XML | 按 §1.2 与 `standards/persistence.md` 填写条件更新、标记值及唯一约束 |
 <!-- arch:microservices -->
 | 条件查询、分页、批量更新 | `resources/mapper/**/*.xml` | Mapper 接口只声明方法签名，SQL **仅** 写 XML。软删支默认 `AND deleted = 0`；状态作废支不追加该条件（严禁跨服务表 JOIN） |
 <!-- arch:monolith -->
@@ -321,7 +321,9 @@ sequenceDiagram
 
 ### 10.1 回写候选（本卡发现、要改别的工件的地方）
 
-> 本卡不改、但别的工件（其他卡、概设、画像、词表）要跟着改的，**一律写在这张表里**，不在正文或别的表里用自由文字写「回写候选」「另案修订」。编号 `WB-{Epic编号}-{本卡序号}-{nn}`。目标工件改完后，在它的**变更记录**一节里写上这个编号，`workflow_checks.py writebacks` 就会判为已关（写在正文或别的表里不算）。表里不设「状态」列，关没关以脚本结果为准（加了「状态」列脚本也不读）。**延后规则**：目标卡还没展开、是草稿未开工，或本详设自己还在草稿 / 评审中时，`workflow_checks.py all` 和 `writebacks --epic` 对这条只提示「延后」，不算失败；目标卡开工时用 `writebacks --target STORY-xxx` 严格查，那时没关的报失败。还要等某个决定的，在「依据」一栏写「待决：D-xx」（台账「要你定的」里的编号）。目标是已完成的卡时，走 [change-intake](../../../AI-Native/backend/rules/change-intake.md) 或 bugfix，不直接改。「目标卡」写卡号（发往概设、画像、词表、JSD 的写「—」），「目标工件」只写 需求卡 / 详设 / 测试规格 / 概设 / 画像 / 词表 / JSD，别的文档写反引号路径；**运行台账不是回写目标**：要用户定的、AI 自己定的事直接记台账，不进这张表（脚本会把目标写成台账、或找不到目标文件的条目报成「永远关不掉」）。没有写「无」。
+> 需要同步到其他工件的变更都登记在本表，无条目写「无」。编号 `WB-{Epic编号}-{本卡序号}-{nn}`。「目标卡」写卡号，全局工件写「—」。「目标工件」填需求卡 / 详设 / 测试规格 / 概设 / 画像 / 词表 / JSD，其他文档写反引号路径。决定记入运行台账，需等待答复的在「依据」写「待决：D-xx」。
+>
+> 关闭以目标工件**变更记录**中的编号为准，不另设状态列。目标卡未展开或未开工的条目留到该卡开工时用 `writebacks --target STORY-xxx` 核对。涉及已确认或已完成卡时按 [详设「改动已确认的卡」](../../../AI-Native/backend/skills/detail-design/SKILL.md) 处理。另有需求变更或缺陷时走 [change-intake](../../../AI-Native/backend/rules/change-intake.md) 或 `bugfix`。
 
 | 编号 | 目标卡 | 目标工件 | 要改什么 | 依据 |
 |------|--------|----------|----------|------|

@@ -223,8 +223,8 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 7. **滚动展开**：只为**第一波**（= W0 Foundation 加第一个业务波次 W1，和它们的阻塞上游）生成完整需求卡（元数据含 **实现波次**；§5 含阻塞依赖与消费方）；后面波次在交付计划 §一 只留一行（「覆盖场景」写 JSD 场景编号，「已展开」写「否」），不建卡文件。**一张卡的阻塞上游都编码完成，这张卡就可以展开**（不必等整个波次）：回到本技能读上游的实际产出、指向这张卡的回写候选和概设 ADR 修订，再写详卡、判风险、审查，把「已展开」改成「是」。Epic 只有一波，或总卡数 ≤4 的，一次全部展开。概览确认的范围覆盖全部卡，展开时范围变了要再请用户确认。已展开的卡提到还没展开的卡时只写编号（如 `STORY-E01-009`），不加文件链接，免得链接检查报打不开  
 8. 落盘 `docs/requirements/{Epic编号}/STORY-*.md`（不静默覆盖）  
 8.5. 落盘 `docs/requirements/{Epic编号}/README-{Epic编号}-交付计划.md`（Epic 级拆卡 **阻断**；单卡增量可跳过；跑 `workflow_checks.py coverage --source <JSD> --target <交付计划> --ids 'SC-J\d+-\d+'` 确认每个场景都落到了某一行（只比场景编号；「覆盖场景」一栏可以写范围，如 `SC-J1-01～08`））；同时用 [run-ledger-template.md](templates/run-ledger-template.md) 建本 Epic 的运行台账 `docs/requirements/{Epic编号}/RUN-{Epic编号}.md`（已有就不动），之后由主会话维护  
-8.8. **Story 审查（按风险分级）**：先跑 `python AI-Native/backend/scripts/workflow_checks.py topology --epic E{nn}`，拓扑有 FAIL 先修。**低风险卡**由主会话按 artifact-review §七 轻审（短清单 A），通过即改「已确认」；**高风险卡和抽检卡**派独立只读审查人（多卡可按波次分批并行；首轮批量并行读文件）按 [rules/story-review.md](../../rules/story-review.md) 10 条清单审查，在对话 / 子代理消息内闭环（**严禁创建或落盘 `docs/reviews/` 报告文件**）；Blocker=0 后将 Story 表头 `状态` 改为「已确认」  
-9. 产出汇总（含 **拓扑校验结果**、Story 审查结论、AC 完备性缺口、推断项、原型未映射项；末尾按 [rules/review-focus.md](../../rules/review-focus.md) 出「请重点看」，滚动展开只列新展开的卡）→ 对已「已确认」的 Story 提示运行 `detail-design`。**详设不超前**：阻塞上游里有装配卡、或有会新增修改公共类和接口的卡时，只在这些上游编码完成后提示做详设；其余可以并行（细则见 detail-design「详设不超前」）。
+8.8. **Story 审查**。主会话按 [story-review.md](../../rules/story-review.md) 组织拓扑门禁、分级审查和状态确认。
+9. 汇总**拓扑校验结果**、Story 审查结论、AC 完备性缺口、推断项和原型未映射项，末尾按 [rules/review-focus.md](../../rules/review-focus.md) 出「请重点看」。滚动展开只列新展开的卡。对已确认的 Story，按 [详设不超前](../detail-design/SKILL.md) 提示可进入详设的范围。
 
 ---
 

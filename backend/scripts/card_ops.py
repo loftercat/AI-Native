@@ -9,7 +9,7 @@
 
 confirm：把卡的需求卡 / 详设 / 测试规格（--what 选，默认全部已存在的）或直接给出的文件的表头「状态」改为「已确认」，并在变更记录追加一行；
          增量卡写「已确认（增量卡免需求卡审查，按 change-intake §四）」。
-finish：代码审查闭环后用。先检查详设、测试规格已是「已确认」，本卡发往概设、画像、词表、JSD 等全局工件的回写候选已关（写法关不掉的也拦），
+finish：代码审查闭环后用。先核对需求卡已确认、普通卡的详设和测试规格也已确认，指向本卡的到期回写及本卡发往全局工件或已完成卡的回写已关，
         测试规格 §2（增量卡是卡内「测试用例」一节）和 §2.1 反证表里写的每个「测试类#方法」在代码里都找得到；都满足才把需求卡改为「已完成」并记一行。
 reserve-bf：在基座事实表下的「编号预留」表里给本卡预留一段 BF 编号（给几张卡就逐张预留，号段依次往后排），从现有最大编号（事实行和全部预留号段）之后开始，号段用不完留空号也没关系；
             号段用完加 --more 再追加一段。几个代理同时预留时按文件锁排队，不会撞号。不要手工往预留表里加行。
@@ -21,11 +21,15 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
+import time
 
 STORY_RE = re.compile(r"STORY-(E\d{2,})-(\d{3})")
 STATE_ROW = re.compile(r"^(\|\s*状态\s*\|)([^|\n]*)(\|)", re.M)
@@ -60,7 +64,7 @@ def card_files(root: pathlib.Path, sid: str) -> dict[str, pathlib.Path]:
 
 def get_state(p: pathlib.Path) -> str:
     m = STATE_ROW.search(rd(p).split("\n## ", 1)[0])
-    return m.group(2).strip() if m else ""
+    return m.group(2).strip().strip("*`").strip() if m else ""
 
 
 def set_state(p: pathlib.Path, value: str, note: str) -> str:
@@ -142,24 +146,33 @@ def cmd_finish(root: pathlib.Path, sid: str, note: str) -> int:
         print(f"[FAIL] 找不到 {sid} 的需求卡")
         return 1
     problems = []
-    incr = get_state(cf["story"]) and re.search(r"^\|\s*来源\s*\|\s*变更[:：]", rd(cf["story"]), re.M)
+    state = get_state(cf["story"])
+    if not state.startswith(("已确认", "已完成")):
+        problems.append(f"{cf['story'].name} 状态是「{state}」，需求卡尚未确认")
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    from workflow_checks import wb_items, wb_open, wb_deferred, wb_due_at_source, wb_invalid, WB_RE, case_table, is_increment
+    incr = is_increment(rd(cf["story"]))
     for k in ("dd", "ts"):
         if k in cf and not get_state(cf[k]).startswith("已确认"):
             problems.append(f"{cf[k].name} 状态是「{get_state(cf[k])}」，不是「已确认」")
         elif k not in cf and not incr:
             problems.append(f"没有{'详设' if k == 'dd' else '测试规格'}（增量卡除外）")
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    from workflow_checks import wb_items, wb_open, wb_to_card, wb_invalid, WB_RE, case_table
     m = STORY_RE.fullmatch(sid)
     for it in wb_items(root):
         w = WB_RE.match(it["id"])
-        if w.group(1) == m.group(1) and w.group(2) == m.group(2) and wb_open(root, it):
-            why = wb_invalid(root, it)
-            if why:
-                problems.append(f"回写候选 {it['id']} 永远关不掉：{why}")
-            elif not wb_to_card(it):
-                problems.append(f"回写候选 {it['id']}（发往{it['kind']}）还没关")
+        outgoing = w.group(1, 2) == m.group(1, 2)
+        target = STORY_RE.search(it["target_card"])
+        incoming = target is not None and target.group(0) == sid
+        if not (outgoing or incoming) or not wb_open(root, it):
+            continue
+        if not outgoing and wb_deferred(root, it, by_target=False):
+            continue
+        why = wb_invalid(root, it)
+        if why:
+            problems.append(f"回写候选 {it['id']} 永远关不掉：{why}")
+        elif incoming or wb_due_at_source(root, it):
+            problems.append(f"回写候选 {it['id']}（{it['target_card']} {it['kind']}）还没关，来源 {it['source']}")
     ct = case_table(root, sid)
     if ct is not None:
         text = ct[1]                              # 只查 §2（含 §2.1 反证表）/ 增量卡「测试用例」一节；变更记录里的旧方法名不算
@@ -219,19 +232,29 @@ def cmd_reserve_bf(root: pathlib.Path, sid: str, size: int, more: bool = False) 
     if not STORY_RE.fullmatch(sid):
         print(f"[FAIL] 卡号要写成 STORY-E{{nn}}-{{序号}}，收到「{sid}」")
         return 1
+    if size < 1:
+        print("[FAIL] --size 必须是正整数")
+        return 1
     p = root / "AI-Native" / "backend" / "standards" / "base-integration.md"
     if not p.is_file():
         print(f"[FAIL] 找不到 {p.relative_to(root)}")
         return 1
-    try:                                          # 读最大号到写回之间加锁：并行代理同时预留时排队
-        import fcntl
-    except ImportError:                           # Windows 没有 fcntl：不加锁，照常预留
-        return _reserve_bf(p, sid, size, more)
-    import hashlib, tempfile
-    lock_path = pathlib.Path(tempfile.gettempdir()) / f"ai-native-bf-{hashlib.sha1(str(p.resolve()).encode()).hexdigest()[:12]}.lock"
-    with open(lock_path, "w") as lock:            # 锁文件放系统临时目录，不在项目里留未跟踪文件
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        return _reserve_bf(p, sid, size, more)
+    # 锁独立文件，原子替换事实表时锁仍有效。关闭句柄释放锁，不能删除仍有等待者的锁文件。
+    key = hashlib.sha1(os.path.normcase(str(p.resolve())).encode()).hexdigest()[:12]
+    lock_path = pathlib.Path(tempfile.gettempdir()) / f"ai-native-bf-{key}.lock"
+    try:
+        with lock_path.open("a+b") as lock:
+            if os.name == "nt":
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            return _reserve_bf(p.resolve(), sid, size, more)
+    except OSError as exc:
+        print(f"[FAIL] {sid} 无法锁定或更新事实表，请核对预留记录后重试：{exc}")
+        return 1
 
 
 def _reserve_bf(p: pathlib.Path, sid: str, size: int, more: bool) -> int:
@@ -267,7 +290,24 @@ def _reserve_bf(p: pathlib.Path, sid: str, size: int, more: bool) -> int:
         end_i = i + 5 + nxt.start() if nxt else len(text)
         seg = text[i:end_i].rstrip("\n") + "\n" + row + "\n\n"
         text = text[:i] + seg + text[end_i:]
-    wr(p, text)
+    # 同目录临时文件写完再替换，进程中断或写满磁盘时原表仍完整。
+    fh = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=p.parent, delete=False)
+    pending = pathlib.Path(fh.name)
+    try:
+        with fh:
+            fh.write(text)
+        shutil.copymode(p, pending)
+        # Windows 上短暂的读句柄也可能阻止替换。只重试替换，不能重跑 --more。
+        for attempt in range(6):
+            try:
+                os.replace(pending, p)
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32) or attempt == 5:
+                    raise
+                time.sleep(0.02 * 2 ** attempt)
+    finally:
+        pending.unlink(missing_ok=True)
     print(f"[OK] 给 {sid} 预留 BF-{start:02d}～BF-{end:02d}")
     return 0
 

@@ -47,7 +47,7 @@
 <!-- arch:monolith -->
 5. **禁止**：`controller/` 或模块 `api/` 依赖 Mapper；Controller 不生成业务主键。
 <!-- arch:end -->
-6. **新建写入与业务删除**只执行画像 §5.4 P-3 选定的分支，两套主键或两套删除不得混用。
+6. **新建写入与业务删除**按画像 §5.4 P-3 的适用范围逐表选定。特殊资源有单独约定时在详设中标明。
 
 ## 主键分支（按画像 §5.4 P-3 择一）
 
@@ -78,18 +78,18 @@
 | 禁止 | 与应用侧生成器混用；Controller 仍不生成业务主键 |
 <!-- arch:end -->
 
-## 删除分支（按画像 §5.4 P-3 择一）
+## 删除分支（按画像 §5.4 P-3 逐表确定）
 
 ### 软删
 
 | 项 | 约定 |
 |----|------|
-| 列 | 业务表含 `deleted TINYINT(1) NOT NULL DEFAULT 0`、`deleted_at DATETIME NULL` |
-| 业务删除 | Mapper XML：`UPDATE {table_name} SET deleted=1, deleted_at=NOW() WHERE id=? AND deleted=0`；**禁止**对业务表用 `deleteById` 物理删 |
+| 列 | 按 P-3 确定删除列、标记类型及审计字段。使用本行主键作删除标记时，列类型和取值范围须覆盖主键 |
+| 业务删除 | 在未删除条件下原子写入 P-3 指定的删除标记及审计字段。需要释放唯一值时验证同一业务键可反复创建和删除。禁止物理删除业务数据 |
 | 业务查询 | 条件/列表 XML 默认加 `AND deleted = 0` |
 | 主键查询 | `selectById` 若需排除已删行，详设 §6.2 写明（XML 封装或 Service 校验 `deleted`） |
 | 状态迁移 | 条件 `UPDATE` 带 `AND deleted = 0` |
-| 唯一索引 | 业务键需唯一时，详设写清 `uk_(biz_key, deleted)` 或仅应用层保证未删唯一 |
+| 唯一索引 | 详设写明唯一值能否释放、索引组成与并发约束。历史记录保留时须验证重复删除不冲突 |
 | 技术表 | 日志、幂等记录等可省略软删列，详设 §6.1 注明 |
 
 ### 状态作废
@@ -124,10 +124,11 @@ List<{Entity}DO> list = {entity}Mapper.selectByOwnerAndStatus(ownerId, status);
   WHERE owner_id = #{ownerId} AND status = #{status} AND deleted = 0
 </select>
 
+<!-- 删除标记、有效条件和审计字段按 P-3 与本表 DDL 展开 -->
 <update id="softDeleteById">
   UPDATE {table_name}
-  SET deleted = 1, deleted_at = NOW()
-  WHERE id = #{id} AND deleted = 0
+  SET {删除标记赋值与审计字段}
+  WHERE id = #{id} AND {未删除条件}
 </update>
 ```
 

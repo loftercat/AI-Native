@@ -70,16 +70,17 @@
 
 模块表是 Story 拆卡（`affected_modules`）、详设（模块归属与契约路径判定）、集成测试与 bugfix（责任模块定位）的判定依据，必须与实际工程一一对应。
 
-> **架构形态：单体**（制品：{制品清单}）。**架构底线**：模块之间只经对方模块的对外接口在进程内调用，不得引用对方的内部实现与持久层；每张表只归一个模块读写，禁止跨模块连表 JOIN 与跨模块外键。细则见 [standards/architecture-boundary.md](../standards/architecture-boundary.md)。
+> **架构形态：单体**（制品：{制品清单}）。**架构底线**：同一制品内的模块之间只经对方模块的对外接口在进程内调用，不得引用对方的内部实现与持久层；每张表只归一个模块读写，禁止跨模块连表 JOIN 与跨模块外键。细则见 [standards/architecture-boundary.md](../standards/architecture-boundary.md)。
 
 | 类型 | 标识（简称） | 路径 | 职责与数据归属（独占表） | 默认端口 | 对外契约路径 |
 |------|--------------|------|--------------------------|----------|--------------|
-| 制品 | `{project}-app` | `{project}-app/` | 唯一启动类、全局配置与装配；不含业务逻辑 | `{端口}` | `docs/api/{project}-app/openapi.yaml` |
+| 制品 | `{project}-app` | `{project}-app/` | 制品的启动类、全局配置与装配；不含业务逻辑 | `{端口}` | `docs/api/{project}-app/openapi.yaml` |
 | 模块 | `{project}-module-{domain-a}` | `{project}-module-{domain-a}/` | {核心职责；独占 `{table_a*}` 表} | — | 同所属制品 |
 | 模块 | `{project}-module-{domain-b}` | `{project}-module-{domain-b}/` | {核心职责；独占 `{table_b*}` 表} | — | 同所属制品 |
 | 适配模块（可选） | `{project}-module-adapter` | `{project}-module-adapter/` | 对接外部系统；无业务表 | — | — |
 | 共享模块（可选） | `{project}-common` | `{project}-common/` | 通用横切工具（严格受 §5.4 P-6 边界约束，禁放业务 DTO/DO） | — | — |
 
+> 每个制品单列一行，写明入口职责。登记已知制品，未知模块留到首个概设定稿。
 > **标识**：制品标识与 `docs/api/{制品标识}/` 的目录名对齐；模块标识与 `docs/schema/{模块标识}/` 的目录名对齐。数据库迁移脚本位置：`{如 {project}-app/src/main/resources/db/migration/}`。
 
 ---
@@ -104,9 +105,9 @@
 
 | 约束 | 说明 |
 |------|------|
-| 一个制品 | 全部业务模块打进同一个可部署制品，同进程运行 |
-| 对外入口 | 对外 HTTP 只在各模块 `controller/` 暴露；模块之间不设 HTTP / RPC 接口 |
-| 模块边界 | 模块间只经对方 `api/` 进程内调用；严禁引用对方 `service/`、`dal/` |
+| 部署边界 | 制品与模块归属见 §二，跨制品调用按 §5.4 P-2 执行 |
+| 对外入口 | 对外 HTTP 只在各模块 `controller/` 暴露；同制品内模块之间不设 HTTP / RPC 接口 |
+| 模块边界 | 同制品内模块间只经对方 `api/` 进程内调用；严禁引用对方 `service/`、`dal/` |
 | 数据隔离 | 每张表只归一个模块读写；严禁跨模块 JOIN 与跨模块外键；同制品内多模块写入用本地事务 |
 
 <!-- arch:end -->
@@ -336,7 +337,7 @@
 <!-- arch:microservices -->
 | 核心框架 | `{框架}` | `{版本}` | 如 Spring Boot + Spring Cloud；每服务独立启动 |
 <!-- arch:monolith -->
-| 核心框架 | `{框架}` | `{版本}` | 如 Spring Boot；单制品启动 |
+| 核心框架 | `{框架}` | `{版本}` | 如 Spring Boot，启动方式见 §二 |
 <!-- arch:end -->
 <!-- arch:microservices -->
 | 数据库 | `{数据库}` | `{版本}` | 如 MySQL 8.0；每服务独立实例/库 |
@@ -374,7 +375,7 @@
 <!-- arch:microservices -->
 | **P-1** | **仓库组织与版本发布模式** | ① 仓库形态：`单仓库多服务（同一 Git 仓）` / `一服务一独立仓库` / `按业务域分仓`（若选多仓，须同时写清：跨服务文档总仓位置、`*-api` 契约发布/同步方式、各仓校验脚本复用方式）；<br>② **版本发布模式**（接入须写 `发布模式: unified\|per-service\|milestone-only`，供 `epic_registry.py` 自动识别，缺省 `unified`）：`unified`（全仓统一版本，tag `v{x.y.z}`）/ `per-service`（多服务混仓独立版本，父 POM 固定基线不随业务 Epic 变动，仅升受影响服务版本并打 `{service}/v{x.y.z}` tag）/ `milestone-only`（多服务混仓 POM 固定不动、纯镜像部署，打里程碑 tag `v{x.y.z}`） | `[TBD]` |
 <!-- arch:monolith -->
-| **P-1** | **仓库组织与版本发布模式** | ① 仓库形态：`单仓多模块（一个制品）` / `单仓多制品` / `单模块工程`；<br>② **版本发布模式**（接入须写 `发布模式: unified\|per-service\|milestone-only`，供 `epic_registry.py` 判定已发布状态；单体一般选 `unified`：全仓统一版本，打 `v{目标版本}`） | `[TBD]` |
+| **P-1** | **仓库组织与版本发布模式** | ① 仓库形态：`单仓多模块` / `单仓多制品` / `单模块工程`；<br>② **版本发布模式**（接入须写 `发布模式: unified\|per-service\|milestone-only`，供 `epic_registry.py` 判定已发布状态；全仓统一发版时选 `unified`：全仓统一版本，打 `v{目标版本}`） | `[TBD]` |
 <!-- arch:end -->
 <!-- arch:microservices -->
 | **P-2** | **服务间同步调用协议** | `Spring Cloud OpenFeign（HTTP）` / `Apache Dubbo` / `gRPC` / `RestClient / WebClient` / 混合模式。<br>同步明确：领域服务入口形态、内部契约载体（OpenAPI / `*-api` / `.proto`）与单服务 `*IT` 下游模拟方式（WireMock / RPC Stub） | `[TBD]` |

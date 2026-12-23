@@ -121,7 +121,7 @@ description: >-
 
 ### 步骤 9：送审与产出汇总
 
-- **送审**：按需求卡表头「风险」分级（[rules/artifact-review.md](../../rules/artifact-review.md) §七）：**低风险**由主会话跑 `scripts/workflow_checks.py coverage --epic E{nn}` 后按短清单 C 轻审；**高风险和抽检卡**按 §二 的 TS 三项必查派独立只读审查人（可与 DD 并行送审；要求首轮并行读 6–10 个文件），在对话 / 子代理消息内闭环（**严禁落盘 `docs/reviews/` 报告文件**）；通过后状态改「已确认」
+- **送审**。TS 就绪后交主会话按 [阶段工件审查规则](../../rules/artifact-review.md) §六 统一送审，按 §四 分别确认并处理 DD 的人工复核提示。
 - TS 落盘路径 + AC 覆盖统计（N 条 AC → N 行映射）
 - 缺口与阻断项清单
 - 下游提示：`feature-coding` 以本 TS 为用例来源；集成层用例也由 `feature-coding` 随卡写；`integration-test-design` 只在 Epic 收尾复核时用

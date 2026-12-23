@@ -12,7 +12,7 @@ description: >-
 
 **把 STORY-FE + OpenAPI 转成页面详设：路由、组件树、状态机、AC→operationId 映射、错误展示。不改 Story 卡、不写页面代码。**
 
-> **执行位置红线**：承担 **≥ 1 张 Story 的 `DD-FE` 详设**或连续推进多卡/多 Epic 时，**主会话严禁直接编写 `DD-FE`**，须由主会话按 [execution-cadence.md](../../rules/execution-cadence.md)「子代理调度规范」派发执行子代理运行本 Skill（豁免项见同一文件）。
+> 详设派发与合批按 [执行节奏](../../rules/execution-cadence.md)「子代理调度规范」执行。
 
 ## 2. 何时触发
 
@@ -26,14 +26,14 @@ description: >-
 | # | 资产 | 路径 |
 |---|------|------|
 | 1 | STORY-FE | `docs/requirements/{Epic编号}/STORY-FE-*.md` |
-| 2 | OpenAPI | `docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION`（超大 YAML 仅按本卡 `operationId` 行号局部读取，严禁整文件通读） |
+| 2 | OpenAPI（涉及接口时） | `docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION`，按 [执行节奏](../../rules/execution-cadence.md) 调度规范第 1 条核对依赖。超大 YAML 仅按本卡 `operationId` 行号局部读取 |
 | 3 | 系统画像 | `architecture/system-landscape.md` |
 | 4 | 设计稿 | 按 STORY-FE「设计稿」节登记的位置（`docs/prototype/`）或 handoff |
 | 5 | Rule | `rules/miniprogram-project.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md`、`rules/miniprogram-performance.md` |
 
 ## 4. 详设必含
 
-> **精简约定（目标 200–350 行）**：聚焦元信息、路由、组件 props/事件、页面状态机、AC→`operationId` 映射、错误分支、性能与设计稿追溯；**严禁在详设中粘贴大段完整页面模板或样板实现代码**（防撑爆上下文）。复杂/高侵入卡起草后可派 1 次独立只读审查（对话内闭环，严禁落盘 `docs/reviews/` 报告），修完回复闭环记录后将表头 `状态` 置「已确认」（不默认复审）。
+> **精简约定（目标 200–350 行）**：聚焦元信息、路由、组件 props/事件、页面状态机、AC→`operationId` 映射、错误分支、性能与设计稿追溯；**严禁在详设中粘贴大段完整页面模板或样板实现代码**。核对与确认按 [执行节奏](../../rules/execution-cadence.md) 第 4 条及调度规范第 2 条。
 
 ### 4.0 元信息表头（必含）
 
@@ -43,7 +43,7 @@ description: >-
 | Epic | {Epic编号} |
 | 状态 | 草稿 |
 | 对应 Story | STORY-FE-{Epic编号}-{序号}-{slug}.md |
-| 契约版本 | `{tag 或 commit SHA}` |
+| 契约版本 | `{tag 或 commit SHA}`（纯 UI 填「不适用」） |
 ```
 
 ### 4.1 路由与页面

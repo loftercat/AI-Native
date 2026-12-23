@@ -15,7 +15,7 @@ description: >-
 <!-- arch:microservices -->
 **本仓库**：**微服务架构**（API 网关 + 独立 BFF + 独立领域微服务，每服务独立启动与独立数据库），服务边界、通信矩阵与两档技术选型以 [system-landscape.md](../../architecture/system-landscape.md)（§二、§3.6、§5.4）为准；边界细则见 [architecture-boundary.md](../../standards/architecture-boundary.md)，项目依赖基座时先读 [base-integration.md](../../standards/base-integration.md)。
 <!-- arch:monolith -->
-**本仓库**：**单体架构**（一个制品，业务按模块划分，模块间进程内调用），模块边界、调用矩阵与两档技术选型以 [system-landscape.md](../../architecture/system-landscape.md)（§二、§3.6、§5.4）为准；边界细则见 [architecture-boundary.md](../../standards/architecture-boundary.md)，项目依赖基座时先读 [base-integration.md](../../standards/base-integration.md)。
+**本仓库**：**单体架构**，部署制品、模块边界、调用矩阵与两档技术选型以 [system-landscape.md](../../architecture/system-landscape.md)（§二、§3.6、§5.4）为准；边界细则见 [architecture-boundary.md](../../standards/architecture-boundary.md)，项目依赖基座时先读 [base-integration.md](../../standards/base-integration.md)。
 <!-- arch:end -->
 
 ---

@@ -17,7 +17,7 @@
 <!-- arch:microservices -->
 | **可运行后端** | Java 微服务实现业务编排：API 网关 + 独立 BFF + 独立领域微服务 + 南向适配服务 | `{project}-*/`、`docs/api/`、`docs/schema/` |
 <!-- arch:monolith -->
-| **可运行后端** | Java 单体实现业务编排：一个制品 + 若干业务模块（含适配模块） | `{project}-*/`、`docs/api/`、`docs/schema/` |
+| **可运行后端** | Java 单体实现业务编排：制品与业务模块按画像 §二 划分 | `{project}-*/`、`docs/api/`、`docs/schema/` |
 <!-- arch:end -->
 
 Skill 与 Rule 已按 **Java 21 + Spring Boot 3.2 + Maven 多模块** 特化。方法论精华可迁移到其他 Java 业务仓库；`architecture/system-landscape.md` 为**本项目独有**，勿被其它产品线覆盖。
@@ -117,7 +117,7 @@ API 网关（可选）→ 路由转发、清理外部伪造请求头、拦截内
 与 `standards/coding.md`、`system-landscape.md` §三 / §5.4 一致：
 
 ```text
-{project}-app（制品：唯一启动类、全局配置、鉴权 Filter、集成测试）
+{project}-app（制品：启动类、全局配置、鉴权 Filter、集成测试）
     ↓ 装配
 {project}-module-{domain}（业务模块，不单独启动）
     ├── api/         给其他模块用的进程内接口、DTO、错误码
@@ -129,7 +129,7 @@ API 网关（可选）→ 路由转发、清理外部伪造请求头、拦截内
 
 | 层 | 职责 | 典型位置 |
 |----|------|----------|
-| 制品 | 唯一启动类、全局配置与装配、鉴权、迁移脚本（位置见画像 §二）、`*IT` | `{project}-app/` |
+| 制品 | 启动类、全局配置与装配、鉴权、迁移脚本（位置见画像 §二）、`*IT` | `{project}-app/` |
 | `api/` | 模块对外接口（进程内）、DTO、模块错误码 | `{module}/api/` |
 | controller | 对外 HTTP、守卫、VO 组装 | `{module}/controller/` |
 | facade / service | 编排、本地事务与领域规则 | `{module}/service/` |

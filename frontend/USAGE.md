@@ -56,9 +56,9 @@
 
 ## 执行节奏与子代理调度
 
-规则正文（条目编号不变）在 [rules/execution-cadence.md](rules/execution-cadence.md)，AI 按它安排会话和子代理。你会看到的是：
+调度与并行条件见 [执行节奏与子代理调度](rules/execution-cadence.md)。
 
-- 主会话只调度，`DD-FE`、源码、测试交给子代理写；≤3 张常规卡合给 1 个子代理，≥4 张分批，高侵入大卡拆设计和实现两段。
+- 主会话根据依赖、共享资源和契约版本安排单卡、同质卡合批或分段执行。
 - 审查另派只读子代理，结论在对话里闭环，不落盘报告；审查期间可以起草下一张无依赖的卡。
 - 编码和修复期只跑受影响的单测与增量检查，全量构建每卡（合批时每批）收尾跑一次。
 
@@ -243,7 +243,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 4. 实现：页面只调 services / 统一请求层，不直接发裸请求
 5. 性能与安全自检：遵守项目性能/权限/清理 Rule（如 setData 合并、onUnload 清理或组件卸载清理）
 6. 分层验证：编码与修复期只跑受影响单测/组件测试 + 增量 lint/typecheck（改共享请求层/权限/Layout/公共组件须先跑全量 typecheck + 1 个下游页面烟雾测试）；结合预览/关键 AC 核对
-7. 代码审查与收尾：按 rules/code-review.md 派独立只读审查人（首轮并行读 6–10 个文件，禁重跑校验器）审分组变更清单 + STORY-FE/DD-FE/局部 OpenAPI，在对话 / 子代理消息内闭环（严禁落盘 docs/reviews/ 报告）；通过后跑唯一 1 次全量构建测试（触发 L3 R2 复审时同步并行）+ `validate-skills.sh --quiet-tick`，全绿后将 `STORY-FE` 表头置「已完成」（档位 A/B 合批执行时为每批收尾统一跑 1 次并批量置「已完成」；L0 跳过并说明）
+7. 代码审查与收尾按 [代码审查规则](rules/code-review.md) 和 [执行节奏](rules/execution-cadence.md) 执行。
 ```
 
 ---

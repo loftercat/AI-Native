@@ -250,7 +250,7 @@ public boolean canTransitToConfirmed(String externalBizNo) {
 <!-- arch:end -->
 - §6.2 定义 `{Entity}Mapper` 方法 + XML `id`；主键查询可用 MyBatis Plus，其余 SQL 仅 XML  
 - **写操作主键**：按 [schema-conventions.md](./schema-conventions.md) §1.2 的执行口径。应用侧分支在 Service 编排层 `{IdGenerator}.nextId()` 后 `INSERT`，DDL 无自增；自增分支由数据库生成 id，应用不 `setId`
-- **删除**：只执行 §1.2 选定的一支。软删支用条件 `UPDATE deleted=1`，条件查询与状态 `UPDATE` 默认 `deleted=0`；状态作废支不建 `deleted` 列，删除改为状态更新，查询与状态 `UPDATE` 不带 `deleted=0`  
+- **删除**按 §1.2 的选型和 `standards/persistence.md` 执行，保持删除写入、查询和状态迁移的有效条件一致。
 - 状态枚举（如 `{Entity}Status`）须在 §4.3.1 与 schema §2、BR 对齐  
 
 ## 词表

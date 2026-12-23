@@ -17,7 +17,7 @@
 | 槽位（文件） | 管什么 | 不填时的默认内容 | 主要读它的 Skill |
 |--------------|--------|----------------|------------------|
 | [architecture-boundary.md](architecture-boundary.md) | 谁对外、业务规则写在哪、服务或模块之间怎么调用 | 单体：对外只在各模块 controller，业务规则只在 service，模块间只经 api 包进程内调用；微服务：BFF 对外，业务规则只在领域服务，服务间只经 *-api 远程契约调用 | 概设、拆卡、详设、编码、修缺陷 |
-| [project-layout.md](project-layout.md) | 代码仓目录、模块划分、工件放哪 | 单体：一个制品，每个业务模块内分 api / controller / service / dal；微服务：单仓多服务，每个领域服务分 *-api 与 *-impl | 详设、编码、集成测试 |
+| [project-layout.md](project-layout.md) | 代码仓目录、模块划分、工件放哪 | 单体按画像 §二 划分制品，每个业务模块内分 api / controller / service / dal；微服务：单仓多服务，每个领域服务分 *-api 与 *-impl | 详设、编码、集成测试 |
 | [coding.md](coding.md) | 分层依赖、注入与 Lombok、构建命令 | Java + Spring Boot + Maven；分层单向依赖，构造器注入，不用字段注入 | 详设、编码、修缺陷 |
 | [persistence.md](persistence.md) | ORM 写法、主键、删除、迁移脚本 | MyBatis / MyBatis-Plus（Mapper 接口 + XML）；主键和删除方式没有默认，按第一部分「数据访问」的答案，没写就第一次用到时问 | 详设、编码 |
 | [response-and-errors.md](response-and-errors.md) | 返回格式、异常纪律、错误码归口 | 统一包装体 + 业务异常，入口层不 catch，交给全局异常处理器；包装体和异常类按第一部分的答案 | 详设、编码、交接前端 |
@@ -30,15 +30,15 @@
 
 ## 怎么接管
 
-项目有现成的规范文档（编码规范、数据库设计规范、接口规范等）时，让它接管对应槽位。接入时 AI 会问一次；之后也随时可以做：
+每个槽位按适用范围选择一种方式。没有现成规范时使用与画像兼容的默认内容。
 
-1. 运行 `python AI-Native/scripts/onboard.py adopt --standard <槽位>=<项目里的文档路径>`（可重复多个）。脚本把槽位文件换成「接管版」：写明来源文档，并列出该槽位的必答项对照表。
+1. 完整接管用 `python AI-Native/scripts/onboard.py adopt --standard "槽位=项目内文档路径"`。脚本生成来源链接与必答项对照表。
 2. AI 读来源文档，把对照表逐行填上结论（一句话）和出处（章节名）。文档没写到的项保留 `[TBD]`，不要用模板默认内容去补。
-3. 运行 `python AI-Native/scripts/onboard.py check`。
+3. 局部覆盖用 `python AI-Native/scripts/onboard.py adopt --supplement "槽位=文档路径#章节"`，章节可省略。文档相对项目根定位，跨仓引用须保证协作者可访问。只引用适用条款，不复制来源正文。来源优先，其余使用兼容的默认条款。与强制约束存在实质冲突时暂停相关工作。
 
 接管后的读法：Skill 读到槽位文件，先取对照表里的结论；需要细节时去读来源文档；命中仍是 `[TBD]` 的必答项时停下来问人，问到后回写对照表。
 
-一份文档覆盖多个槽位时，对每个槽位各运行一次。想恢复模板默认内容，从模板仓重新运行接入命令并加 `--reset-standard <槽位>`。
+多个槽位可在一次命令中分别指定。完成后按接入指南确认或复验。恢复默认时从模板仓重跑接入并加 `--reset-standard <槽位>`。
 
 ## 写给模板维护者
 

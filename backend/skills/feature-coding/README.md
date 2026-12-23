@@ -26,13 +26,13 @@
 - **服务独立**：API 网关 + 独立 BFF（对外 HTTP）+ 独立领域微服务（每服务独立启动与独立数据库）
 - **契约与实现分离**：`*-api` 远程契约 + `*-impl`（内部远程入口 → Facade → Service → 持久化）；默认 **贫血 + 条件 UPDATE**，见 [layer-guides.md](references/layer-guides.md) 与 [domain-model-guide.md](../detail-design/references/domain-model-guide.md)
 - **跨服务调用与技术选型**：同步调用协议（P-2）、ORM（P-3）、响应/错误码（P-4）、内部防护（P-5）等一律读 `architecture/system-landscape.md` §5.4，未拍板则阻断
-- **验证**：对齐 `standards/coding.md`「构建命令约定」——单仓库多服务上游纯单测 `*-api` `install` 不跳单测（含容器 IT 上游 `install -DskipTests`），目标服务卡内 `-pl {service-module}` 定点 `-Dtest`/`-Dit.test` **不带 `-am`**（保 Cache TTL），收尾跑 1 次全仓 `mvn -B -o clean verify`；独立仓库直接 `mvn -B -o test`
+- **验证**：对齐 `standards/coding.md`「构建命令约定」——单仓库多服务上游纯单测 `*-api` `install` 不跳单测（含容器 IT 上游 `install -DskipTests`），目标服务卡内 `-pl {service-module}` 定点 `-Dtest`/`-Dit.test` **不带 `-am`**，收尾跑 1 次全仓 `mvn -B -o clean verify`；独立仓库直接 `mvn -B -o test`
 <!-- arch:monolith -->
 - **架构形态**：单体
-- **一个制品**：只有一个启动类和一套数据库；业务按模块拆分，对外 HTTP 在各模块 `controller/`，不设网关和独立的入口服务
+- **制品与模块**按画像 §二 划分，调用方式见 §5.4 P-2。业务 HTTP 入口放在所属模块的 `controller/`。
 - **模块内分层**：`api/`（给其他模块的进程内接口）+ `controller/` → `service/`（Facade 按需）→ `dal/`；默认 **贫血 + 条件 UPDATE**，见 [layer-guides.md](references/layer-guides.md) 与 [domain-model-guide.md](../detail-design/references/domain-model-guide.md)
 - **跨模块调用与技术选型**：模块间进程内调用（画像 §3.6）；调外部系统的协议（P-2「跨系统」）、ORM（P-3）、响应/错误码（P-4）等一律读 `architecture/system-landscape.md` §5.4，未拍板则阻断
-- **验证**：对齐 `standards/coding.md`「构建命令约定」——被依赖模块有改动先 `install`（纯单测模块不跳单测，含容器 IT 的加 `-DskipTests`），归属模块卡内 `-pl {目标模块}` 定点 `-Dtest`/`-Dit.test` **不带 `-am`**（保 Cache TTL），收尾跑 1 次全仓 `mvn -B -o clean verify`；单模块工程直接 `mvn -B -o test`
+- **验证**：对齐 `standards/coding.md`「构建命令约定」——被依赖模块有改动先 `install`（纯单测模块不跳单测，含容器 IT 的加 `-DskipTests`），归属模块卡内 `-pl {目标模块}` 定点 `-Dtest`/`-Dit.test` **不带 `-am`**，收尾跑 1 次全仓 `mvn -B -o clean verify`；单模块工程直接 `mvn -B -o test`
 <!-- arch:end -->
 - **异常与响应**：通用异常纪律见 `standards/response-and-errors.md`，具体封装以画像 §3.7（P-4）为准
 

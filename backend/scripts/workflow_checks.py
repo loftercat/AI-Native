@@ -18,7 +18,7 @@
 
 通用参数：--root 项目根（默认按本脚本位置推算：AI-Native/backend/scripts 往上三级）。
 输出每项一行：[PASS] / [FAIL] / [WARN] / [SKIP]。SKIP 表示没找到检查对象，**不算检查过**；WARN 是提示，不影响退出码；有 FAIL 时退出码为 1。
-all 里回写候选只对「已经过了关口还没关」的条目报失败（目标卡已有详设、或来源卡已完成），其余只提示；运行台账只输出一行计数，
+all 对已过关口的未关回写报失败（含发往已有详设或已完成卡的条目），未到期的只提示。运行台账只输出一行计数。
 严格检查在关口单独跑：目标卡详设开工前 writebacks --target、来源卡 finish 前 writebacks --source、Epic 收尾 writebacks --epic 和 ledger --epic。
 """
 from __future__ import annotations
@@ -119,16 +119,13 @@ def load_stories(root: pathlib.Path, epic: str | None) -> dict[str, pathlib.Path
     return out
 
 
+def blocking_cells(text: str) -> list[str]:
+    return [cell for row in md_rows(section(text, r"\d*\.?\s*依赖与追溯"))
+            if row and "阻塞依赖" in row[0] for cell in row[1:]]
+
+
 def blocking_deps(text: str) -> list[str]:
-    deps: list[str] = []
-    for row in md_rows(section(text, r"\d*\.?\s*依赖与追溯")):
-        if row and "阻塞依赖" in row[0]:
-            for cell in row[1:]:
-                for m in STORY_RE.finditer(cell):
-                    sid = f"STORY-{m.group(1)}-{m.group(2)}"
-                    if sid not in deps:
-                        deps.append(sid)
-    return deps
+    return list(dict.fromkeys(m.group() for cell in blocking_cells(text) for m in STORY_RE.finditer(cell)))
 
 
 def check_topology(root: pathlib.Path, epic: str | None, rep: Report) -> None:
@@ -515,6 +512,14 @@ def wb_to_card(item: dict[str, str]) -> bool:
     return bool(STORY_RE.search(item["target_card"])) and bool(wb_card_area(item["kind"])[0])
 
 
+def wb_due_at_source(root: pathlib.Path, item: dict[str, str]) -> bool:
+    """来源卡收尾时，发往全局工件及已完成卡的条目须关闭。"""
+    if not wb_to_card(item):
+        return True
+    sid = STORY_RE.search(item["target_card"]).group(0)
+    return story_state(root, sid).startswith("已完成")
+
+
 def change_log(text: str) -> str:
     """取文件里所有「变更记录 / 修订记录 / 版本记录」节的内容（任意级别标题）。"""
     out = []
@@ -540,14 +545,14 @@ def header_state(p: pathlib.Path) -> str:
     if not p.is_file():
         return ""
     ms = re.search(r"^\|\s*\**状态\**\s*\|\s*([^|]+)\|", read(p).split("\n## ", 1)[0], re.M)
-    return ms.group(1).strip().strip("*").strip() if ms else ""
+    return ms.group(1).strip().strip("*`").strip() if ms else ""
 
 
 def wb_deferred(root: pathlib.Path, item: dict[str, str], by_target: bool = True) -> str:
     """延后（只提示、不算失败）的原因；不延后返回空串。
     来源详设（或概设）还在草稿 / 评审中：条目可能还会改，先不追。
-    by_target 时再看目标：发往某张卡的需求卡 / 详设 / 测试规格，而那张卡还没展开（没有卡文件）、
-    状态是草稿 / 未开工且还没有详设、或目标工件（详设、测试规格）还没写出来——到那张卡开工时再关。"""
+    by_target 时，目标卡尚未展开、尚未开工或缺目标工件可延后。
+    发往已完成卡的条目由来源卡负责，缺目标工件也不能延后。"""
     src = header_state(root / item["source"])
     if DRAFT_SRC_RE.match(src):
         return f"来源 {pathlib.Path(item['source']).name} 还是「{src[:6]}」"
@@ -561,6 +566,8 @@ def wb_deferred(root: pathlib.Path, item: dict[str, str], by_target: bool = True
         return f"目标卡 {sid} 还没展开"
     has_dd = any((root / "docs/design" / e).glob(f"DD-{sid}-*.md"))
     state = story_state(root, sid)
+    if state.startswith("已完成"):
+        return ""
     if NOT_STARTED_RE.match(state) and not has_dd:
         return f"目标卡 {sid} 状态「{state[:6]}」，还没开工"
     area, _ = wb_card_area(item["kind"])
@@ -570,11 +577,11 @@ def wb_deferred(root: pathlib.Path, item: dict[str, str], by_target: bool = True
 
 
 def wb_overdue(root: pathlib.Path, item: dict[str, str]) -> bool:
-    """已经过了该关的关口还没关：发往某张卡的，那张卡已有详设（已开工）；卡发往全局工件的，来源卡已完成；概设来源的，写了处理卡的按那张卡，没写的按本 Epic 已有卡开始写详设。"""
+    """卡间回写看目标卡是否已有详设或已完成。全局回写看来源卡是否完成，概设的看处理卡或本 Epic 是否已开始详设。"""
     m = STORY_RE.search(item["target_card"])
     started = lambda e, n="*": any((root / "docs/design" / e).glob(f"DD-STORY-{e}-{n}-*.md"))
     if wb_to_card(item):
-        return started(m.group(1), m.group(2))
+        return started(m.group(1), m.group(2)) or wb_due_at_source(root, item)
     w = WB_RE.match(item["id"])
     if w.group(2).isdigit():
         return story_state(root, f"STORY-{w.group(1)}-{w.group(2)}").startswith("已完成")
@@ -601,10 +608,10 @@ def cmd_writebacks(root: pathlib.Path, target: str | None, source: str | None, e
             s = STORY_RE.search(source)
             if not s or WB_RE.match(it["id"]).group(1) != s.group(1) or WB_RE.match(it["id"]).group(2) != s.group(2):
                 continue
-            if wb_to_card(it):
+            if not wb_due_at_source(root, it):
                 continue
         sel.append(it)
-    scope = "，".join(x for x in (f"目标 {target}" if target else "", f"来源 {source} 发往全局工件" if source else "", epic or "") if x) or "全部"
+    scope = "，".join(x for x in (f"目标 {target}" if target else "", f"来源 {source} 发往全局工件或已完成卡" if source else "", epic or "") if x) or "全部"
     opened = [it for it in sel if wb_open(root, it)]
     line = lambda it: f"{it['id']} → {it['target_card']} {it['kind']}：{it['what'][:40]}（来源 {it['source']}）"
     bad = [(it, wb_invalid(root, it)) for it in opened]
@@ -614,7 +621,7 @@ def cmd_writebacks(root: pathlib.Path, target: str | None, source: str | None, e
                 + "\n  ".join(f"{it['id']}（来源 {it['source']}）：{why}" for it, why in bad))
         opened = [it for it in opened if it not in [b[0] for b in bad]]
         sel = [it for it in sel if it not in [b[0] for b in bad]]
-    deferred = [(it, wb_deferred(root, it, by_target=not target)) for it in opened]
+    deferred = [(it, wb_deferred(root, it, by_target=not (target or source))) for it in opened]
     deferred = [(it, why) for it, why in deferred if why]
     if deferred:
         rep.add("WARN", f"{name}延后（{scope}）", f"{len(deferred)} 条未关，延后：目标未开工或来源还在审查，不算失败，到目标卡开工时（writebacks --target）再查：\n  "
@@ -631,7 +638,7 @@ def cmd_writebacks(root: pathlib.Path, target: str | None, source: str | None, e
     late = [it for it in opened if wb_overdue(root, it)]
     early = [it for it in opened if it not in late]
     if late:
-        rep.add("FAIL", f"{name}（{scope}）", f"{len(late)} 条已过关口还没关（目标卡已有详设，或来源卡已完成；概设来源的：处理它的卡已开工，或本 Epic 已有卡写详设）：\n  " + "\n  ".join(map(line, late)))
+        rep.add("FAIL", f"{name}（{scope}）", f"{len(late)} 条已过关口还没关，请在目标工件的变更记录中登记对应编号：\n  " + "\n  ".join(map(line, late)))
     if early:
         rep.add("WARN", f"{name}（{scope}）", f"{len(early)} 条未关，目标卡还没开工或来源卡还没完成，到关口再处理：\n  " + "\n  ".join(map(line, early)))
     if not late and not early and not deferred:
@@ -1053,7 +1060,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("cmd", choices=["all", "links", "topology", "coverage", "handoff", "covered", "changes", "tbd", "writebacks", "stale", "inv", "ledger", "facts"])
     ap.add_argument("--root", help="项目根（默认按脚本位置推算）")
     ap.add_argument("--epic", help="只查这个 Epic，如 E01")
-    ap.add_argument("--source", help="coverage：上游文件（如 PRD）；writebacks：来源卡，只看它发往概设/画像/词表/JSD 等全局工件的条目")
+    ap.add_argument("--source", help="coverage：上游文件（如 PRD）；writebacks：来源卡，检查它发往全局工件或已完成卡的条目")
     ap.add_argument("--target", nargs="+", help="coverage：下游文件（如 JSD）；writebacks：目标卡，如 STORY-E01-008")
     ap.add_argument("--ids", default=DEFAULT_IDS, help=f"coverage：编号的正则（默认 {DEFAULT_IDS}）")
     ap.add_argument("--handoff", help="handoff：handoff 目录（默认按标准布局找）")

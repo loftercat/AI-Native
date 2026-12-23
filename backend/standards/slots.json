@@ -5,7 +5,7 @@
      "varies": ["arch"], "used_by": ["high-level-design", "story-splitting", "detail-design", "feature-coding", "bugfix"],
      "must_answer": ["对外入口在哪一层、由谁承载", "业务规则的唯一落点", "服务或模块之间允许怎么调用、禁止什么", "共享代码与公共库能放什么"],
      "keywords": ["架构", "分层", "模块划分", "边界", "architecture", "layer"]},
-    {"id": "project-layout", "file": "project-layout.md", "title": "工程结构", "plain": "代码仓目录、模块划分、迁移脚本与工件放哪", "default": "单体：一个制品，每个业务模块内分 api / controller / service / dal；微服务：单仓多服务，每个领域服务分 *-api 与 *-impl",
+    {"id": "project-layout", "file": "project-layout.md", "title": "工程结构", "plain": "代码仓目录、模块划分、迁移脚本与工件放哪", "default": "单体按画像 §二 划分制品，每个业务模块内分 api / controller / service / dal；微服务：单仓多服务，每个领域服务分 *-api 与 *-impl",
      "varies": ["arch"], "used_by": ["detail-design", "feature-coding", "integration-test-design", "bugfix"],
      "must_answer": ["代码仓的目录与模块划分", "服务或模块内部怎么分包", "数据库迁移脚本与配置文件放哪"],
      "keywords": ["工程结构", "目录结构", "项目结构", "模块说明", "layout", "structure"]},

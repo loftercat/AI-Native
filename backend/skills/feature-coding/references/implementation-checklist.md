@@ -228,7 +228,7 @@ mvn -B -o test
 ```
 
 - [ ] 若新增 HTTP 路由 / DDL / 基础种子数据，已检索并同步更新仓库已有全量路由或种子数据断言 IT 且纳入定点 `-Dit.test`
-- [ ] 受影响模块全量单测与本卡定点 IT 全部通过（收尾跑 1 次全仓 `mvn -B -o clean verify`，触发 L3 R2 复审时同步并行）
+- [ ] 受影响模块全量单测与本卡定点 IT 全部通过，收尾验证按 [执行节奏](../../../rules/execution-cadence.md) 第 1、2 条执行。
 - [ ] 无新增 `@Disabled` / 删断言 / skip
 - [ ] 实现汇总含 AC → 测试 → 实现追溯表
 - [ ] 按 [test-quality.md](./test-quality.md) 命名与断言

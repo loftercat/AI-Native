@@ -56,7 +56,7 @@
 <!-- arch:end -->
 | 状态迁移落库 | 按画像 §5.4 P-3（ORM）：条件更新（非查聚合全量覆盖）；见 domain-model-guide |
 | 新建实体落库 | `{Entity}CommandService`：按 schema-conventions §1.2 主键分支写入（应用侧赋值，或自增由库生成） |
-| 业务删除实体 | `{Entity}CommandService` 按 §1.2 删除分支（软删 `UPDATE deleted=1`，或状态作废）；禁止把 `deleteById` 当作业务删除 |
+| 业务删除实体 | `{Entity}CommandService` 按 §1.2 和 `standards/persistence.md` 选定的删除策略实施 |
 <!-- arch:microservices -->
 | 编排多服务 | `{Entity}Facade`（不跨服务包本地事务；跨服务写一致性按画像 §5.4 E-3） |
 | 跨服务调用 | `*-impl/app/client/*Client` → 封装下游服务的远程客户端（按画像 §5.4 P-2 与 §3.6）+ 请求头透传（按 P-5） |

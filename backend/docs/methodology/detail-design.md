@@ -54,7 +54,7 @@
 
 | 层 | 位置 | 契约形态 |
 |----|------|----------|
-| 对外入口 | 各模块 `controller/`（同一个制品） | 对外 HTTP：`/api/v1/{project}/{end}/...` + 制品 OpenAPI |
+| 对外入口 | 各模块 `controller/`（按所属制品） | 对外 HTTP：`/api/v1/{project}/{end}/...` + 制品 OpenAPI |
 | 模块之间 | 模块 `api/` 下的 `{Domain}Api` | 进程内 Java 接口 + DTO，不写 OpenAPI |
 
 跨模块调用的 AC **须画时序图**，并标注事务边界：同一制品内多模块写在一个本地事务里；涉及外部系统的写一致性按画像 E-3。

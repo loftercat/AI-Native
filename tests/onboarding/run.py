@@ -149,8 +149,8 @@ def scene_neighbor(r: Runner) -> None:
     rc, out = r.onboard("--target", str(new), "--agent", "claude", "--conventions", str(ws / "conv.md"))
     no_crash(s, rc, out, "接入")
     user_part = out.split("【给 AI】")[0]
-    check(s, "基座是从相邻项目推断的：停下来问一句，不自动确认",
-          "依赖的基座" in user_part and "需要你看一眼" in user_part and "【自动确认】" not in out, user_part[-400:])
+    check(s, "基座是从相邻项目推断的：先核实，不自动确认",
+          "依赖的基座" in user_part and "待核实的候选" in user_part and "【自动确认】" not in out, user_part[-400:])
     check(s, "推断的基座还没写进项目事实", "base_coord\"" not in rd(new / ".ai-native" / "onboard.json"))
     check(s, "不再让用户回「对」", "「对」" not in out.split("【给 AI】")[0])
     check(s, "架构形态的来源写技术约定，不写「来自代码」", "单体" in out and "来自代码" not in out.split("【给 AI】")[0])
@@ -171,7 +171,7 @@ def scene_neighbor(r: Runner) -> None:
     check(s, "技术约定里写的 [待补] 当成未定（§3.10 记 [TBD]）", "[TBD]" in redis and "[待补]" not in redis, redis)
     e6 = row(text, "| **E-6** |")
     check(s, "第三部分登记的 XXL-JOB 对应到 E-6，不再留在 §3.10", "XXL" in e6 and not row(text, "| XXL-JOB"), e6[-120:])
-    rc, out = r.project_cmd(new, "confirm")
+    rc, out = r.project_cmd(new, "confirm", "--accept", "基座")
     no_crash(s, rc, out, "confirm")
     check(s, "confirm 自检通过", "RESULT: PASSED" in out, out[-400:])
     check(s, "结尾四件事，开新会话是必做的一步并给出第一句话", "1. 结果" in out and "2. 提交" in out and "3. 下一步怎么开口" in out
@@ -192,9 +192,10 @@ def scene_neighbor(r: Runner) -> None:
     check(s, "§5.1 测试栈读自基座 BOM", "JUnit 5" in row(text, "| 测试 |") and "Testcontainers" in row(text, "| 测试 |"), row(text, "| 测试 |"))
     check(s, "验收清单不再说成功判据要等用到时问", "成功判据" not in out.split("== 接入验收")[-1], out[-500:])
     committed_state_clean(s, new)
-    rc, out = r.project_cmd(new, "confirm", "--set", "架构形态=微服务")
+    rc, out = r.project_cmd(new, "confirm", "--set", "架构形态=微服务", "--set", "P-2=RestClient（HTTPS）")
     check(s, "确认时改结构：新摘要没有要问的就接着确认，输出不自相矛盾",
-          rc == 0 and out.count("RESULT: PASSED") == 1 and "[未确认]" not in out and "[HOLD]" not in out, out[-300:])
+          rc == 0 and out.count("RESULT: PASSED") == 1 and "[未确认]" not in out and "[HOLD]" not in out
+          and "| 服务 | 服务标识（简称）" in landscape(new), out[-300:])
 
 
 def scene_alone(r: Runner) -> None:
@@ -241,16 +242,26 @@ def scene_existing(r: Runner) -> None:
     rc, out = r.onboard("--target", str(p), "--agent", "none")
     no_crash(s, rc, out, "接入")
     text = landscape(p)
-    check(s, "存量项目的选型是从代码推断的：停下来请用户看，不自动确认",
-          "需要你看一眼" in out and "【自动确认】" not in out, out[-300:])
+    check(s, "存量项目的选型是从代码推断的：先查依据，不自动确认",
+          "待核实的候选" in out and "【自动确认】" not in out, out[-300:])
     check(s, "依赖扫描把 Redis 登记进 §3.10", bool(row(text, "| Redis")))
     check(s, "Kafka 对应到已有选型项 E-2，不进 §3.10", not row(text, "| Kafka") and "E-2" in out)
     rc, out = r.project_cmd(p, "confirm", "--set", "P-3=ORM: MyBatis-Plus；主键: 自增；删除: 软删",
                             "--set", "对外响应形态=统一包装体", "--set", "内部调用响应形态=同一包装体由调用层解包",
                             "--set", "下游错误码策略=透传", "--set", "统一响应=com.example.R",
-                            "--set", "错误码 / 异常=com.example.BizException", "--set", "P-2跨系统=无")
+                            "--set", "错误码 / 异常=com.example.BizException", "--set", "P-2跨系统=无",
+                            "--accept", "架构形态,P-1")
     no_crash(s, rc, out, "confirm")
     check(s, "confirm 自检通过", "RESULT: PASSED" in out, out[-400:])
+    check(s, "§二 职责待补时保留提醒", "有 1 个服务 / 模块的「职责」还是 [TBD]" in out, out[:600])
+    profile = p / "AI-Native/backend/architecture/system-landscape.md"
+    confirmed = landscape(p)
+    filled = re.sub(r"职责：`\[TBD\]` \|.*", "职责：提供业务接口 | [TBD] | [TBD] |", confirmed)
+    profile.write_text(filled, encoding="utf-8")
+    rc, out = r.project_cmd(p, "check")
+    check(s, "§二 端口和契约路径待定不报职责缺失",
+          rc == 0 and "「职责」还是 [TBD]" not in out, out[:600])
+    profile.write_text(confirmed, encoding="utf-8")
     for script in ("epic_registry.py --write", "gen_code_map.py --write"):
         rc, out = r.run([str(r.bin / "python3"), *f"AI-Native/backend/scripts/{script}".split()], cwd=p)
         check(s, f"{script.split()[0]} 能写文件", rc == 0 and "Traceback" not in out, out[-300:])
@@ -264,10 +275,17 @@ def scene_empty(r: Runner) -> None:
     rc, out = r.onboard("--target", str(p), "--agent", "none", "--base", "none")
     no_crash(s, rc, out, "接入")
     check(s, "没有依据时问单体还是微服务", "单体还是微服务" in out)
+    rc, out = r.project_cmd(p, "confirm", "--set", "P-1=单仓库多服务；发布模式: unified", "--set", "P-3=ORM: MyBatis-Plus；主键: UUID；删除: 状态作废")
     rc, out = r.project_cmd(p, "confirm", "--set", "架构形态=单体")
+    check(s, "切换架构保留仍适用的用户答复", "UUID" in row(landscape(p), "| **P-3** |") and
+          "P-3" not in json.loads(rd(p / ".ai-native/onboard.json"))["pending"], out[-280:])
     no_crash(s, rc, out, "回答单体")
     check(s, "换结构时不会一边说「接入完成」一边说「未确认」", not ("接入好了" in out and "[未确认]" in out), out[-300:])
-    rc, out = r.project_cmd(p, "confirm")
+    r.project_cmd(p, "draft", "--quiet")
+    state = json.loads(rd(p / ".ai-native/onboard.json"))
+    check(s, "受部署边界影响的原答复保留待核，重复起草不跳过", state["pending"].get("P-1") == "conflict"
+          and "单仓库多服务" in row(landscape(p), "| **P-1** |"))
+    rc, out = r.project_cmd(p, "confirm", "--set", "P-1=单仓多模块；发布模式: unified", "--accept", "P-2,对外响应形态,内部调用响应形态,下游错误码策略")
     check(s, "换成单体后 confirm 自检通过", "RESULT: PASSED" in out, out[-400:])
     check(s, "换成单体那一套", "单体架构" in rd(p / "AI-Native/backend/skills/high-level-design/SKILL.md"))
     committed_state_clean(s, p)
@@ -455,7 +473,7 @@ def scene_workflow_checks(r: Runner) -> None:
     rc, out = wc(wb, "writebacks", "--target", "STORY-E01-008")
     check(s, "回写候选：目标卡开工前查出未关条目，模板占位行不算", rc == 1 and "WB-E01-002-01" in out and "WB-E01-002-02" not in out and "{Epic" not in out, out[-500:])
     rc, out = wc(wb, "writebacks", "--source", "STORY-E01-002")
-    check(s, "回写候选：来源卡收尾前只查发往概设/画像/词表的条目", rc == 1 and "WB-E01-002-02" in out and "WB-E01-002-01" not in out, out[-500:])
+    check(s, "回写候选：来源卡检查拦截未关的全局条目，未完成的目标卡另行核对", rc == 1 and "WB-E01-002-02" in out and "WB-E01-002-01" not in out, out[-500:])
     rc, out = wc(wb, "all")
     wl = [l for l in out.splitlines() if l.startswith("[") and "回写候选" in l]
     check(s, "回写候选：all 里目标卡已开工（有详设）的报失败，目标卡没展开的延后、来源卡没完成的只提示",
@@ -489,7 +507,7 @@ def scene_workflow_checks(r: Runner) -> None:
     rc, out = wc(wb2, "writebacks", "--epic", "E02")
     check(s, "回写候选：目标写 JSD 的，JSD 变更记录写了编号即关", "WB-E02-HLD-01" not in out, out[-600:])
     rc, out = r.run([str(r.bin / "python3"), str(TPL / "backend/scripts/card_ops.py"), "finish", "STORY-E02-001", "--note", "x", "--root", str(wb2)])
-    check(s, "finish：本卡写法关不掉的回写候选也拦（发往别的卡的不拦）", rc == 1 and "WB-E02-001-01" in out and "永远关不掉" in out and "WB-E02-001-02" not in out, out[-500:])
+    check(s, "finish：本卡写法关不掉的回写候选也拦（未展开的目标卡可延后）", rc == 1 and "WB-E02-001-01" in out and "永远关不掉" in out and "WB-E02-001-02" not in out, out[-500:])
     (wb2 / "docs/test-spec/E02").mkdir(parents=True)
     (wb2 / "docs/test-spec/E02/TS-STORY-E02-001-a.md").write_text("## 2. AC → 用例追溯表\n\n| AC | 用例（测试类#方法） |\n|---|---|\n| AC-01 | `AT#x` |\n", encoding="utf-8")
     with open(wb2 / "docs/design/E02/DD-STORY-E02-001-a.md", "a", encoding="utf-8") as fh:
@@ -813,9 +831,31 @@ def scene_workflow_checks_trial4(r: Runner) -> None:
           and "| STORY-E01-009 |" in bi.read_text(encoding="utf-8"), out[-400:])
 
 
+def concurrent_reservations(python: str, proj: pathlib.Path, env: dict) -> None:
+    """用独立进程同时争用事实表；也可在 Windows 原生解释器单独调用。"""
+    table = proj / "AI-Native/backend/standards/base-integration.md"
+    table.parent.mkdir(parents=True, exist_ok=True)
+    table.write_text("## 基座事实表\n\n<!-- /project:reserve -->\n", encoding="utf-8")
+    script = TPL / "backend/scripts/card_ops.py"
+    cmd = [python, str(script), "reserve-bf", "--root", str(proj), "--size", "3"]
+    ids = [f"STORY-E01-{i:03d}" for i in range(1, 7)]
+    workers = [subprocess.Popen([*cmd, sid], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+               for sid in ids + ids[:2]]
+    logs = [p.communicate()[0].decode("utf-8", "replace") for p in workers]
+    rows = re.findall(r"^\| BF-(\d+)～BF-(\d+) \| (STORY-E01-\d+) \|", rd(table), re.M)
+    check("卡片杂活脚本", "并发预留不丢行、不同卡不重叠、重复申请幂等",
+          all(p.returncode == 0 for p in workers) and sorted(s for _, _, s in rows) == ids
+          and sorted((int(a), int(b)) for a, b, _ in rows) == [(i, i + 2) for i in range(1, 19, 3)],
+          "".join(logs) + str(rows))
+    before = rd(table)
+    bad = subprocess.run([*cmd, ids[0], "--more", "--size", "0"], env=env, capture_output=True)
+    check("卡片杂活脚本", "无效号段长度不得写回", bad.returncode != 0 and before == rd(table))
+
+
 def scene_card_ops(r: Runner) -> None:
     """卡片杂活脚本 card_ops.py：翻状态、finish 前检查、预留事实编号、按卡号归集改动。"""
     s = "卡片杂活脚本"
+    concurrent_reservations(str(r.bin / "python3"), r.root / "concurrent-bf", r.env)
     script = TPL / "backend" / "scripts" / "card_ops.py"
     proj = r.root / "cardops"
     for d in ("docs/requirements/E01", "docs/design/E01", "docs/test-spec/E01", "AI-Native/backend/standards"):
@@ -825,6 +865,8 @@ def scene_card_ops(r: Runner) -> None:
     story.write_text(re.sub(r"^\| 状态 \|[^\n]*", "| 状态 | 草稿 |", tpl_story, count=1, flags=re.M), encoding="utf-8")
     dd = proj / "docs/design/E01/DD-STORY-E01-003-x.md"
     dd.write_text("# DD\n\n| 字段 | 值 |\n|---|---|\n| 状态 | 评审中 |\n\n## 10.1 回写候选\n\n| 编号 | 目标卡 | 目标工件 | 要改什么 | 依据 |\n|---|---|---|---|---|\n"
+                  "| WB-E01-003-02 | STORY-E01-001-base | 测试规格 | 更新共享测试环境 | AC-01 |\n"
+                  "| WB-E01-003-03 | STORY-E01-004 | 详设 | 补接口约束 | AC-02 |\n"
                   "| WB-E01-003-01 | — | 画像 | 补封装类 | BF-60 |\n\n## 11. 变更记录\n\n| 日期 | 变更 | 作者 |\n|------|------|------|\n| | | |\n", encoding="utf-8")
     ts = proj / "docs/test-spec/E01/TS-STORY-E01-003-x.md"
     ts.write_text("# TS\n\n| 字段 | 值 |\n|---|---|\n| 状态 | 草稿 |\n\n## 2. AC → 用例追溯表\n\n| AC | 用例（测试类#方法） | 层 | 成败 |\n|---|---|---|---|\n"
@@ -853,9 +895,96 @@ def scene_card_ops(r: Runner) -> None:
     (proj / "app/src/test/java/x/FooIT.java").write_text("class FooIT { @Test void creates() {} @Nested class Dup { @Test void rejected() {} } }", encoding="utf-8")
     (proj / "app/src/test/java/x/BarTest.java").write_text("class BarTest { @Test void rejectsDup() {} }", encoding="utf-8")
     ts.write_text(rd(ts).replace("| AC-01 | `FooIT#creates` | 集成 | 成功 |", "| AC-01 | `FooIT#creates` | 集成 | 成功 `Props#defaultId` 为空 |"), encoding="utf-8")
+    rc, out = run("finish", "STORY-E01-003", "--note", "缺需求确认")
+    check(s, "finish：DD、TS 和测试齐全也不能跳过草稿需求卡",
+          rc == 1 and "需求卡尚未确认" in out and "| 状态 | 草稿 |" in rd(story), out)
+    rc, out = run("confirm", "STORY-E01-003", "--what", "story", "--note", "需求审查闭环")
+    check(s, "confirm：确认需求卡后允许进入收尾检查", rc == 0, out)
+    target = story.with_name("STORY-E01-001-base.md")
+    target_ts = ts.with_name("TS-STORY-E01-001-base.md")
+
+    def workflow(*args):
+        return r.run([str(r.bin / "python3"), str(script.with_name("workflow_checks.py")), *args, "--root", str(proj)])
+
+    for state, body in (("已完成", None), ("`已完成`", None), ("**已完成**", None),
+                        ("**已完成**", "# TS\n正文提及 WB-E01-003-02\n## 变更记录\n")):
+        target.write_text(f"# Story\n| 状态 | {state} |\n", encoding="utf-8")
+        if body:
+            target_ts.write_text(body, encoding="utf-8")
+        case = "只在正文提及编号" if body else "缺目标工件"
+        rc, out = workflow("writebacks", "--source", "STORY-E01-003")
+        blocked, why = run("finish", "STORY-E01-003", "--note", "尝试提前完成")
+        check(s, f"目标卡 {state} {case}时，来源检查和完成命令都拦截，未展开卡仍延后",
+              rc == blocked == 1 and "WB-E01-003-02" in out and "WB-E01-003-02" in why
+              and "WB-E01-003-03" not in out + why and "| 状态 | 已确认 |" in rd(story), out + why)
+        rc, out = workflow("all")
+        failure = out.partition("[FAIL] 回写候选（")[2].split("\n[")[0]
+        check(s, f"all：目标卡 {state} {case}时即使没有详设也须关闭回写",
+              rc == 1 and "WB-E01-003-02" in failure and "WB-E01-003-03" not in failure, out[-900:])
+    target_ts.write_text(rd(target_ts) + "| 2026 | WB-E01-003-02 更新共享测试环境 |\n", encoding="utf-8")
+    rc, out = workflow("writebacks", "--source", "STORY-E01-003")
+    check(s, "已完成卡写入变更记录后来源检查通过", rc == 0 and "2 条都已关" in out, out)
+    # 两卡均已开工，来源卡先完成，目标卡仍需处理开工后收到的回写。
+    dest = story.with_name("STORY-E01-004-y.md")
+    dest_dd = dd.with_name("DD-STORY-E01-004-y.md")
+    for path in (dest, dest_dd, ts.with_name("TS-STORY-E01-004-y.md")):
+        path.write_text("# 测试\n\n| 状态 | 已确认 |\n\n## 变更记录\n", encoding="utf-8")
     rc, out = run("finish", "STORY-E01-003", "--note", "代码审查 L2 闭环")
     check(s, "finish：嵌套测试类到外层类文件里找，变更记录里的旧方法名、预期列里的「类#属性」都不算", rc == 0, out[-300:])
     check(s, "finish：条件满足后需求卡改为已完成", rc == 0 and "| 状态 | 已完成 |" in rd(story) and "代码审查 L2 闭环" in rd(story), out[-300:])
+    dd.with_name("DD-STORY-E01-009-z.md").write_text(
+        "# DD\n\n| 状态 | 评审中 |\n\n## 10.1 回写候选\n| WB-E01-009-01 | STORY-E01-004 | 详设 | 待审 | AC-01 |\n", encoding="utf-8")
+    before = rd(dest)
+    rc, out = run("finish", "STORY-E01-004", "--note", "尝试提前完成")
+    check(s, "finish：拦截指向本卡的到期回写，来源仍在评审的延后，失败不改卡",
+          rc == 1 and "WB-E01-003-03" in out and "WB-E01-009-01" not in out and rd(dest) == before, out)
+    dest_dd.write_text(rd(dest_dd) + "| 2026 | WB-E01-003-03 补接口约束 |\n", encoding="utf-8")
+    rc, out = run("finish", "STORY-E01-004", "--note", "回写已关")
+    check(s, "finish：补齐目标工件变更记录后可完成", rc == 0 and "| 状态 | 已完成 |" in rd(dest), out)
+    # 同一卡分开确认时，未通过的工件不能被一起翻状态或提前交付。
+    for seq, first, other in (("005", "dd", "ts"), ("006", "ts", "dd")):
+        sid = f"STORY-E01-{seq}"
+        docs = {key: path.with_name(path.name.replace("003", seq))
+                for key, path in (("story", story), ("dd", dd), ("ts", ts))}
+        for path in docs.values():
+            path.write_text("# 测试\n\n| 状态 | 评审中 |\n", encoding="utf-8")
+        rc, out = run("confirm", sid, "--what", "story", "--note", "只确认需求")
+        check(s, f"{sid} 只确认需求时不连带确认 DD 和 TS",
+              rc == 0 and "| 状态 | 已确认 |" in rd(docs["story"])
+              and all("| 状态 | 评审中 |" in rd(docs[k]) for k in ("dd", "ts")), out)
+        rc, out = run("confirm", sid, "--what", first, "--note", "单份已审")
+        frozen = rd(docs[first])
+        blocked, why = run("finish", sid, "--note", "尝试提前完成")
+        check(s, f"只确认 {first} 时，未确认的 {other} 阻止完成",
+              rc == 0 and "| 状态 | 已确认 |" in frozen and blocked == 1 and docs[other].name in why
+              and "| 状态 | 已确认 |" in rd(docs["story"]), out + why)
+        rc, out = run("confirm", sid, "--what", other, "--note", "补审另一份")
+        if first == "dd":
+            # 只退回需求卡，已审设计和测试结论仍有效。
+            rejected = rd(docs["story"]).replace("| 状态 | 已确认 |", "| 状态 | 评审中 |", 1)
+            docs["story"].write_text(rejected, encoding="utf-8")
+            blocked, why = run("finish", sid, "--note", "中断后尝试完成")
+            check(s, "finish：只退回 Story 时不能沿用 DD 和 TS 的状态放行",
+                  blocked == 1 and "需求卡尚未确认" in why and rd(docs["story"]) == rejected, why)
+            run("confirm", sid, "--what", "story", "--note", "需求复核通过")
+        done, result = run("finish", sid, "--note", "两份均已审")
+        check(s, f"补审 {other} 后可以完成，原 {first} 未重复确认",
+              rc == done == 0 and rd(docs[first]) == frozen and "| 状态 | 已完成 |" in rd(docs["story"]), out + result)
+    inc = story.with_name("STORY-E01-007-inc.md")
+    inc.write_text("# 增量卡\n\n| 来源 | 变更：补充校验 |\n| 状态 | 草稿 |\n", encoding="utf-8")
+    blocked, why = run("finish", "STORY-E01-007", "--note", "未确认")
+    rc, out = run("confirm", "STORY-E01-007", "--what", "story", "--note", "用户确认分级与影响")
+    done, result = run("finish", "STORY-E01-007", "--note", "增量卡审查闭环")
+    check(s, "finish：增量卡须确认需求，确认后仍免单独 DD 和 TS",
+          blocked == 1 and "需求卡尚未确认" in why and rc == done == 0 and "| 状态 | 已完成 |" in rd(inc),
+          why + out + result)
+    legacy = story.with_name("STORY-E01-008-legacy.md")
+    for status, expected in (("**评审中**", 1), ("**已确认**", 0), ("`已确认`", 0)):
+        legacy.write_text(f"# 旧增量卡\n\n| 来源 | 变更：补充校验 |\n| 状态 | {status} |\n", encoding="utf-8")
+        rc, out = run("finish", "STORY-E01-008", "--note", "兼容旧状态格式")
+        final_state = status if expected else "已完成"
+        check(s, f"finish：已有卡的状态值 {status} 与纯文本判定一致",
+              rc == expected and f"| 状态 | {final_state} |" in rd(legacy), out)
     bi = proj / "AI-Native/backend/standards/base-integration.md"
     with open(bi, "a", encoding="utf-8") as fh:
         fh.write("")
@@ -933,6 +1062,11 @@ def scene_upgrade(r: Runner) -> None:
     shutil.rmtree(ai / "backend/skills/legacy-test-migration")              # 项目裁剪掉的技能
     land = ai / "backend/architecture/system-landscape.md"
     land.write_text(rd(land) + "\n项目事实\n", encoding="utf-8")
+    (proj / "工程规范.md").write_text("# 模块边界\n", encoding="utf8")
+    rc, _ = r.project_cmd(proj, "adopt", "--supplement", "architecture-boundary=工程规范.md#模块边界")
+    std = ai / "backend/standards/architecture-boundary.md"
+    std.write_text(rd(std) + "\n旧版默认条款\n", encoding="utf8")
+    hashes["backend/standards/architecture-boundary.md"] = _fhash(r, std)
     (proj / ".ai-native/template-files.json").write_text(json.dumps(hashes), encoding="utf-8")
     old = subprocess.run(["git", "log", "-1", "--format=%H", "HEAD~1"], cwd=TPL, capture_output=True, text=True).stdout.strip()
     st.update({"template_rev": old, "template_date": "2000-01-01"})
@@ -954,6 +1088,7 @@ def scene_upgrade(r: Runner) -> None:
           and "legacy-test-migration" in section_of("项目删掉的") and "legacy-test-migration" not in section_of("新增（"), out[-900:])
     check(s, "模板删掉的文件列出来，不自动删", gone_f.is_file() and "backend/rules/retired.md" in section_of("已删除"), out[-900:])
     check(s, "项目资产（画像）不碰", "项目事实" in rd(land))
+    check(s, "升级替换旧默认条款，保留补充规范", "旧版默认条款" not in rd(std) and rd(std).count("工程规范.md#模块边界") == 1)
     check(s, "列出跨过的模板提交和升级说明", "跨过的模板提交" in out and "升级说明" in out, out[-800:])
     st2 = json.loads(rd(proj / ".ai-native/onboard.json") or "{}")
     head = subprocess.run(["git", "log", "-1", "--format=%H"], cwd=TPL, capture_output=True, text=True).stdout.strip()
@@ -1001,6 +1136,29 @@ def scene_upgrade(r: Runner) -> None:
     check(s, "滚动拆卡：--status 在还有没展开的卡时建议展开下一波，不说可以收尾", "没展开" in out and "可以收尾发版" not in out, out[-600:])
     rc, out = r.run(reg, cwd=proj)
     check(s, "滚动拆卡：门禁提示展开下一波", "没展开" in out and "可收尾" not in out, out[-600:])
+    # 同一波里，未完成、未知依赖和可推进的卡不能只靠卡号排序。
+    for n, dep in (("002", "无"), ("003", "STORY-E01-002"), ("004", "STORY-E01-001"),
+                   ("005", "STORY-E01-009"), ("006", "无"), ("007", "待定"), ("008", "无"),
+                   ("010", "STORY-E01-001、待定"), ("011", "STORY-E01-001、[TBD]"),
+                   ("012", "STORY-E01-001、STORY-{Epic编号}-{序号}")):
+        text = _story("E01", n, dep, "")
+        if n != "002":
+            text = text.replace("草稿", "已确认")
+        if n in ("006", "010", "011", "012"):
+            text = text.replace("| 状态 | 已确认 |", "| 来源 | 变更：修订 |\n| 状态 | 已确认（增量卡） |")
+        (e01 / f"STORY-E01-{n}-x.md").write_text(text, encoding="utf-8")
+    for area, prefix in (("design", "DD"), ("test-spec", "TS")):
+        path = proj / f"docs/{area}/E01/{prefix}-STORY-E01-008-x.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("| 状态 | 已确认 |\n", encoding="utf-8")
+    rc, out = r.run(reg + ["--status"], cwd=proj)
+    check(s, "进度：并列列出各阶段候选、未完成与缺失的上游，不把消费方当依赖",
+          rc == 0 and all(x in out for x in ("待确认需求：STORY-E01-002", "STORY-E01-003 ← STORY-E01-002",
+          "详设或测试规格待完成/确认：STORY-E01-004", "STORY-E01-005 ← STORY-E01-009",
+          "编码或续修候选：STORY-E01-006，STORY-E01-008", "核对阻塞依赖：STORY-E01-007")), out[-900:])
+    check(s, "进度：有已完成前置卡时仍识别同一格的待定项、TBD 和卡号占位符",
+          rc == 0 and "核对阻塞依赖：STORY-E01-007，STORY-E01-010，STORY-E01-011，STORY-E01-012" in out,
+          out[-900:])
     (epics / "EPIC-E01-demo.md").write_text(card.replace("| 交付状态 | 进行中 |", "| 交付状态 | 已完成 |"), encoding="utf-8")
     rc, out = r.run(reg, cwd=proj)
     check(s, "滚动拆卡：Epic 标了已完成却还有没展开的卡，门禁报失败", rc != 0 and "还有没展开的卡" in out, out[-600:])
@@ -1086,6 +1244,16 @@ def scene_lines(r: Runner) -> None:
     check(s, "只接前端：项目根入口指向前端执行节奏规则", "frontend/rules/execution-cadence.md" in rd(fe / "AGENTS.md"))
     check(s, "只接前端：项目根入口有「常用指令」，只有升级工作流一条、不提升级基座",
           "## 常用指令" in rd(fe / "AGENTS.md") and "升级工作流" in rd(fe / "AGENTS.md") and "升级基座" not in rd(fe / "AGENTS.md"))
+    for folder in ("handoff", "requirements/E01", "design/E01"):
+        (fe / "docs" / folder).mkdir(parents=True, exist_ok=True)
+    (fe / "docs/handoff/VERSION").write_text("service @ v2.0.0\n", encoding="utf-8")
+    for folder, prefix in (("requirements", "STORY"), ("design", "DD")):
+        for suffix, version in (("001-ui", "不适用"), ("002-api", "v1.0.0")):
+            doc = fe / "docs" / folder / "E01" / f"{prefix}-FE-E01-{suffix}.md"
+            doc.write_text(f"# 测试\n\n| 状态 | 已确认 |\n| 契约版本 | {version} |\n", encoding="utf-8")
+    rc, out = r.run(["bash", "AI-Native/frontend/scripts/validate-skills.sh", "--quiet-tick"], cwd=fe)
+    check(s, "前端契约漂移：纯 UI 卡及详设免检，接口卡及详设仍提示真实版本差异",
+          rc == 0 and "001-ui.md" not in out and all(f"{p}-FE-E01-002-api.md 契约版本" in out for p in ("STORY", "DD")), out[-800:])
     rc, out = r.onboard("--target", str(be), "--lines", "backend", "--agent", "none", "--base", "none")
     no_crash(s, rc, out, "只接后端线")
     readme = rd(be / "AI-Native/README.md")
@@ -1135,6 +1303,17 @@ def scene_lines(r: Runner) -> None:
     no_crash(s, rc, out, "两条线都接")
     check(s, "两条线都接：链接原样，入口有前端线", "](frontend/README.md)" in rd(both / "AI-Native/README.md")
           and "接了前端线才有" not in rd(both / "AI-Native/README.md") and "接了后端线才有" not in rd(both / "AI-Native/README.md") and "AI-Native/frontend/README.md" in rd(both / "AGENTS.md"))
+    for project, lines in ((fe, ("frontend",)), (be, ("backend",)), (both, ("backend", "frontend")),
+                           (fe2, ("backend", "frontend")), (be2, ("backend", "frontend"))):
+        entry = rd(project / "AGENTS.md")
+        refs = {f"AI-Native/{line}/rules/code-review.md" for line in lines}
+        check(s, f"{project.name} 审查入口仅指向已安装的规则",
+              set(re.findall(r"AI-Native/(?:backend|frontend)/rules/code-review\.md", entry)) == refs
+              and all((project / ref).is_file() for ref in refs))
+    for project in (be, both):
+        rules = project / "AI-Native/backend/rules"
+        check(s, f"{project.name} 工件与 Story 审查共用代码审查的闭环规则",
+              all("](code-review.md)" in rd(rules / doc) for doc in ("story-review.md", "artifact-review.md")))
 
 
 def scene_openapi_merge(r: Runner) -> None:
@@ -1363,7 +1542,230 @@ def scene_base_pack(r: Runner) -> None:
     check(s, "draft 后 check 不再提示基座版本对不上", "基座版本对不上" not in out, out[-400:])
 
 
-SCENES = [scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_template, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
+def scene_decisions(r: Runner) -> None:
+    """按项决策、证据复用、双制品、规范补充及校验失败后的续跑。"""
+    s = "接入决策"
+    ws = r.root / "decisions"
+    p, base = ws / "app", ws / "demo-platform"
+    shutil.copytree(FIX / "base/demo-platform", base)
+    p.mkdir()
+    state_file = p / ".ai-native/onboard.json"
+    ai = p / "AI-Native"
+    profile = ai / "backend/architecture/system-landscape.md"
+
+    def state():
+        return json.loads(rd(state_file))
+
+    def run(*args):
+        return r.project_cmd(p, *args)
+
+    args = ("--target", str(p), "--base", str(base), "--agent", "codex")
+    rc, out = r.onboard(*args)
+    check(s, "基座惯例仅为候选，架构与发布模式须有项目依据",
+          rc == 0 and {"架构形态", "P-1", "P-2", "P-3"} <= set(state()["pending"])
+          and "confirmed" not in state() and "你们有现成的技术规范文档" not in out, out[-400:])
+    rc, out = run("confirm", "--set", "P-1=")
+    check(s, "空答案被拒绝，保留未决项", rc == 2 and "P-1" in state()["pending"])
+    rc, out = run("confirm")
+    check(s, "直接 confirm 不得放行候选", rc == 2 and "P-1" in out and "confirmed" not in state())
+    rc, out = run("confirm", "--accept", "架构形态,P-2", "--source", "架构形态=工程规格 §二",
+                  "--source", "P-2=工程规格 §三")
+    check(s, "部分确认记录依据，只留下未决项",
+          rc == 2 and "P-2" not in state()["pending"] and state()["decisions"]["P-2"]["source"] == "工程规格 §三")
+    rc, out = run("draft")
+    check(s, "重新起草不会重复询问已解决的项目选择",
+          rc == 0 and not {"架构形态", "P-2"} & set(state()["pending"]) and "P-1" in state()["pending"], out[-300:])
+    original = rd(profile)
+    profile.write_text(original.replace("unified", "milestone-only"), encoding="utf8")
+    rc, out = run("confirm", "--accept", "P-1")
+    check(s, "变化的候选不沿用旧答复", rc == 2 and "P-1" in state()["pending"])
+    profile.write_text(original, encoding="utf8")
+    ref = ws / "工程规范.md"
+    ref.write_text("# 工程规范\n\n## 模块边界\n\n依赖经接口传递。\n", encoding="utf8")
+    slot = ai / "backend/standards/architecture-boundary.md"
+    old = rd(slot)
+    sup = ("adopt", "--supplement", "architecture-boundary=../工程规范.md#模块边界")
+    rc, out = run(*sup, "--standard", "architecture-boundary=../工程规范.md")
+    check(s, "禁止一条命令同时接管和补充同一槽位", rc == 2 and "不能同时" in out and rd(slot) == old)
+    rc, out = run(*sup)
+    run(*sup)
+    check(s, "补充条款可重复登记，保留默认条款，不复制原文",
+          rc == 0 and rd(slot).count("../工程规范.md#模块边界") == 1
+          and "依赖经接口传递" not in rd(slot) and old.strip().splitlines()[-1] in rd(slot))
+    broken = ref.with_suffix(".bak")
+    ref.rename(broken)
+    rc, out = run("confirm", "--set", "P-1=单仓双制品。发布模式: unified。标签 v{目标版本}",
+                  "--set", "P-3=ORM: MyBatis-Plus；主键: 自增；删除: 默认状态作废，仅特定资源 deleted BIGINT 置为本行 id",
+                  "--source", "P-3=宿主规范 §四", "--accept", "对外响应形态,内部调用响应形态,下游错误码策略")
+    check(s, "来源缺失时保留已答项，自检失败不写完成日期",
+          rc == 1 and "补充规范来源不存在" in out and not state()["pending"] and "confirmed" not in state(), out[-520:])
+    broken.rename(ref)
+    rc, out = run("confirm")
+    check(s, "补回规范后直接复验，数据库占位单独提示",
+          rc == 0 and "核心栈·数据库" in out and state().get("confirmed"), out[-550:])
+    rc, out = r.onboard(*args)
+    check(s, "重装复用发布决策和规范补充，保留标签占位",
+          rc == 0 and "【自动确认】" in out and "v{目标版本}" in landscape(p)
+          and state()["decisions"]["P-3"]["source"] == "宿主规范 §四" and "工程规范.md#" in rd(slot), out[-500:])
+    check(s, "没有产生额外确认文档", not (p / "docs/技术约定.md").is_file())
+    committed_state_clean(s, p)
+    hld = ai / "backend/skills/high-level-design/SKILL.md"
+    db = ai / "backend/standards/persistence.md"
+    clean = rd(db)
+    hld_orig = rd(hld)
+    hld.write_text(hld_orig + "\n单体架构（一个制品）\n", encoding="utf8")
+    db.write_text(clean + "\nSET deleted = 1\n", encoding="utf8")
+    rc, out = run("check")
+    check(s, "识别单制品冲突及行 ID 删除策略冲突",
+          rc == 1 and "仍限制单制品" in out and "删除标记" in out, out[-550:])
+    db.write_text(clean, encoding="utf8")
+    hld.write_text(hld_orig, encoding="utf8")
+    rc, out = run("confirm", "--set", "P-3=ORM: JPA；主键: 自增；删除: 状态作废")
+    check(s, "不兼容的默认 ORM 规范不得直接放行",
+          rc == 1 and "不兼容" in out and "confirmed" not in state())
+    source = p / "持久化.md"
+    source.write_text("# 持久化\n\n使用 JPA。\n", encoding="utf8")
+    rc, out = run("adopt", "--standard", "persistence=持久化.md")
+    rc2, out = run("confirm")
+    check(s, "完整接管替换默认，缺少的非必需细节按需补充",
+          rc == rc2 == 0 and "项目规范接管" in rd(db) and "MyBatis ORM 基线" not in rd(db), out[-450:])
+    adopted = rd(db)
+    original_source = source.read_bytes()
+    db.unlink()
+    rc, out = r.onboard("--target", str(p), "--base", str(base), "--agent", "codex")
+    rc2, out2 = run("check")
+    check(s, "已接管文件丢失时拒绝重装，不补回默认正文", rc != 0 and rc2 == 1 and not db.exists()
+          and "缺少对照表" in out and "adopt --standard" in out2 and source.read_bytes() == original_source, out[-300:])
+    rc, out = run("adopt", "--standard", "persistence=持久化.md")
+    check(s, "显式重新接管可恢复缺失的表", rc == 0 and rd(db) == adopted and source.read_bytes() == original_source)
+    db.write_text(clean, encoding="utf8")
+    rc, out = run("draft")
+    rc2, out2 = run("check")
+    check(s, "历史记录不能使补回的默认文件冒充接管表", rc != 0 and rc2 == 1 and "缺少对照表" in out2 and rd(db) == clean)
+    rc, out = run("adopt", "--standard", "persistence=持久化.md")
+    rc2, out2 = run("check")
+    check(s, "恢复为默认正文后也允许从原来源重新接管", rc == rc2 == 0 and rd(db) == adopted and source.read_bytes() == original_source)
+    db.write_text(adopted.replace("| ORM 与 SQL 写在哪 | `[TBD]` |", "| ORM 与 SQL 写在哪 | MyBatis + XML |"), encoding="utf8")
+    rc, out = run("check")
+    check(s, "接管表已填 ORM 时检测冲突", rc == 1 and "ORM 与 P-3 冲突" in out, out[-400:])
+    db.write_text(adopted, encoding="utf8")
+    slots = db.with_name("slots.json")
+    backup = rd(slots)
+    slots.write_text("{}", encoding="utf8")
+    rc, out = run("check")
+    check(s, "规范清单损坏时提示修复", rc == 1 and "slots.json 缺失" in out and "Traceback" not in out, out[-340:])
+    malformed = json.loads(backup)
+    malformed["slots"][0]["file"] = None
+    slots.write_text(json.dumps(malformed), encoding="utf8")
+    rc, out = run("check")
+    check(s, "规范槽位文件名类型损坏时不抛异常", rc == 1 and "slots.json 缺失" in out and "Traceback" not in out, out[-340:])
+    slots.write_text(backup, encoding="utf8")
+    profile.write_text(rd(profile) + "\n项目补充\n", encoding="utf8")
+    rc, out = run("confirm", "--set", "架构形态=微服务")
+    check(s, "切换架构前保护项目已补充的画像", rc == 2 and "项目补充" in rd(profile) and state()["pack"] == "monolith", out[-300:])
+    # 根 POM 声明的坐标优先校验，防止使用不匹配的本机基座。
+    wrong = ws / "wrong"
+    wrong.mkdir()
+    (wrong / "pom.xml").write_text("<project><parent><groupId>other</groupId><artifactId>other-parent</artifactId>"
+                                   "<version>1.0</version></parent><artifactId>app</artifactId></project>", encoding="utf8")
+    rc, out = r.onboard("--target", str(wrong), "--base", str(base), "--agent", "none", "--arch", "monolith")
+    check(s, "用户给定的基座坐标与父 POM 不同，安装前阻断", rc != 0 and "核对 --base" in out
+          and not (wrong / "AI-Native").exists(), out[-350:])
+    q = ws / "with-conventions"
+    q.mkdir()
+    args = ("--target", str(q), "--base", str(base), "--agent", "none", "--conventions", str(FIX / "conv-v1.md"))
+    rc, out = r.onboard(*args)
+    check(s, "有完整技术约定且基座明确时无需人工确认", rc == 0 and "RESULT: PASSED" in out, out[-420:])
+    conv = q / "docs/技术约定.md"
+    record = q / ".ai-native/onboard.json"
+    legacy = json.loads(rd(record))
+    legacy.pop("conventions_digest")
+    record.write_text(json.dumps(legacy), encoding="utf8")
+    rc, out = r.project_cmd(q, "confirm")
+    rc2, out2 = r.project_cmd(q, "draft")
+    check(s, "旧版缺技术约定摘要时先刷新，有依据的项目仍能自动通过",
+          rc == 2 and "draft" in out and rc2 == 0 and "RESULT: PASSED" in out2, out2[-340:])
+    dbq = q / "AI-Native/backend/standards/persistence.md"
+    conv.write_text(rd(conv).replace("| ORM 与 SQL 写在哪 |  |", "| ORM 与 SQL 写在哪 | MyBatis + XML |"), encoding="utf8")
+    r.project_cmd(q, "draft")
+    conv.write_text(rd(conv).replace("| MyBatis + XML |", "| JPA |"), encoding="utf8")
+    rc, out = r.project_cmd(q, "draft")
+    check(s, "技术约定同一文件改动时刷新自动生成的接管表，识别新冲突",
+          rc == 1 and "ORM 与 P-3 冲突" in out and "JPA" in row(rd(dbq), "| ORM 与 SQL 写在哪 |"), out[-380:])
+    chosen = rd(conv)
+    conv.write_text(chosen.replace("| 主键生成方式 |  |", "| 主键生成方式 | 数据库自增 |"), encoding="utf8")
+    r.project_cmd(q, "draft")
+    conv.write_text(rd(conv).replace("| JPA |", "|  |"), encoding="utf8")
+    rc, out = r.project_cmd(q, "draft")
+    check(s, "撤回单项时仅清除该项，未撤回的结论保留", rc == 0 and "RESULT: PASSED" in out
+          and TBD_MARK in row(rd(dbq), "| ORM 与 SQL 写在哪 |") and "数据库自增" in row(rd(dbq), "| 主键生成方式 |"), out[-350:])
+    conv.write_text(chosen.replace("| JPA |", "|  |"), encoding="utf8")
+    rc, out = r.project_cmd(q, "draft")
+    check(s, "撤回最后一项时不沿用旧接管结论", rc == 0 and "RESULT: PASSED" in out
+          and TBD_MARK in row(rd(dbq), "| 主键生成方式 |"), out[-350:])
+    conv.write_text(chosen, encoding="utf8")
+    r.project_cmd(q, "draft")
+    dbq.write_text("<!-- 项目补充 -->\n" + rd(dbq).replace("（项目规范接管）", "（自有说明）"), encoding="utf8")
+    kept = rd(dbq)
+    rc, out = r.project_cmd(q, "draft")
+    check(s, "接管表标题已改时保留项目内容并仍检查生效 ORM", rc == 1 and "ORM 与 P-3 冲突" in out and rd(dbq) == kept, out[-350:])
+    conv.write_text(rd(conv).replace("| JPA |", "| MyBatis + XML |"), encoding="utf8")
+    rc, out = r.project_cmd(q, "draft")
+    rc2, out2 = r.project_cmd(q, "confirm")
+    check(s, "有项目补充的接管表禁止覆盖，冲突未处理前不通过", "对照表与技术约定不一致" in out
+          and rc2 != 0 and rd(dbq) == kept, out[-330:])
+    dbq.write_text(rd(dbq).replace("| JPA |", "| MyBatis + XML |"), encoding="utf8")
+    r.project_cmd(q, "draft")
+    conv.write_text(rd(conv).replace("发布模式: unified", "发布模式: milestone-only"), encoding="utf8")
+    rc, out = r.project_cmd(q, "confirm")
+    rc2, out2 = r.project_cmd(q, "check")
+    check(s, "技术约定变更后直接确认或自检均要求刷新", rc == 2 and rc2 == 1 and "技术约定已变化" in out and "技术约定已变化" in out2)
+    rc, out = r.project_cmd(q, "draft", "--quiet")
+    rc1, out1 = r.project_cmd(q, "confirm", "--accept", "P-1")
+    rc2, out2 = r.project_cmd(q, "confirm")
+    check(s, "约定发生冲突时，静默起草、采纳候选或直接确认均不能放行",
+          rc == 0 and rc1 == rc2 == 2 and "P-1" in out1 and "P-1" in out2, out2[-300:])
+    rc, out = r.project_cmd(q, "confirm", "--set", "P-1=单仓多模块；发布模式: unified")
+    rc2, out2 = r.project_cmd(q, "draft")
+    check(s, "明确处理过的冲突在依据不变时不重复提问", rc == rc2 == 0 and "RESULT: PASSED" in out2, out2[-400:])
+    conv.write_text(rd(conv).replace("（架构形态） | 单体 |", "（架构形态） | 微服务 |"), encoding="utf8")
+    rc, out = r.project_cmd(q, "draft")
+    check(s, "新项目架构约定改变时不得沿用旧模板通过", rc == 0 and "架构形态" in json.loads(rd(q / ".ai-native/onboard.json"))["pending"]
+          and "RESULT: PASSED" not in out, out[-340:])
+    rc, out = r.project_cmd(q, "confirm", "--set", "架构形态=微服务", "--set", "P-1=单仓多服务；发布模式: unified")
+    check(s, "切换到微服务后，技术约定中沿用的进程内调用须重新核对", rc == 2
+          and json.loads(rd(record))["pending"].get("P-2") == "conflict", out[-340:])
+    multi = ws / "multi"
+    for name in ("first", "second"):
+        mod = multi / name
+        pkg = mod / "src/main/java/demo"
+        pkg.mkdir(parents=True)
+        (pkg / "App.java").write_text("package demo;\n@SpringBootApplication\npublic class App {}\n", encoding="utf8")
+        (mod / "pom.xml").write_text(f"<project><artifactId>{name}</artifactId></project>", encoding="utf8")
+    rc, out = r.onboard("--target", str(multi), "--base", str(base), "--agent", "none", "--arch", "monolith")
+    prof = landscape(multi)
+    check(s, "显式单体的两个启动模块按多制品起草，调用方式区分内外",
+          "单仓多制品（2 个制品" in row(prof, "| **P-1** |") and "同一制品内" in row(prof, "| **P-2** |")
+          and row(prof, "| **P-2** |").count("跨系统:") == 1, out[-300:])
+    alt = ws / "another-platform"
+    shutil.copytree(base, alt)
+    parent = alt / "demo-parent/pom.xml"
+    parent.write_text(rd(parent).replace("com.example.platform", "com.example.another"), encoding="utf8")
+    rc, out = r.project_cmd(multi, "draft", "--base", str(alt))
+    check(s, "仅有上次记录时允许纠正基座位置", rc == 0 and "com.example.another:demo-parent" in rd(multi / ".ai-native/onboard.json"), out[-320:])
+    rc, out = r.project_cmd(multi, "confirm", "--accept", "P-1")
+    rc, out = r.project_cmd(multi, "confirm", "--set", "对外响应形态=统一包装体，code == 200 为成功")
+    check(s, "分批答复后，成功判据按最终对外响应重算", "code == 200" in row(landscape(multi), "| 成功判据 |"), out[-300:])
+    bi = multi / "AI-Native/backend/standards/base-integration.md"
+    bi.write_text(rd(bi) + "\n项目补充\n", encoding="utf8")
+    for dest in (str(base), "none"):
+        r.project_cmd(multi, "draft", "--base", dest)
+        rc, out = r.project_cmd(multi, "check")
+        check(s, f"切换基座后保留已补充的旧规范并阻止误用（{'无' if dest == 'none' else '更换'}）",
+              rc == 1 and "基座接入规范与当前基座不一致" in out and "项目补充" in rd(bi), out[-420:])
+
+
+SCENES = [scene_decisions, scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_template, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
 
 
 def main() -> int:

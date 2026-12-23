@@ -66,7 +66,7 @@ Epic 卡表头必含：`编号`、`状态`（文档评审：草稿 / 评审中 /
 - **多服务混仓共享父 POM / BOM 防误改阻断（FAIL）**：在 `per-service` / `milestone-only` 模式下，`epic_registry.py` 自动识别并保护根 `pom.xml`、一级共享 `*-parent`/`*-bom`/`*-dependencies` POM 以及被多模块跨目录引用的共享父 POM，精准比对 `HEAD` 与 `merge-base(HEAD, @{upstream})` 的顶层 `<version>` 及 `<properties>/<revision>`（改第三方 `<dependencyManagement>` 依赖版本不误报）；若检测到变更且当前活跃 Epic 未显式声明 `| 允许升级父POM | 是 |`，直接 **`[FAIL]` 阻断并提示停下交由用户决策**（回滚共享父 POM 版本，或确认属全仓基线升级后补充声明放行）。
 - **是否已发布直接看 `git tag`**（`v{x.y.z}` 或 `{service}/v{x.y.z}`）：不在 Epic 卡里维护「已发布」状态、不手填 commit SHA，避免「先打 tag 还是先改文档」的二次提交死循环。
 <!-- arch:monolith -->
-  - **`per-service` / `milestone-only`**：给一个仓里放多个独立发布的服务用的，单体只有一个制品，一般不用。确实要用时，规则与校验口径见 `epic_registry.py --help`。
+  - **`per-service` / `milestone-only`**：适用于同仓多个独立发布的服务或制品。规则与校验口径见 `epic_registry.py --help`。
 - **是否已发布直接看 `git tag`**（`v{x.y.z}`）：不在 Epic 卡里维护「已发布」状态、不手填 commit SHA，避免「先打 tag 还是先改文档」的二次提交死循环。
 <!-- arch:end -->
 - **版本说明（可选）**：卡内 `## 发布记录` 仅用于记录补丁版本（`0.x.1`）或合并发布备注（如「并入 `v0.2.0`」），不作为发布门禁；归档摘要 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 同样为可选（需要复盘时再生成）。

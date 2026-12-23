@@ -18,13 +18,13 @@ description: >-
 - **不做**：改 OpenAPI、改 Story 需求正文（仅完成放行时更新当前 `STORY-FE` 表头 `状态` 为「已完成」）、直连后端域、改 Rule
 - **不做**：改**非当前 Story** 的详设
 
-> **执行位置红线**：承担 **≥ 1 张 Story 编码/测试**或连续推进多卡/多 Epic 时，**主会话严禁直接编写源码或单测**，须由主会话按 [execution-cadence.md](../../rules/execution-cadence.md)「子代理调度规范」的 **3 档粒度**派发执行子代理运行本 Skill，并发消息复用原代理完成审查修复（豁免项见同一文件）。
+> 执行粒度、共享资源与接管按 [执行节奏](../../rules/execution-cadence.md)「子代理调度规范」执行。
 
 ## 2. 输入
 
 - **必备**：STORY-FE 需求卡
 - **必备**：详设 `DD-FE-*.md`
-- **必备**：OpenAPI（`docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION`）
+- **涉及接口时必备**：OpenAPI（`docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION`）
 - **可选**：实现范围（全 Story / 指定页 / 指定 AC）
 
 ### 触发示例
@@ -39,11 +39,11 @@ description: >-
 
 ### 步骤 1：加载上下文
 
-- STORY-FE、DD-FE、OpenAPI、系统画像
+- STORY-FE、DD-FE、系统画像，涉及接口时加载 OpenAPI
 - 按 STORY-FE「设计稿」节加载稿件对照；标 `UI: TBD` 的项不猜样式，向用户要稿或确认
 - Rule：`rules/miniprogram-project.md`、`rules/miniprogram-performance.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md`
 
-### 步骤 2：契约对齐
+### 步骤 2：契约对齐（涉及接口时）
 
 - 确认本卡 `operationId` 范围（来自 Story §本卡 API 范围）
 - 超大 `openapi.yaml` 须先定位本卡 `operationId` 行号再按行号局部读取 对应 schema / examples（**严禁整文件通读**），确认字段名、错误码
@@ -77,21 +77,13 @@ api/generated/       OpenAPI client（可选）
 
 ### 步骤 6：分层验证（对齐 `rules/execution-cadence.md`「执行节奏」）
 
-> 命令按项目画像与工程 Rule 映射：纯 JS 小程序对应受影响 jest 单测 + 开发者工具预览/构建；TS / Web 项目对应 `typecheck + lint + test + build`。
-
-- **编码与 L3 修复期（局部快测，保 5 分钟 Cache TTL）**：只跑受影响单测/组件测试 + 增量 lint/typecheck（控在 10–60s 内），**严禁改局部问题就无过滤全跑全仓 E2E 或全量生产打包**；Windows PowerShell 传含 `.` / `,` / `*` 的参数与路径须加双引号
-- **改共享基建烟雾自检**：若改动公共请求层（`api/http`）、鉴权/权限逻辑、全局壳层/布局、共享组件或 OpenAPI 生成类型，须先跑 1 次全量静态/类型检查 + 1 个下游典型页面测试，防止收尾全量构建连环返工
+- 执行代理按 [执行节奏](../../rules/execution-cadence.md) 第 2 条做局部快测和必要的共享层烟雾验证，命令按项目画像映射。
 - 预览与交互核对（小程序开发者工具预览，或按项目栈执行本地预览），Story 范围内 AC 逐条对照
 
 ### 步骤 7：独立代码审查（联调/提测前）
 
-- **触发**：步骤 6 局部快测与 AC 对照通过后、联调/提测前，本卡改动先本地提交；提交与送审的先后以 [frontend/rules/code-review.md](../../rules/code-review.md) 开头一条为准。
-- **规则**：[code-review.md](../../rules/code-review.md)（前端线专用）。
-- **动作**：按规则 §三 给全输入（档位、STORY-FE/AC、分组变更文件清单、DD-FE/局部 OpenAPI/VERSION、测试与预览结果、关注点）；独立只读审查人（新会话 / 只读审查子代理 / 人，首 2–3 轮并行读 6–10 个文件，**严禁重跑 `validate-skills.sh` 或全量构建**）在对话 / 子代理消息内返回 findings 与结论，主会话通过消息交由原实现代理定向修复闭环，**严禁创建或落盘 `docs/reviews/` 下的任何审查报告文件**。
-- **闭环**：L1=P0/P1；L2=P0/P1 + 正确性/安全 P2；L3=P0–P2；不默认复审，仅 L3 且第 1 轮有 P0 或触及核心逻辑/契约的 P1 修复时差量复审一次（**与收尾全量构建/测试同步并行**）；连续 2 轮交还人工。
-- **审查重点**：operationId 范围、字段只认 OpenAPI、页面不直接发请求、请求层/错误码、页面状态机、错误展示、`setData`/性能、`onUnload` 清理、设计稿还原（对照 STORY-FE「设计稿」节；纯 UI 卡为重点项）。
-- **放行与 Story 状态收尾**：对话内审查结论「通过」、达到该档位闭环门槛，且收尾唯一 1 次全量门禁（按项目画像与工程 Rule 映射：纯 JS 小程序对应 `npm test` + lint/预览核对；TS / Web 项目对应 `typecheck + lint + test + build`）与 `validate-skills.sh --quiet-tick` 全绿后，将当前 `STORY-FE` 表头 `状态` 更新为「已完成」（仅改表头不改需求正文；档位 A/B 合批执行时于本批收尾统一跑 1 次全量门禁与校验器，并批量更新本批 `STORY-FE` 状态），才可联调/提测。
-- **L0 例外**：文档/路径/重命名/机械移动不送审，回复说明自动门禁结果。
+- 局部快测与 AC 对照通过后，按实际变更核对画像。只回写本卡已由代码、配置或已交接契约确认的项目事实，注明路径或版本。保留无关占位，不根据页面实现推断后端契约。主会话按 [代码审查规则](../../rules/code-review.md) 组织本卡或本批送审。
+- 主会话按 [执行节奏](../../rules/execution-cadence.md) 第 1、2、6 条组织收尾验证。审查闭环、收尾验证通过后，统一将本卡或本批 `STORY-FE` 表头状态更新为「已完成」，才可联调或提测。
 
 ## 4. 验收
 
@@ -99,7 +91,7 @@ api/generated/       OpenAPI client（可选）
 - 未引入非本卡 `operationId`
 - 未发明 API 字段
 - `onUnload` 清理完整
-- diff 小，未改非本 Story 文件
+- 只改本卡或本批相关文件，画像变更可追溯到本次差异。
 - 独立只读代码审查已在对话内闭环且结论通过（L0 除外，需说明跳过原因；严禁落盘 `docs/reviews/` 报告），且当前 `STORY-FE` 表头 `状态` 已更新为「已完成」
 
 ## 5. 需求变更

@@ -46,7 +46,7 @@
 <!-- arch:microservices -->
 **微服务下每服务独立数据库事实（已取消 H2）**：
 <!-- arch:monolith -->
-**单体下一个制品一套数据库事实（已取消 H2）**：
+**单体集成测试按画像 §二 确定数据库与迁移目录**
 <!-- arch:end -->
 
 | 项 | 约定 |
@@ -54,7 +54,7 @@
 <!-- arch:microservices -->
 | 每服务独立数据源 | 每个有库的微服务各自维护独立数据源与独立 Flyway 目录 `{service}-impl/src/main/resources/db/migration/`；测试由 Testcontainers MySQL 注入 |
 <!-- arch:monolith -->
-| 一套数据源 | 一个制品一个数据源、一套 Flyway 迁移目录（位置见画像 §二），所有模块的表都在这里；测试由 Testcontainers MySQL 注入 |
+| 数据源 | 按画像 §二 确定受测模块的数据源与 Flyway 迁移目录；测试由 Testcontainers MySQL 注入 |
 <!-- arch:end -->
 | 持久化单测 | 按画像 §5.4 P-3 ORM 选型（如 MyBatis `@MybatisTest` / JPA `@DataJpaTest`）+ Testcontainers MySQL |
 <!-- arch:microservices -->

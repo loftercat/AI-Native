@@ -58,9 +58,9 @@
 3. **工作流与校验复用**：每个服务仓引入 `AI-Native/backend/` 子集或通过统一同步脚本分发，服务内 Story / DD / TS 落本服务仓 `docs/`（3 道独立只读审查均在对话内闭环，不落盘 `docs/reviews/`），`validate-skills.sh` 在各仓独立执行。
 
 <!-- arch:monolith -->
-### 单仓多模块（一个制品）
+### 单仓多模块
 
-一个可部署制品，业务按模块划分，文档与工作流统一放在仓库根：
+按画像 §二 登记部署制品和业务模块。下图以一个启动模块为例，文档与工作流放在仓库根。
 
 ```text
 {project}/
@@ -68,7 +68,7 @@
 ├── README.md                      # 项目自己的说明
 ├── docs/                          # 项目工件：requirements / design / test-spec / qa / api / schema / archive（3 道独立只读审查对话内闭环，不落盘 reviews/）
 ├── tests/                         # 部署后可执行测试：blackbox / data
-├── {project}-app/                 # 制品：唯一启动类、全局配置与装配、集成测试 *IT
+├── {project}-app/                 # 制品：制品的启动类、全局配置与装配、集成测试 *IT
 ├── {project}-module-{domain}/     # 业务模块（每个业务域一个）
 │   └── src/main/java/{pkg}/{domain}/
 │       ├── api/                   # 模块对外接口（进程内）：接口、DTO、错误码

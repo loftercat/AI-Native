@@ -1188,6 +1188,39 @@ def _format_tag_commands(tags_list: list[str], branch: str) -> str:
     return f"{tag_cmds} ; git push origin {branch} --tags"
 
 
+def dispatch_hints(root: pathlib.Path, todo: list[str]) -> list[str]:
+    """只读建议。只从工件推断下一步，不推断是否已派发、已测试或已通过审查。"""
+    sys.dont_write_bytecode = True
+    from card_ops import card_files
+    from workflow_checks import blocking_cells, blocking_deps, header_state, is_increment, read, story_state
+
+    groups: dict[str, list[str]] = {}
+    for sid in todo:
+        files = card_files(root, sid)
+        story = files["story"]
+        text = read(story)
+        cells = blocking_cells(text)
+        deps = blocking_deps(text)
+        # 一个已完成的卡号不能掩盖同一格里尚未确定的其他依赖。
+        unresolved = any(re.search(r"待定|待确认|待补|\bTBD\b|STORY-(?!E\d{2,}-\d{3}(?!\d))", c, re.I)
+                         for c in cells)
+        waiting = [d for d in deps if not clean(story_state(root, d)).startswith("已完成")]
+        if not clean(header_state(story)).startswith("已确认"):
+            step = "待确认需求"
+        elif not cells or unresolved or (not deps and any(clean(c) not in ("无", "—", "-", "N/A") for c in cells)):
+            step = "核对阻塞依赖"
+        elif waiting:
+            step = "核对上游（未完成或缺卡）"
+            sid += " ← " + "、".join(waiting)
+        elif not is_increment(text) and any(
+                k not in files or not clean(header_state(files[k])).startswith("已确认") for k in ("dd", "ts")):
+            step = "详设或测试规格待完成/确认"
+        else:
+            step = "编码或续修候选"
+        groups.setdefault(step, []).append(sid)
+    return [f"  {step}：{'，'.join(ids)}" for step, ids in groups.items()]
+
+
 def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None = None) -> str:
     """实时汇总 Epic 进度、git tag 状态与下一步建议（新人/Agent 入口）。"""
     mode, mode_err = detect_release_mode(line_root)
@@ -1258,7 +1291,11 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Pat
             lines.append(f"- {e.file_id} 进行中，尚未拆 Story：按需跑 JSD → HLD → story-splitting。")
         elif len(passed_s) < len(all_s):
             todo = [s for s in all_s if s not in passed_s]
-            lines.append(f"- {e.file_id} 进行中（{len(passed_s)}/{len(all_s)} 已完成），下一张待推进：{todo[0]}。")
+            lines.append(f"- {e.file_id} 进行中（{len(passed_s)}/{len(all_s)} 已完成）。派发前核对台账、在办任务和工作区。")
+            lines.extend(dispatch_hints(docs.parent, todo))
+            pending = unexpanded_cards(docs, e.file_id)
+            if pending:
+                lines.append(f"  交付计划尚未展开：{'、'.join(pending)}，按阻塞依赖滚动展开。")
         elif unexpanded_cards(docs, e.file_id):
             pending = unexpanded_cards(docs, e.file_id)
             lines.append(f"- {e.file_id} 已建的 {len(all_s)} 张 Story 都已完成，交付计划还有 {len(pending)} 张卡没展开（序号 {'、'.join(pending)}）："

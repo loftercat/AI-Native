@@ -1,6 +1,6 @@
 # USAGE：后端线使用手册
 
-本手册面向**后端线**的接入后使用者（研发 / QA / 流程管理员），覆盖：动手前要准备什么、从哪里开始、一个 Epic 怎么走、执行节奏（提速约定）与 AI 停下来时怎么办。
+本手册介绍后端项目的接入准备、Epic 执行、审查与续跑。
 
 **相关文档**：前端线见 [frontend/USAGE.md](../frontend/USAGE.md)；模板结构与目录见 [README.md](../README.md)；接入见 [ONBOARDING.md](../ONBOARDING.md)。
 
@@ -14,7 +14,7 @@
 | 按手上资产选环节 | [工作流环节选择](#工作流环节选择) |
 | 走一个 Epic | [工作流 Epic 演示](#工作流-epic-演示) |
 | PRD 改了、给已有 Epic 追加需求 | [需求变更](#需求变更prd-改了给已有-epic-追加需求) |
-| 提速、减少空等 | [执行节奏](#执行节奏提速约定) |
+| 调度与续跑 | [执行节奏](#执行节奏) |
 | 处理 AI 的阻断、降级或覆盖提示 | [AI 停下来时怎么办](#ai-停下来时怎么办) |
 | 找工件落点 | [工件落点](#工件落点) |
 
@@ -32,7 +32,7 @@
 - **查看当前进度（新人入口）**：随时运行 `python AI-Native/backend/scripts/epic_registry.py --status`，直接输出当前进度与下一步命令。
 - **新 Epic 编号** = 现有最大编号 + 1；下游 Skill 只从直接输入取编号（见 [rules/card-naming-conventions.md](rules/card-naming-conventions.md)）。
 - **需求变更**：PRD 改了或要给已有 Epic（含已完成的）追加需求时，先按 [rules/change-intake.md](rules/change-intake.md)：脚本比对 PRD 两版 → 分大小 → 影响分析，一次请用户确认。小变更一张增量卡直接编码，大变更回完整流程。怎么跟 AI 说、你审什么见下面[需求变更](#需求变更prd-改了给已有-epic-追加需求)。
-- **卡片杂活**：`python AI-Native/backend/scripts/card_ops.py` 的 `confirm`（审查闭环后翻状态）、`finish`（代码审查闭环后标「已完成」，先检查详设和测试规格已确认、回写候选已关）、`reserve-bf`（并行详设前预留基座事实编号）、`files`（按卡号归集未提交的改动，默认只打印）。状态一律用脚本翻，不手改。
+- **卡片杂活**：`python AI-Native/backend/scripts/card_ops.py` 的 `confirm`（审查闭环后翻状态）、`finish`（代码审查闭环后标「已完成」，核对需求卡及适用的详设、测试规格已确认和回写候选已关）、`reserve-bf`（并行详设前预留基座事实编号）、`files`（按卡号归集未提交的改动，默认只打印）。确认与完成用脚本，失效工件回退按 [detail-design](skills/detail-design/SKILL.md)「改动已确认的卡」处理。
 - **机械检查**：`python AI-Native/backend/scripts/workflow_checks.py all` 一次跑完链接、需求卡依赖拓扑、AC 覆盖、handoff 快照、回写候选、ADR 过期、不变量负向用例等检查，并给运行台账输出一行计数；链接、依赖拓扑、AC 覆盖、不变量负向用例不通过会直接报失败；`all` 里回写候选只对已过关口的报失败，没到关口的只提示，严格检查在各关口单独跑（详设开工前、`card_ops.py finish` 前、Epic 收尾）。输出 `[SKIP]` 的项是没找到检查对象，不算检查过。
 - **版本总览**：`docs/requirements/epics/README.md`，改完 Epic 卡后运行 `python AI-Native/backend/scripts/epic_registry.py --write` 重新生成（禁止手改）。
 
@@ -95,15 +95,15 @@ QA 专员另有一条专线（同源 Story，非上下游）：本卡编码完�
 3. 对 Agent 说：*「用 high-level-design 基于 EPIC-xxx 出 HLD」*。
 4. 对 Agent 说：*「用 story-splitting 按 HLD-EPIC-xxx 拆本 Epic 卡」* → **人工确认 Story 列表后**落盘，同时产出交付计划（依赖拓扑决定开发顺序，W0 基础卡最先）。
    - **滚动展开**：只把第一波（W0 加 W1）写成需求卡，后面波次在交付计划里留一行；一张卡的阻塞上游都编码完成后对 Agent 说 *「用 story-splitting 展开 E01 的 STORY-E01-0xx」*（或「展开下一波」），它读上游的实际产出和回写候选再写详卡、审查。只有一波或总共不超过 4 张卡的 Epic 一次展开。
-   - **Story 门禁审查（对话闭环，不落盘）**：先跑 `workflow_checks.py topology`；高风险卡和抽检卡派独立只读审查子代理按 [rules/story-review.md](rules/story-review.md) 的 10 条清单审查（多卡可分批并行），低风险卡由主会话按 [rules/artifact-review.md](rules/artifact-review.md) §七 轻审，在消息内返回结论，Blocker=0 后将 Story 表头状态改为「已确认」（**严禁落盘 `docs/reviews/` 报告文件**）。
+   - **Story 审查**按 [rules/story-review.md](rules/story-review.md) 分级核对、闭环并确认。
 
 ### 每张 Story
 
 5. 对 Agent 说：*「用 detail-design 做 STORY-E01-001」* → 产出精简 DD（目标 300–450 行）+ OpenAPI + schema。
-6. 对 Agent 说：*「用 test-spec-alignment 给 STORY-E01-001 出 TS」* → 两份写完后按卡的风险级别审：高风险和抽检卡并行派只读审查人审 DD/TS，低风险卡由主会话轻审（对话闭环、不落盘）。
+6. 对 Agent 说 *「用 test-spec-alignment 给 STORY-E01-001 出 TS」*。两份就绪后按 [阶段工件审查规则](rules/artifact-review.md) §六 联审。
 7. 对 Agent 说：*「用 feature-coding 实现 STORY-E01-001」*。卡内只跑受影响模块的定点测试，命令见 [coding.md](standards/coding.md)「构建命令约定」。
-8. **代码审查（对话闭环，不落盘）**：派独立只读审查人按 [rules/code-review.md](rules/code-review.md) 审本次提交 → 原实现代理修复 → 收尾跑 1 次全量构建，用 `card_ops.py finish` 把 Story 标「已完成」。测试规格里的定点集成测试在步骤 7 随卡写，不另起环节。
-9. 一个 Epic 的卡都编码完成后，做一次集成测试收尾复核：*「用 integration-test-design 复核 E01 的集成测试缺口」* → 只补缺口和跨卡链路 → 独立只读审查（对话闭环、不落盘）。
+8. 按 [代码审查规则](rules/code-review.md) 独立审查本卡实现与定点 IT，闭环并通过收尾门禁后用 `card_ops.py finish` 标「已完成」。
+9. 全部卡完成后说 *「用 integration-test-design 复核 E01 的集成测试缺口」*。复用波次结论，检查最终组合及新增缺口，变更部分按代码审查规则送审。
 10. 单卡完成（Story「已完成」）后，提测前 QA 线三件（均以 Story 编号为入口）：*「用 qa-acceptance-case-design 为 STORY-E01-001 出验收用例」* → 部署后 *「用 api-blackbox-test 为 STORY-E01-001 生成黑盒脚本」* → 需要环境数据时 *「用 test-data-design 为 STORY-E01-001 造数」*。
 <!-- arch:microservices -->
 11. 前后端分离时，前端准备开工前（或 operation 语义变更后）：*「用 api-handoff 把 {service} 的契约发一版给前端，tag 用 v0.y.0」*（前端尚未开发时无需提前发 handoff）。发布前契约必须已提交——有未提交改动会阻断；无 tag 时 VERSION 标「未打 tag」，自检会给 WARN。
@@ -146,19 +146,19 @@ QA 专员另有一条专线（同源 Story，非上下游）：本卡编码完�
 
 ---
 
-## 执行节奏（提速约定）
+## 执行节奏
 
-规则正文（条目编号不变）在 [rules/execution-cadence.md](rules/execution-cadence.md)，AI 按它安排会话和子代理。你会看到的是：
+调度与并行条件见 [执行节奏与子代理调度](rules/execution-cadence.md)。
 
-- 主会话只调度，详设、编码、测试交给子代理写；审查另派只读子代理，结论在对话里闭环，不落盘报告。
-- 审查期间下一张卡可以同时开工；卡内只跑受影响的测试，全量构建每张卡收尾跑一次。
+- `epic_registry.py --status` 列出卡片的候选阶段和上游阻塞原因。AI 还会核对运行台账和工作区。
+- 同一工作区内串行修改代码。需要并行编码时先检查工作区和测试资源能否隔离。
 - 启动 Epic 时可以一次授权「问题最后汇总（阻断照停）」，AI 自己定的决定记进运行台账 `docs/requirements/E{nn}/RUN-E{nn}.md`；遇到阻断照样停下问你，跑完给你一份复核清单（[rules/review-focus.md](rules/review-focus.md) §三）。
-- 被额度或会话中断打断后，开新会话让 AI 接着做，它先读运行台账和最近提交再继续。
-- **几条容易踩的命令约定**（AI 按这些跑，你看日志时也照这个核对）：
-  - 跨模块跑定点集成测试时用 `-pl <目标模块>` 且不带 `-am`，所以要先把被依赖模块装进本地仓库：`mvn -B -o install -pl <被依赖模块> -DskipTests`。这一步是「严禁 `-DskipTests`」的唯一例外，只用于安装被依赖模块，跑目标模块的测试时照样不跳。
-  - failsafe 一次跑多个定点类用逗号分隔：`-Dit.test=AIT,BIT`（PowerShell 下整个参数加双引号），不要写多个 `-Dit.test`，后一个会覆盖前一个。
-  - 主会话提交一律按路径暂存（`git add <路径>`），不用 `git add -A` / `git add .`，以免把并行子代理没写完的文件带进本卡提交。
-  - 几张卡并行时，代码审查的 diff 基线取**本卡第一个提交的父提交**，不取 `HEAD~1` 或主干（规则见 [rules/code-review.md](rules/code-review.md) §三第 6 项）。
+- 会话中断后，在新会话中从运行台账和最近提交恢复进度。
+- **命令核对**
+  - 跨模块定点集成测试按 [构建命令约定](standards/coding.md) 先安装被依赖模块，再用 `-pl <目标模块>` 运行测试，不带 `-am`。
+  - Failsafe 多个测试类写在同一参数中，如 `-Dit.test=AIT,BIT`。PowerShell 下整个参数加双引号。
+  - 主会话按路径暂存（`git add <路径>`），禁用 `git add -A` 和 `git add .`。
+  - 并行时的提交范围与审查基线按 [rules/code-review.md](rules/code-review.md) §三第 6 项确定。
 
 ---
 

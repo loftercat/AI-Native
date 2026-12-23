@@ -54,9 +54,9 @@
 7. **数据访问（ORM）**：按画像 §5.4 P-3 选型与 `standards/persistence.md` 执行。
 8. **公共库与基座边界**：严格遵守画像 §5.4 P-6，禁止向公共库（`*-common`）塞入业务 DTO/DO 或业务代码。项目依赖基座时先读 `standards/base-integration.md`，基座有的能力直接用，不复制、不绕过。
 <!-- arch:monolith -->
-1. **架构形态是单体**：一个制品，业务按模块划分，模块、制品与各自的表见画像 §二，边界细则见 `standards/architecture-boundary.md`。不要新建网关、独立的入口服务或远程接口，也不要把模块拆成独立进程；结构要变先改画像 §二 并经用户确认。
-2. **模块边界**：模块之间只经对方模块的对外接口（`api/`）调用；严禁引用对方的内部实现、持久层对象与 Mapper。
-3. **调用方式**：模块间在进程内直接调用，不引入 HTTP / RPC；调用外部系统按画像 §5.4 P-2「跨系统」一项执行。
+1. **架构形态是单体**。按画像 §二 的部署制品、模块与表归属执行，边界以 `standards/architecture-boundary.md` 为准。新增入口、拆分进程或调整部署边界前须经过用户确认并更新画像。
+2. **模块边界**：同一制品内模块之间只经对方模块的对外接口（`api/`）调用；严禁引用对方的内部实现、持久层对象与 Mapper。
+3. **调用方式**：同一制品内模块间在进程内直接调用，不引入 HTTP / RPC；跨制品或调用外部系统按画像 §5.4 P-2「跨系统」一项执行。
 4. **数据归属**：每张表只归一个模块读写；严禁跨模块 SQL JOIN 与跨模块外键。同一制品内的多模块写入用本地事务；跨制品或跨外部系统的写一致性按画像 §5.4 E-3 执行（画像为 `[TBD]` 时先阻断拍板）。
 5. **身份与入站鉴别**：严禁直信来自客户端的身份头；出现内部远程接口或回调入站时按画像 §5.4 P-5 执行（未定先阻断拍板）。
 6. **响应格式与错误码**：按画像 §3.7（§5.4 P-4）与 `standards/response-and-errors.md` 执行；错误码按画像 §3.7 号段表归口定义，禁止硬编码 magic number 或重复造公共库轮子。
@@ -69,13 +69,7 @@
 <!-- arch:monolith -->
 10. **工件编号 = Epic 编号 `E{nn}`**（`rules/card-naming-conventions.md`）：Epic 卡表头「编号 / 交付状态（规划中/进行中/已完成）/ 目标版本」是唯一事实源，是否已发布按画像 §5.4 P-1 发布模式（`unified` 打 `v{目标版本}` / `per-service` 打 `{service}/v{x.y.z}` / `milestone-only` 打里程碑 tag `v{目标版本}`）以 `git tag` 为准（不设全局迭代指针）。
 <!-- arch:end -->
-<!-- arch:microservices -->
-11. **执行节奏与薄调度红线**（`AI-Native/backend/rules/execution-cadence.md`）：不空等（L3 差量复审与全量 `clean verify` 并行）、卡内 `-pl` 不带 `-am` 且纯单测走 `mvn test`、编码与 L3 修复期含 IT 仅跑定点 `-Dit.test` 保 Cache TTL（纯单测 `*-api` 不跳单测；改共享装配/可选依赖须做下游烟雾验证）、全量验证每张 Story 收尾 1 次、复审按例外、审查首轮批量并行读文件；派发前可用 `python AI-Native/backend/scripts/gen_code_map.py --stdout [--service <服务>]` 1 秒取精确坐标与样板（防子代理全仓漫游），大 OpenAPI 增量合并优先用 `merge_openapi_delta.py`；**主会话薄调度硬红线**：承担 ≥ 1 张 Story 详设（DD/TS）或编码/测试时，**严禁在主会话直接写详设/源码/测试**（仅豁免 L0 极小改、1–2 文件纯单点 `bugfix` 且上下文 `<30%`、或无子代理环境），须派执行子代理落地（默认 1 代理 / 仅高侵入大卡拆 2 段 + 发消息复用修 L3 + 写串读并）。
-
-<!-- arch:monolith -->
-11. **执行节奏与薄调度红线**（`AI-Native/backend/rules/execution-cadence.md`）：不空等（L3 差量复审与全量 `clean verify` 并行）、卡内 `-pl` 不带 `-am` 且纯单测走 `mvn test`、编码与 L3 修复期含 IT 仅跑定点 `-Dit.test` 保 Cache TTL（改共享装配/可选依赖须做下游烟雾验证）、全量验证每张 Story 收尾 1 次、复审按例外、审查首轮批量并行读文件；派发前可用 `python AI-Native/backend/scripts/gen_code_map.py --stdout [--service <模块>]` 1 秒取精确坐标与样板（防子代理全仓漫游），大 OpenAPI 增量合并优先用 `merge_openapi_delta.py`；**主会话薄调度硬红线**：承担 ≥ 1 张 Story 详设（DD/TS）或编码/测试时，**严禁在主会话直接写详设/源码/测试**（仅豁免 L0 极小改、1–2 文件纯单点 `bugfix` 且上下文 `<30%`、或无子代理环境），须派执行子代理落地（默认 1 代理 / 仅高侵入大卡拆 2 段 + 发消息复用修 L3 + 写串读并）。
-
-<!-- arch:end -->
+11. **执行调度**以 `AI-Native/backend/rules/execution-cadence.md` 为准（派发、工作区隔离、构建、接管与验收）。
 ---
 
 ## AI Native 流水线
@@ -154,19 +148,18 @@
 
 **技能没有被加载时**（比如接入后还在同一个会话里，Agent 没扫到刚装好的技能目录）：**停下来**，告诉用户技能没有加载、请开一个新会话再说一遍同样的话，不要手动读 SKILL.md 悄悄照做。这一条**只约束主会话**：子代理（主会话用 Agent 派发的执行代理、审查代理）可以直接读对应的 `SKILL.md` 照做，按派发简报给的路径去读技能文件是正常做法，不算违规，不用报；主会话仍按上面的规则停下来。
 
-**子代理不能直接问用户**：子代理遇到要用户定的事，按推荐方案先定下来继续做，在回传摘要里写明「先按推荐定了什么、可选方案有哪些」；主会话把它记进运行台账「要你定的」，由用户事后答复。
+**子代理遇到待决问题交回主会话**，按 `AI-Native/backend/rules/review-focus.md` §三 区分阻塞与可继续事项。
 
 ---
 
 ## 审查与门禁（3 道独立只读审查，对话内闭环、不落盘报告）
 
-> **无文件落盘约定**：以下独立只读审查**过程全部保留、不可跳过**，但**严禁创建或落盘 `docs/reviews/` 下的任何 `REVIEW-*.md` 文件**；审查结论与修复均在对话 / 子代理消息内完成闭环，Story 交付进度以 Story 表头「已完成」为准。
+> 按对应规则执行独立只读审查。审查意见和修复记录只在对话或子代理消息中传递，禁止创建 `docs/reviews/` 或 `REVIEW-*.md` 报告。以 Story 表头「已完成」为交付标记。
 
-- **代码审查**：`AI-Native/backend/rules/code-review.md`（L0–L3；P0–P3 按档位闭环；提交与送审的先后以该文件 §三第 6 项为准；仅消息内闭环不落盘）。
+- **后端代码审查**按 `AI-Native/backend/rules/code-review.md` 执行。提交范围见 §三 第 6 项，结论复用、差量复审和问题反馈见 §五、六。
 - **需求变更**：PRD 改了、或要给已有 Epic 追加需求时，先按 `AI-Native/backend/rules/change-intake.md` 分流（小变更一张增量卡直接编码，大变更回完整流程），不要直接开新 Epic 或直接改代码。
-- **风险分级**：需求卡、详设、测试规格按 `AI-Native/backend/rules/artifact-review.md` §七 分高低两级（拆卡概览里请用户确认）。高风险和每个 Epic 抽检的一张走完整审查；低风险由主会话轻审（脚本 + 短清单）。
-- **Story 审查**：`AI-Native/backend/rules/story-review.md`（高风险和抽检卡；拆卡后、进详设前；Blocker=0 后将 Story 状态改「已确认」，仅消息内闭环不落盘）。
-- **阶段工件审查**：`AI-Native/backend/rules/artifact-review.md`（JSD / HLD / DD / TS 进入下一环前；P0/P1 必修，修完回复闭环记录即通过，仅例外情形复审，不落盘）。
+- **Story 审查**在拆卡后、详设前按 `AI-Native/backend/rules/story-review.md` 执行。
+- **阶段工件审查**按 `AI-Native/backend/rules/artifact-review.md` 执行。确认条件见 §四，DD/TS 联审、风险分级和抽检见 §六、七。
 - **自动门禁**：`mvn verify`（或等价）、`bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick`（含 §4 Epic 编号门禁、§5 handoff 一致性与 `$ref` 零悬空、§6 Lombok 白名单扫描）、相对链接 0 断链；`python AI-Native/backend/scripts/workflow_checks.py all`（项目内链接、需求卡依赖拓扑、AC 到测试规格覆盖、handoff 快照、回写候选、不变量负向用例；输出 SKIP 的项没检查过）。
 
 ---
@@ -184,6 +177,7 @@
 | 接入与按需补全 | `AI-Native/ONBOARDING.md` |
 | Skill 治理 | `AI-Native/backend/docs/methodology/skill-governance.md` |
 | 前端线 | `AI-Native/frontend/README.md`（消费 `AI-Native/frontend/docs/handoff/`） |
+| 前端审查与门禁 | `AI-Native/frontend/rules/code-review.md` 和 `AI-Native/frontend/rules/execution-cadence.md` |
 
 ---
 

@@ -156,7 +156,7 @@ def clean_md(val):
 
 LEGACY_ID_RE = re.compile(r"\b20\d\d-S\d\d\b")
 FE_STORY_PREFIX_RE = re.compile(r"^(STORY-FE-(?:E\d{2}-)?\d{3})(?:-|$)")
-PLACEHOLDER_VERS = {"", "TBD", "N/A", "NONE", "无", "-", "—"}
+PLACEHOLDER_VERS = {"", "TBD", "N/A", "NONE", "无", "不适用", "-", "—"}
 
 def extract_meta_block(txt):
     """仅提取表头区（首个 ## 之前）+ 紧随其后的 `## 元信息` / `## 1. 元信息` 节，避免误匹配正文状态机表格。"""

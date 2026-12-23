@@ -13,7 +13,7 @@
 > - `{service}-impl/src/main/resources/db/migration/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql` — **本服务运行时权威**：Flyway 迁移（见 §1.4，每服务独立递增）
 > 与画像 §5.4 **P-3（ORM 选型）**配合（选 MyBatis 时见 `standards/persistence.md`）；**严禁跨服务 SQL JOIN、严禁跨服务外键**。
 <!-- arch:monolith -->
-> 落盘路径（单体：一个制品一套数据库与一套迁移目录，表按模块归属）：
+> 落盘路径（单体按画像 §二 确定数据库与迁移目录，表按模块归属）
 > - `docs/schema/{模块标识}/schema.md` — 设计权威：字段表 + 内嵌 DDL
 > - `docs/schema/{模块标识}/ddl/V{序号}__STORY-{Epic编号}-{序号}-{slug}.sql` — 设计阶段版本化 DDL（见 §1.3）
 > - `{迁移目录}/V{n}__STORY-{Epic编号}-{序号}-{slug}.sql` — **运行时权威**：Flyway 迁移（见 §1.4）。`{迁移目录}` 的位置以画像 §二 为准，默认是制品的 `src/main/resources/db/migration/`，全制品共用一个版本序列
@@ -110,11 +110,11 @@ CREATE TABLE {table_name} (
 
 | 项 | 约定 |
 |----|------|
-| 列 | `deleted TINYINT(1) NOT NULL DEFAULT 0`；`deleted_at DATETIME NULL` |
-| 业务删除 | `UPDATE {table_name} SET deleted=1, deleted_at=NOW() WHERE id=? AND deleted=0`；**禁止**对业务表用 `BaseMapper.deleteById` 物理删 |
+| 列 | 按画像 §5.4 P-3 与 `standards/persistence.md` 确定列类型、未删除值及审计字段 |
+| 业务删除 | 条件更新和唯一值释放按 `standards/persistence.md` 执行 |
 | 业务查询 | 条件/列表 XML 默认加 `AND deleted = 0` |
 | 主键查询 | `selectById` 若需排除已删行，详设 §6.2 写明（XML 封装或 Service 校验 `deleted`） |
-| 唯一索引 | 业务键需唯一时，详设 §1.3 / 索引说明写清：`uk_(biz_key, deleted)` 或仅应用层保证未删唯一 |
+| 唯一索引 | 详设 §1.3 写明业务键复用策略、唯一约束与并发行为 |
 | 技术表 | 日志、幂等记录等可省略软删列，详设 §6.1 注明 |
 | 物理删除 | 仅运维/合规场景，不进默认业务 API |
 
@@ -168,7 +168,7 @@ CREATE TABLE {table_name} (
 <!-- arch:microservices -->
 每个有数据库的微服务各自独立管理表结构与 Flyway 迁移脚本，**严禁多个微服务共享同一迁移目录或跨库访问表**。
 <!-- arch:monolith -->
-一个制品只有一套迁移目录和一个版本序列，所有模块的表都在这里建。表名带模块前缀，每张表只归一个模块读写，**严禁跨模块连表查询，严禁直接读写其他模块的表**。
+按画像 §二 确定数据库与迁移目录，版本序列在所属迁移目录内递增。表名带模块前缀，每张表只归一个模块读写，**严禁跨模块连表查询，严禁直接读写其他模块的表**。
 <!-- arch:end -->
 
 | 项 | 约定 |

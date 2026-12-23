@@ -11,12 +11,14 @@ description: >-
 
 每张卡测试规格里列出的定点集成测试，由 `feature-coding` 随卡写、随卡审，不归本 Skill。本 Skill 只在两种时候用：
 
+按 [代码审查规则](../../rules/code-review.md) §五 核对已审版本。仅对新增、修改、受依赖变化影响或补查后仍缺审查证据的部分派审。Epic 收尾时检查以下五类缺口并运行最终组合门禁。
+
 1. **集成缺口复核**：每一波（交付计划里的一个实现波次）编码完成后可以复核一次，Epic 全部编码完成后必须复核一次。先跑 `python3 AI-Native/backend/scripts/workflow_checks.py covered --epic E{nn}` 列出测试规格、增量卡和跨卡测试清单里已写成「测试类#方法」的用例（`covered` 只收需求卡状态为「已完成」的卡，汇总表头为「AC / INV」；按波次复核时本波还没 `finish` 的卡不会出现，这些卡直接读它们的测试规格 §2 对照），对照代码里实际存在的 `*IT`，找五类缺口：
    - **测试规格标了集成但没写的**。
    - **跨卡链路没有集成测试的**（一张卡的产出被另一张卡消费）。
    - **测试基类和替身不符合项目 [integration-testing.md](../../standards/integration-testing.md)「测试基类与替身开关」「本项目既成做法」的**。
    - **反证没做或没填的**：测试规格 §2.1 反证表「结果」一栏空着或是「未红」的。
-   - **下游卡 IT 用直写库夹具、绕过上游卡写入路径的**：下游卡的测试夹具直接往别的卡负责的表里插数据，绕过了上游卡的写路径，两张卡各自的测试都绿，链路本身没人测。这一类最常见，也最容易机械找出来。查法：在测试资源（种子 SQL、`TestDataFactory`、`@Sql` 脚本）里搜 `INSERT INTO <表>`，对照详设和画像里这张表归哪张卡写，归别的卡的就是候选链路；补法是至少加一条经上游卡入口写入、再由下游卡读取的跨卡用例。
+   - **检查下游测试是否绕过上游写入路径**。在种子 SQL、`TestDataFactory`、`@Sql` 脚本中搜索 `INSERT INTO <表>`，按详设和画像核对表的写入方。若夹具直写其他卡负责的表，至少补一条从上游入口写入、由下游读取的跨卡用例。
 
    **只补缺口，不重写已有测试**。本轮补上的跨卡测试登记进本 Epic 的跨卡测试清单 `docs/test-spec/E{nn}/IT-CROSS-E{nn}.md`（表头：`| 链路 | 用例（测试类#方法） | 层 | 涉及卡 | 补于 |`），`covered` 会一并读取，QA 看到的自动化覆盖才完整。本轮来不及补、延后处理的缺口，记进运行台账「排队待修」（卡号写「跨卡」或涉及的卡），Epic 收尾的 `ledger` 检查会拦住；不记进「只是告知的」。
 2. **专门的跨卡链路测试**：用户点名要验证某条跨卡链路时。
@@ -103,9 +105,9 @@ description: >-
    - 禁止只 assert 未抛异常
 6. 命名：{Scenario}IT / {链路}ScenarioIT；@DisplayName 标 STORY-{Epic编号}-{序号} AC-n
 7. 运行本服务集成测试（对齐 `standards/coding.md`「构建命令约定」，注意 `mvn test` 不跑 `*IT`）：
-   - 单仓库多服务：上游纯单测 `*-api` 改后先 `mvn -B -o install -pl {api-module}`（不跳单测），目标服务编码与 L3 修复期均须用 `mvn -B -o verify -pl {service-module} "-Dit.test={本卡新增/受影响IT}"`（**不带 `-am`**，严禁修完局部问题无过滤反复全跑重容器模块；若仅重跑单个 IT 跳过单测，加 `"-Dtest=__none__" "-Dsurefire.failIfNoSpecifiedTests=false"`，严禁加 `-DskipTests`（只有跨模块时先 `install -pl <被依赖模块> -DskipTests` 这一步例外，见 USAGE「执行节奏」）；单模块默认不加 `-Dfailsafe.failIfNoSpecifiedTests=false` 并核对 `Tests run > 0`）；多仓去掉 `-pl`（首次拉仓或增改 POM 依赖时去 `-o`）
+   - 单仓库多服务：上游纯单测 `*-api` 改后先 `mvn -B -o install -pl {api-module}`（不跳单测），目标服务编码与修复期均须用 `mvn -B -o verify -pl {service-module} "-Dit.test={本卡新增/受影响IT}"`（**不带 `-am`**，严禁修完局部问题无过滤反复全跑重容器模块；若仅重跑单个 IT 跳过单测，加 `"-Dtest=__none__" "-Dsurefire.failIfNoSpecifiedTests=false"`，严禁加 `-DskipTests`（只有跨模块时先 `install -pl <被依赖模块> -DskipTests` 这一步例外，见 USAGE「执行节奏」）；单模块默认不加 `-Dfailsafe.failIfNoSpecifiedTests=false` 并核对 `Tests run > 0`）；多仓去掉 `-pl`（首次拉仓或增改 POM 依赖时去 `-o`）
    - 若本卡新增 HTTP 路由 / DDL / 基础种子数据，须检索并同步更新仓库已有全量路由或种子数据断言 IT 并纳入 `-Dit.test`；核对单条 < 10s、单服务全量 < 3min
-8. 代码审查（合入前）：按 [code-review.md](../../rules/code-review.md) §二 定档（通常 L1/L2；核心链路/契约 → L3），派独立只读审查人（首轮批量并行读文件）在对话 / 子代理消息内闭环，**严禁创建或落盘 `docs/reviews/` 报告文件**；审查通过（若触发 L3 R2 差量复审，与收尾全仓 `mvn -B -o clean verify` 同步并行）且 `bash scripts/validate-skills.sh --quiet-tick` 全绿即完成复核；Story 状态不动
+8. 按 §0 确定测试、夹具及关联实现的审查范围，按 [代码审查规则](../../rules/code-review.md) 闭环。收尾验证与校验器通过后完成复核，Story 状态不动。
 ```
 
 ## 7. 边界
@@ -202,9 +204,9 @@ description: >-
    - 禁止只 assert 未抛异常
 6. 命名：{Scenario}IT / {链路}ScenarioIT；@DisplayName 标 STORY-{Epic编号}-{序号} AC-n
 7. 运行集成测试（对齐 `standards/coding.md`「构建命令约定」，注意 `mvn test` 不跑 `*IT`）：
-   - 上游模块改后先 `mvn -B -o install -pl {upstream-module}`（不跳单测），编码与 L3 修复期均须用 `mvn -B -o verify -pl {制品模块} "-Dit.test={本卡新增/受影响IT}"`（**不带 `-am`**，严禁修完局部问题无过滤反复全跑重容器模块；若仅重跑单个 IT 跳过单测，加 `"-Dtest=__none__" "-Dsurefire.failIfNoSpecifiedTests=false"`，严禁加 `-DskipTests`（只有跨模块时先 `install -pl <被依赖模块> -DskipTests` 这一步例外，见 USAGE「执行节奏」）；单模块默认不加 `-Dfailsafe.failIfNoSpecifiedTests=false` 并核对 `Tests run > 0`）；单模块工程去掉 `-pl`（首次拉仓或增改 POM 依赖时去 `-o`）
+   - 上游模块改后先 `mvn -B -o install -pl {upstream-module}`（不跳单测），编码与修复期均须用 `mvn -B -o verify -pl {制品模块} "-Dit.test={本卡新增/受影响IT}"`（**不带 `-am`**，严禁修完局部问题无过滤反复全跑重容器模块；若仅重跑单个 IT 跳过单测，加 `"-Dtest=__none__" "-Dsurefire.failIfNoSpecifiedTests=false"`，严禁加 `-DskipTests`（只有跨模块时先 `install -pl <被依赖模块> -DskipTests` 这一步例外，见 USAGE「执行节奏」）；单模块默认不加 `-Dfailsafe.failIfNoSpecifiedTests=false` 并核对 `Tests run > 0`）；单模块工程去掉 `-pl`（首次拉仓或增改 POM 依赖时去 `-o`）
    - 若本卡新增 HTTP 路由 / DDL / 基础种子数据，须检索并同步更新仓库已有全量路由或种子数据断言 IT 并纳入 `-Dit.test`；核对单条 < 10s、单个业务模块的集成测试 < 3min
-8. 代码审查（合入前）：按 [code-review.md](../../rules/code-review.md) §二 定档（通常 L1/L2；核心链路/契约 → L3），派独立只读审查人（首轮批量并行读文件）在对话 / 子代理消息内闭环，**严禁创建或落盘 `docs/reviews/` 报告文件**；审查通过（若触发 L3 R2 差量复审，与收尾全仓 `mvn -B -o clean verify` 同步并行）且 `bash scripts/validate-skills.sh --quiet-tick` 全绿即完成复核；Story 状态不动
+8. 按 §0 确定测试、夹具及关联实现的审查范围，按 [代码审查规则](../../rules/code-review.md) 闭环。收尾验证与校验器通过后完成复核，Story 状态不动。
 ```
 
 ## 7. 边界
