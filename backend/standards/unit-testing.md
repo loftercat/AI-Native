@@ -27,7 +27,7 @@
 | 单服务集成测试 | 各微服务 `src/test/java/`（按需，测试规格列出的随卡由 `feature-coding` 写，跨卡链路归 `integration-test-design`） | `@SpringBootTest` 本服务真实链路 + 独立容器 DB；下游微服务模拟隔离 |
 | 跨服务主链路验证 | `tests/blackbox/`（部署后，归 `api-blackbox-test`） | 多服务真实联调与主流程验收 |
 
-**注意**：对外 HTTP Controller 测试在 BFF 服务，内部远程入口测试在对应领域服务 `*-impl`；禁止跨服务测试耦合。
+**注意**。入口测试放在对应接口所属的服务，禁止跨服务测试耦合。
 
 <!-- arch:monolith -->
 | 模块单元测试 | 各业务模块 `src/test/java/` | Service、状态机；Mock 持久化层、其他模块的 `api/` 接口、外部 Client；**无 DB** |

@@ -19,7 +19,7 @@
 - [ ] 缺口清单已输出（阻断 / 整改 / 可补充）
 - [ ] 服务终判与 Story「服务/模块」及画像 §二 一致
 <!-- arch:microservices -->
-- [ ] 对外 BFF OpenAPI / 服务间内部契约（按画像 P-2）与详设 §5 对齐
+- [ ] 对外 OpenAPI / 服务间内部契约（按画像 P-2）与详设 §5 对齐
 <!-- arch:monolith -->
 - [ ] 对外 OpenAPI 与详设 §5 对齐；要给其他模块用的 `api/` 接口与详设 §8 对齐
 <!-- arch:end -->
@@ -64,7 +64,7 @@
 - [ ] 远程契约接口/客户端（按画像 P-2）+ DTO/枚举，**无业务实现代码**
 - [ ] DTO 命名与详设 §8.3 一致；请求/响应分离
 - [ ] 服务错误码枚举（如 `{Domain}ErrorCode`）含 code + 默认 message，号段对齐画像 §3.7
-- [ ] 内部 DTO 不泄漏 BFF VO；不违反画像 §5.4 P-6 公共库边界
+- [ ] 内部 DTO 不泄漏 对外 VO；不违反画像 §5.4 P-6 公共库边界
 
 ### 测试
 
@@ -93,7 +93,7 @@
 ### 实现
 
 - [ ] 内部远程入口（HTTP 内部 Controller 或 RPC Provider，按画像 P-2）薄委托 → Facade，且落实画像 **P-5** 防外泄与鉴权/透传头要求
-- [ ] Facade 编排；**核心状态机在 Service / 可选贫血 domain**，不在 BFF
+- [ ] Facade 编排；**核心状态机在 Service / 可选贫血 domain**，不在入口层
 - [ ] **领域厚度**按详设 §4.4：薄 Story 用 Service+DO+DTO；复杂可选 `domain/model`（贫血）
 - [ ] **状态迁移落库**：条件 `UPDATE`（`WHERE status=?`）；`affected_rows=0` → 抛业务异常；**非**默认全量覆盖
 - [ ] DO↔DTO 经 `infrastructure/converter` MapStruct（或详设已列 `*Converter`）；**禁止** Service 内大段手写拷贝
@@ -133,14 +133,14 @@
 ---
 
 <!-- arch:microservices -->
-## 4. BFF 层（`{project}-bff-app` / `{project}-bff-admin`）
+## 4. 对外 HTTP 入口（按画像 §六 定位）
 
 ### 实现
 
-- [ ] Controller 仅：鉴权上下文、**守卫**（空参/格式）、调用下游远程客户端（按 P-2）、VO 转换与响应封装（按 P-4）
-- [ ] DTO↔VO 经 `{basePackage}.bff.*.converter` MapStruct；**禁止** Controller 内手写字段映射
-- [ ] **禁止**在 BFF 实现 normalize、分词、匹配、推荐、状态机、资源锁定或跨服务复杂写编排
-- [ ] **禁止** BFF 与领域微服务各建同职责工具类；详设 §8 重复时**阻断**并回溯 `detail-design`
+- [ ] Controller 仅：鉴权上下文、**守卫**（空参/格式）、调用本地应用层或下游客户端、VO 转换与响应封装（按 P-4）
+- [ ] DTO↔VO 经 入口层的 MapStruct；**禁止** Controller 内手写字段映射
+- [ ] **禁止**在入口层 实现 normalize、分词、匹配、推荐、状态机、资源锁定或跨服务复杂写编排
+- [ ] **禁止** 入口与领域层各建同职责工具类；详设 §8 重复时**阻断**并回溯 `detail-design`
 <!-- arch:monolith -->
 ## 4. Controller 层（归属模块 `controller/`）
 
@@ -159,10 +159,10 @@
 - [ ] 模块依赖 `io.swagger.core.v3:swagger-annotations-jakarta`（见 layer-guides §5.1）
 
 <!-- arch:microservices -->
-### 测试（`{project}-bff-*/src/test/java/`）
+### 测试（入口服务 `src/test/java/`）
 
 - [ ] `{Resource}ControllerTest`：`@WebMvcTest(controllers = {Resource}Controller.class)` + MockMvc
-- [ ] Mock 下游远程客户端，不访问数据库
+- [ ] Mock 本地应用层或下游远程客户端，不访问数据库
 <!-- arch:monolith -->
 ### 测试（归属模块 `src/test/java/`）
 
@@ -242,7 +242,7 @@ mvn -B -o test
 - [ ] ZIP：逐 entry + 路径校验（防 Zip Slip）；临时文件 `finally` 清理
 - [ ] 导出：keyset 分批查询；无全表一次性加载
 <!-- arch:microservices -->
-- [ ] 下载：BFF `StreamingResponseBody` / `InputStreamResource`；无 `byte[]` 全量响应
+- [ ] 下载：入口层 `StreamingResponseBody` / `InputStreamResource`；无 `byte[]` 全量响应
 <!-- arch:monolith -->
 - [ ] 下载：Controller `StreamingResponseBody` / `InputStreamResource`；无 `byte[]` 全量响应
 <!-- arch:end -->
@@ -259,7 +259,7 @@ mvn -B -o test
 <!-- arch:microservices -->
 | BFF 或其他服务直接依赖 `*-impl` 内部类或表 | 通过 `*-api` 远程契约调用（按画像 P-2） |
 | 把跨服务远程调用包进本地 `@Transactional` | 本地事务仅限单服务单库；跨服务写按画像 E-3 选型 |
-| BFF 与领域微服务各建 `{Domain}Normalizer` 等同职责类 | 算法仅归属领域服务一处；guard 在 BFF |
+| 入口层 与领域微服务各建 `{Domain}Normalizer` 等同职责类 | 算法仅归属领域服务一处；guard 在 入口层 |
 | 将领域服务内部路径暴露到公网 API 网关 | 按画像 P-5 做好隔离与内部鉴权 |
 | Service 单测连真实 DB 或真实下游服务 | Mock 持久化层与远程客户端 |
 | 跨服务 SQL JOIN 或跨服务外键 | 严禁；经远程接口或本服务异步冗余副本获取 |

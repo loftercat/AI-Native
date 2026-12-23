@@ -7,19 +7,7 @@
 <!-- arch:microservices -->
 ## 服务分层与依赖方向
 
-```text
-统一入口（API 网关，可选模块）
-    └── 路由转发至 BFF、清理外部伪造请求头、拦截内部路径
-
-对外 HTTP（独立启动服务）
-    {project}-bff-app / {project}-bff-admin
-        └── 仅依赖各领域服务 *-api（远程契约）与通用公共库；无业务库
-
-领域微服务（每服务独立启动、独立数据库）
-    {domain-a}-impl / {domain-b}-impl / ...
-        ├── 依赖本服务 *-api + 下游服务 *-api（远程契约）+ 通用公共库
-        └── 严禁依赖任何其他服务的 *-impl
-```
+对外入口与领域职责以 [architecture-boundary.md](architecture-boundary.md) 为准。按画像 §二、§3.4 确定入口所在服务及制品内依赖。
 
 **服务间同步调用**：严格按画像 §5.4 **P-2** 选定的远程协议（如 OpenFeign / Dubbo / gRPC 等）通过 `*-api` 契约经 `app/client` 封装调用；**严禁假设服务同进程直调**。若画像 P-2 仍为 `[TBD]`，编码与详设前必须阻断请用户拍板。
 
@@ -48,11 +36,8 @@
 > 仓库组织与聚合模块约定见 [project-layout.md](project-layout.md)。
 
 <!-- arch:microservices -->
-1. **API 网关 + BFF + 领域服务职责分离**：
-   - 对外 C 端 / B 端 HTTP 只在对应 BFF（`{project}-bff-*`）暴露，由 API 网关统一路由；
-   - 领域微服务只暴露供服务间互调的**内部远程接口**（按画像 P-2：HTTP 内部 Controller 或 RPC Provider），不直接对外网用户开放。
-2. **每服务独立启动与独立数据库**：
-   - 每个 BFF 与每个领域服务的 `*-impl` 各自持有独立启动类、独立配置与独立数据源（BFF 通常无业务库）；
+1. **入口与业务分层**按 [architecture-boundary.md](architecture-boundary.md) 执行。
+2. **服务独立部署，数据按归属隔离**。
    - **严禁跨服务连表查询（JOIN）、严禁跨服务外键、严禁把跨服务调用包进本地 `@Transactional`**；跨服务写一致性按画像 §5.4 **E-3** 执行（未定则阻断）。
 3. **契约与实现分离（`*-api` / `*-impl`）**：
    - `*-api` 仅放远程契约接口/客户端、DTO、枚举、域错误码（及按需事件对象）；
@@ -97,13 +82,13 @@
 | `{project}-bff-app/`（如有） | 独立启动；C 端对外 Controller、鉴权、DTO↔VO 转换、下游远程调用封装 |
 | `{project}-bff-admin/`（如有） | 独立启动；B 端对外 Controller、鉴权、DTO↔VO 转换、下游远程调用封装 |
 | `{project}-{domain}/{domain}-api/` | 远程契约客户端/接口、DTO、域错误码（及按 E-4 约定的事件对象） |
-| `{project}-{domain}/{domain}-impl/interfaces/` 或 `app/provider/` | 独立启动类 + 内部远程服务入口（HTTP 内部 Controller 或 RPC Provider，按 P-2） |
+| `{project}-{domain}/{domain}-impl/interfaces/` 或 `app/provider/` | 独立启动类、对外 Controller（如有）、内部远程入口（HTTP 内部 Controller 或 RPC Provider，按 P-2） |
 | `{project}-{domain}/{domain}-impl/app/facade\|service\|client/` | 编排、域逻辑、下游微服务/外部系统 Client 封装 |
 | `{project}-{domain}/{domain}-impl/domain/model/` | 可选贫血领域类（复杂 Story） |
 | `{project}-{domain}/{domain}-impl/infrastructure/` | 数据实体 DO、持久化访问层（Mapper/Repository）、DO↔DTO 转换 |
 | `{project}-{domain}/{domain}-impl/src/main/resources/db/migration/` | 本服务独立数据库迁移脚本（每服务各自维护） |
 | `{project}-common/` | 横切通用工具（严格受画像 P-6 约束；响应/异常公共基建按画像 §3.7） |
-| `docs/api/{服务标识}/` | 对外 BFF OpenAPI + 内部服务间接口契约（按 P-2） |
+| `docs/api/{服务标识}/` | 按画像 §3.9 定位对外与内部契约 |
 
 <!-- arch:monolith -->
 | `{project}-app/`（制品，名称以画像 §二 为准） | 制品的启动类、全局配置与装配；不写业务逻辑 |
@@ -123,7 +108,7 @@
 ## URL 与接口文档约定
 
 <!-- arch:microservices -->
-- 对外 BFF URL 前缀以画像 §六 为准（格式：`/api/v1/{project}/{end}/`）；内部接口前缀与防外泄策略以画像 §5.4 P-5 为准（如 `/internal/v1/{service}/...`）。
+- 对外 HTTP URL 前缀以画像 §六 为准（如 `/api/v1/{project}/{end}/`）；内部接口前缀与防外泄策略以画像 §5.4 P-5 为准（如 `/internal/v1/{service}/...`）。
 <!-- arch:monolith -->
 - 对外 URL 前缀以画像 §六 为准（格式：`/api/v1/{project}/{end}/`）；模块之间不设 HTTP 内部接口。
 <!-- arch:end -->
@@ -177,7 +162,7 @@
 <!-- arch:microservices -->
 - 严禁跨服务依赖对方 `*-impl` 或绕过远程契约直接读取他服务数据库表。
 - 严禁在未拍板画像 §5.4 第一档（P-1 ~ P-4）或命中未定第二档（P-5、P-6、E-1 ~ E-7）时，由 AI 自行猜测具体中间件或协议写法。
-- 严禁在 C 端 BFF 暴露 B 端接口，或在 B 端 BFF 暴露 C 端接口（除双端评审过的共用回调）。
+- 严格隔离各端的接口与权限，只有经评审的共用回调可跨端使用。
 - 严禁将领域服务内部远程路径暴露到公网 API 网关路由。
 <!-- arch:monolith -->
 - 严禁引用其他模块的 `service/`、`dal/`，或绕过对方 `api/` 直接读写其他模块的表。

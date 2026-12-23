@@ -13,7 +13,7 @@
 | [domain-model-guide.md](references/domain-model-guide.md) | §4 领域模型；务实领域（贫血 + SQL 条件更新）；§4.4 代码落点 | **阻断** |
 <!-- arch:microservices -->
 | [schema-conventions.md](references/schema-conventions.md) | `docs/schema/{服务标识}/schema.md` 字段表 + DDL；**§1.2** 标准列，主键与删除按画像 §5.4 P-3 分支 | 含持久化 **阻断** |
-| [guard-domain-boundary-guide.md](references/guard-domain-boundary-guide.md) | BFF guard vs 域规则、§8 单点归属 | 含 BFF + 域 **阻断** |
+| [guard-domain-boundary-guide.md](references/guard-domain-boundary-guide.md) | 入口 guard vs 域规则、§8 单点归属 | 含 入口 + 域 **阻断** |
 <!-- arch:monolith -->
 | [schema-conventions.md](references/schema-conventions.md) | `docs/schema/{模块标识}/schema.md` 字段表 + DDL；**§1.2** 标准列，主键与删除按画像 §5.4 P-3 分支 | 含持久化 **阻断** |
 | [guard-domain-boundary-guide.md](references/guard-domain-boundary-guide.md) | Controller guard vs 域规则、§8 单点归属 | 含 Controller + Service **阻断** |
@@ -32,13 +32,13 @@
  1. 加载模板、指南、Golden、画像、Rule
  2. 解析 Story（AC/BR、自动查找）
 <!-- arch:microservices -->
- 3. 架构上下文（双 BFF + 域模块、存量契约/代码）
+ 3. 架构上下文（实际入口与领域模块、存量契约/代码）
 <!-- arch:monolith -->
  3. 架构上下文（归属模块与协同模块、存量契约/代码）
 <!-- arch:end -->
  4. 缺口评估（阻断 / 可补充）
 <!-- arch:microservices -->
- 5. 接口设计 + OpenAPI（BFF paths）
+ 5. 接口设计 + OpenAPI（对外与内部路径）
 <!-- arch:monolith -->
  5. 接口设计 + OpenAPI（对外 paths）
 <!-- arch:end -->
@@ -72,7 +72,7 @@
 |----------------------|----------------|
 <!-- arch:microservices -->
 | `app/modules/{module}/` | `*-api`/`*-impl`、`{project}-bff-*` |
-| `api.py`（公司级示例）/ Schema | BFF Controller + `*-api` DTO |
+| `api.py`（公司级示例）/ Schema | 入口 Controller + `*-api` DTO |
 | `app/core/db/{module}/` | `*-impl/infrastructure/` DO + Mapper |
 <!-- arch:monolith -->
 | `app/modules/{module}/` | `{project}-module-{domain}`（内含 `api/ controller/ service/ dal/`） |

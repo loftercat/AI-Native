@@ -39,7 +39,7 @@
 
 | 层 | 形态 | 位置 |
 |----|------|------|
-| BFF 入口 API 测试 | `@SpringBootTest(webEnvironment = MOCK)` + `@AutoConfigureMockMvc` + Mock 下游远程客户端 | `{project}-bff-*/src/test/java/` |
+| 对外 HTTP 入口测试 | `@SpringBootTest(webEnvironment = MOCK)` + `@AutoConfigureMockMvc` + Mock 本地应用层或下游客户端 | 入口所在服务 `src/test/java/` |
 | 单服务集成测试（HTTP 入口） | `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`（或 `WebTestClient`） | 各微服务 `src/test/java/` |
 | 单服务集成测试（RPC 入口，若 P-2 选 Dubbo/gRPC） | 启动本服务真实 Spring 上下文 + 真实 DB，调用本服务真实 Provider 入口（见画像 §5.4 P-2） | 各微服务 `src/test/java/` |
 

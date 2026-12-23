@@ -6,7 +6,7 @@
 
 - 编码权威：**详设 §8** + 对外/对内接口契约（按画像 §5.4 **P-2**）
 <!-- arch:microservices -->
-- 依赖方向见 `standards/coding.md`：对外 HTTP 仅在 BFF；领域微服务按画像 **P-2** 暴露内部远程入口（HTTP 内部 Controller 或 RPC Provider），严禁跨服务依赖对方 `*-impl`
+- 入口归属和调用边界见 `standards/architecture-boundary.md`。
 <!-- arch:monolith -->
 - 依赖方向见 `standards/coding.md`：对外 HTTP 只在各模块 `controller/`；模块之间只经对方 `api/` 进程内调用，严禁依赖对方的 `service/`、`dal/` 内部类
 <!-- arch:end -->
@@ -122,7 +122,7 @@
 ## 5. 对外 API
 
 <!-- arch:microservices -->
-BFF 里的对外 Controller。
+负责对外契约的 Controller。
 <!-- arch:monolith -->
 各模块 `controller/` 里的对外接口。
 <!-- arch:end -->
@@ -130,14 +130,14 @@ BFF 里的对外 Controller。
 | 项 | 约定 |
 |----|------|
 <!-- arch:microservices -->
-| 位置 | `{project}-bff-app` / `{project}-bff-admin` `controller/` |
+| 位置 | 按画像 §二、§六 定位所属服务的接口层 |
 <!-- arch:monolith -->
 | 位置 | 归属模块的 `controller/`（C 端放 `controller/app/`，B 端放 `controller/admin/`；存量项目按现状） |
 <!-- arch:end -->
 | URL | 对外前缀对齐画像 §六（如 `/api/v1/{project}/app/` 或 `/api/v1/{project}/admin/` + OpenAPI path） |
 | 响应 | 严格遵循画像 §3.7（**P-4**）与 `standards/response-and-errors.md`（若采用统一包装体 `{Result<T>}`，按约定的成功码判定成功） |
 <!-- arch:microservices -->
-| 依赖 | 经 `client/` 注入下游服务的 `*-api` 远程客户端（按画像 **P-2**）；**严禁**依赖任何领域服务的 `*-impl` |
+| 依赖 | 本服务应用层或经 `client/` 封装的下游契约，严禁引用其他服务的 `*-impl` |
 | **守卫** | 鉴权、空参/`isBlank`、简单格式（如 `endTime > startTime`）；**禁止** normalize/匹配/状态机/跨服务复杂写编排 |
 <!-- arch:monolith -->
 | 依赖 | 只依赖本模块 Service / Facade；**严禁**直接依赖其他模块的内部类或任何 Mapper |
@@ -146,7 +146,7 @@ BFF 里的对外 Controller。
 | **守卫异常** | 抛入口守卫错误码枚举 `{GuardErrorCode}`；**禁止** Controller 内 magic number / 硬编码文案 |
 | **系统异常** | 鉴权/框架层用公共系统错误码枚举 `{SystemErrorCode}` |
 <!-- arch:microservices -->
-| **对象转换** | DTO↔VO 放 `{basePackage}.bff.app.converter`（或 `bff.admin.converter`），**优先 MapStruct**；**禁止**在 Controller 内手写字段 builder 映射 |
+| **对象转换** | DTO↔VO 放 入口层 `converter/`，**优先 MapStruct**；**禁止**在 Controller 内手写字段 builder 映射 |
 <!-- arch:monolith -->
 | **对象转换** | DTO↔VO 放模块 `controller/` 下的 `converter/`，**优先 MapStruct**；**禁止**在 Controller 内手写字段 builder 映射 |
 <!-- arch:end -->
@@ -166,14 +166,14 @@ BFF 里的对外 Controller。
 | 项 | 约定 |
 |----|------|
 <!-- arch:microservices -->
-| 包 | `{basePackage}.bff.app.converter` / `{basePackage}.bff.admin.converter` |
+| 包 | 入口层 `converter/`，按所属服务的包结构定位 |
 <!-- arch:monolith -->
 | 包 | 模块 `controller/` 下的 `converter/` |
 <!-- arch:end -->
 | 实现 | MapStruct `@Mapper(componentModel = "spring")`；接口名 `*Converter` |
 | Controller | 返回 `{Result<T>}` 封装（如 `return {Result}.success(converter.toVo(dto));`）— **不**内联 `toVo`/`toSummaryVo` |
 <!-- arch:microservices -->
-| 职责边界 | 仅 DTO↔VO；**禁止**在 BFF converter 写域规则（状态筛选、截止时间业务判断等属领域微服务 `*-impl`） |
+| 职责边界 | 仅 DTO↔VO；**禁止**在入口层 converter 写域规则（状态筛选、截止时间业务判断等属领域微服务 `*-impl`） |
 <!-- arch:monolith -->
 | 职责边界 | 仅 DTO↔VO；**禁止**在 converter 写域规则（状态筛选、截止时间业务判断等属模块 `service/`） |
 <!-- arch:end -->

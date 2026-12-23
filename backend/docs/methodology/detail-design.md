@@ -45,7 +45,7 @@
 
 | 层 | 服务 | 契约形态 |
 |----|------|----------|
-| 对外入口 | API 网关 → `{project}-bff-app` / `{project}-bff-admin` | 对外 HTTP：`/api/v1/{project}/{end}/...` + BFF OpenAPI |
+| 对外入口 | 画像 §二 与 §六 指定的服务 | 对外 HTTP 路径与 OpenAPI 见画像 §3.9、§六 |
 | 领域微服务 | `{project}-{domain-a}` / `{project}-{domain-b}`（`*-api` + `*-impl`） | 按画像 §5.4 P-2：内部 HTTP OpenAPI 或 RPC 契约（`*-api`/`.proto`）；防外泄按 P-5 |
 
 跨服务调用的 AC **须画时序图**，并标注各服务本地事务边界与跨服务一致性方案（按画像 E-3，严禁跨域本地 `@Transactional`）。
@@ -63,7 +63,7 @@
 ### 2.4 AC→API 五步推导
 
 <!-- arch:microservices -->
-1. 定 BFF（App / Admin）  
+1. 按画像确定实际入口
 <!-- arch:monolith -->
 1. 定归属模块与端（App / Admin）  
 <!-- arch:end -->
@@ -106,7 +106,7 @@ OpenAPI：**diff 摘要 → 用户确认 → 合并**；同名 DD 不静默覆�
  1. 加载模板、指南、Golden、画像、Rule
  2. 解析 Story（AC/BR、自动查找）
 <!-- arch:microservices -->
- 3. 架构上下文（双 BFF、存量契约/代码扫描）
+ 3. 架构上下文（实际入口、存量契约/代码扫描）
 <!-- arch:monolith -->
  3. 架构上下文（归属模块与协同模块、存量契约/代码扫描）
 <!-- arch:end -->
@@ -132,7 +132,7 @@ OpenAPI：**diff 摘要 → 用户确认 → 合并**；同名 DD 不静默覆�
 |----|--------|
 | **detail-design Skill** | 十一步流程、AC→契约、时序图、增量、汇总 |
 <!-- arch:microservices -->
-| **standards/coding.md** | 双 BFF、api/impl、URL、依赖方向 |
+| **standards/coding.md** | 入口分层、api/impl、URL、依赖方向 |
 <!-- arch:monolith -->
 | **standards/coding.md** | 模块内分层、URL、依赖方向 |
 <!-- arch:end -->
@@ -140,7 +140,7 @@ OpenAPI：**diff 摘要 → 用户确认 → 合并**；同名 DD 不静默覆�
 | **standards/persistence.md** | Mapper/XML、MyBatis Plus 范围 |
 | **schema-conventions.md** | `schema.md` 字段表 + DDL |
 <!-- arch:microservices -->
-| **standards/architecture-boundary.md** | BFF guard vs 域规则；工具类单点 |
+| **standards/architecture-boundary.md** | 入口 guard vs 域规则；工具类单点 |
 <!-- arch:monolith -->
 | **standards/architecture-boundary.md** | Controller guard vs 域规则；工具类单点 |
 <!-- arch:end -->
@@ -178,7 +178,7 @@ story-splitting ──► detail-design ──► feature-coding
 | 维度 | 公司级 Demo | 本仓库 |
 |------|-------------|--------|
 <!-- arch:microservices -->
-| 代码骨架 | `api.py`、Schema、Repository | BFF Controller、`XxxApi`、Service、Mapper |
+| 代码骨架 | `api.py`、Schema、Repository | 入口 Controller、`XxxApi`、Service、Mapper |
 <!-- arch:monolith -->
 | 代码骨架 | `api.py`、Schema、Repository | Controller、`{Domain}Api`（按需）、Service、Mapper |
 <!-- arch:end -->

@@ -65,7 +65,7 @@
 - **TS 覆盖矩阵只读引用**（不复制正文）
 - **`ci_covered` 双条件判定**（BR-05）：
 <!-- arch:microservices -->
-  - ① TS 矩阵对该 AC 标单元/BFF/IT 全覆盖
+  - ① TS 矩阵对该 AC 标单元/入口 API/IT 全覆盖
   - ② 该 AC 无部署态独有验证点（真实网关 401/403、TLS、跨进程串联、真实第三方联调）
 <!-- arch:monolith -->
   - ① TS 矩阵对该 AC 标单元/Controller/IT 全覆盖
@@ -80,7 +80,7 @@
 - **前端-only / N/A 标注**：Story §2.2 或 TS 标前端另仓 → `execution=frontend_only` 或 `manual`，`suite=N/A`
 
 <!-- arch:microservices -->
-| AC | TS 覆盖（单元/BFF/IT） | 部署态独有验证点 | execution 判定 | 说明 |
+| AC | TS 覆盖（单元/入口 API/IT） | 部署态独有验证点 | execution 判定 | 说明 |
 <!-- arch:monolith -->
 | AC | TS 覆盖（单元/Controller/IT） | 部署态独有验证点 | execution 判定 | 说明 |
 <!-- arch:end -->
@@ -105,7 +105,7 @@
 > **解决什么问题**：提测/发版时**先跑什么**才能确认「系统没死」——冒烟集是**最小可执行的健康证明**，规模收敛在 5~15 条，含主路径 + 横切探测，2 分钟内跑完，避免每次都全量回归。
 
 <!-- arch:microservices -->
-> 总数 **5~15 条**；含 ≥1 健康检查（`/actuator/health` 或等价）+ 各 BFF 未授权拦截探测（Admin/App 各 ≤1）；每条标注预计 <2 min（AC-12/BR-11）。
+> 总数 **5~15 条**；含 ≥1 健康检查（`/actuator/health` 或等价）+ 各受保护入口 未授权拦截探测（Admin/App 各 ≤1）；每条标注预计 <2 min（AC-12/BR-11）。
 <!-- arch:monolith -->
 > 总数 **5~15 条**；含 ≥1 健康检查（`/actuator/health` 或等价）+ 未授权拦截探测（Admin/App 各 ≤1）；每条标注预计 <2 min（AC-12/BR-11）。
 <!-- arch:end -->

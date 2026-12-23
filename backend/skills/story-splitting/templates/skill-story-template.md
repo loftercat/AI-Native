@@ -203,7 +203,7 @@
 | 必备章节 | AC / BR / 依赖 / 测试关注点 | + §2.4 边界场景清单 + §2.5 交互矩阵 |
 | 跳过 | — | OpenAPI / schema / Java 骨架 / TS |
 <!-- arch:microservices -->
-| 影响层 | BFF / API / Service / Domain / Mapper | 方法论 / 工程 |
+| 影响层 | Controller / API / Service / Domain / Mapper | 方法论 / 工程 |
 <!-- arch:monolith -->
 | 影响层 | Controller / API / Service / Domain / Mapper | 方法论 / 工程 |
 <!-- arch:end -->

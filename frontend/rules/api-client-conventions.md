@@ -1,6 +1,6 @@
 # 请求层与 OpenAPI Client 约束
 
-> 契约唯一真相：`docs/handoff/openapi/{后端BFF服务标识}.yaml`（以 [architecture/system-landscape.md](../architecture/system-landscape.md) §四 为准）。
+> 契约唯一真相：`docs/handoff/openapi/{契约标识}.yaml`（以 [architecture/system-landscape.md](../architecture/system-landscape.md) §四 为准）。
 > 后端 OpenAPI 约定见后端仓 `skills/detail-design/references/openapi-conventions.md`。
 
 ## 1. 统一请求层 `api/http.js`
@@ -62,7 +62,7 @@ module.exports = { request }
 ### 生成
 
 - 工具选型（任一）：`openapi-typescript-codegen` / `orval` / 手写封装
-- 输入：`docs/handoff/openapi/{后端BFF服务标识}.yaml`（见画像 §四）
+- 输入：`docs/handoff/openapi/{契约标识}.yaml`（见画像 §四）
 - 输出：`api/generated/`，方法名与 `operationId` 一致
 - 何时跑：契约更新时手动 / commit hook / CI
 
@@ -88,7 +88,7 @@ module.exports = { request }
 | 错误来源 | 处理 |
 |----------|------|
 | 401 鉴权失效 | 静默重新登录（`http.js` 统一） |
-| BFF 参数守卫错误（见画像 §4.3） | Toast 展示服务端 `message` |
+| 入口 参数守卫错误（见画像 §4.3） | Toast 展示服务端 `message` |
 | 领域业务错误（号段见后端画像 §3.7） | 按 Story AC 展示 `message` 或前端按 `code` 映射 |
 | -1 网络异常 | Toast「网络异常」+ 重试 |
 

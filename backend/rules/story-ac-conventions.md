@@ -27,7 +27,7 @@
 - **失败类**须写具体可见结果（如 `输出包含「…」`、`HTTP 404`），禁止「提示错误」
 - **BR 映射**：含失败语义的 BR 须有对应失败 AC；流程见 `story-splitting` Skill §5.5 与 `ac-completeness-checklist.md`
 <!-- arch:microservices -->
-- Story 标明影响层：**BFF / API / Service / Domain / Mapper / MQ / 集成**
+- Story 标明影响层：**Controller / API / Service / Domain / Mapper / MQ / 集成**
 <!-- arch:monolith -->
 - Story 标明影响层：**Controller / API / Service / Domain / Mapper / MQ / 集成**
 <!-- arch:end -->

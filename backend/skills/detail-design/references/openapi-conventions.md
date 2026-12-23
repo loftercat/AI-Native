@@ -11,8 +11,8 @@
 | 项 | 约定 |
 |----|------|
 <!-- arch:microservices -->
-| 对外 BFF 路径 | `docs/api/{bff服务标识}/openapi.yaml`（如 `{project}-bff-app`、`{project}-bff-admin`；供前端 handoff） |
-| 内部服务间路径 | 若画像 §5.4 **P-2** 选 HTTP 协议（如 OpenFeign）：`docs/api/{领域服务标识}/openapi.yaml`（标明内部路径前缀如 `/internal/v1/{service}/...` 与防外泄策略，对齐画像 **P-5**） |
+| 对外路径 | `docs/api/{服务标识}/openapi.yaml`（按画像 §3.9，供前端 handoff） |
+| 内部服务间路径 | 按画像 §3.9 定位内部 HTTP 契约。若同一服务也对外，内部契约单独存放。内部前缀及隔离按 P-5 执行 |
 <!-- arch:monolith -->
 | 对外接口路径 | `docs/api/{制品标识}/openapi.yaml`（一个制品一份，C 端、B 端按 tag 区分；供前端 handoff） |
 <!-- arch:end -->
@@ -52,7 +52,7 @@ OpenAPI 须体现：
 - [ ] 每个 operation：`summary`、`description` 标注 **Story AC 编号**
 - [ ] `info.description` 含全局约定：Result 语义、对外 ID 字符串、幂等键、额度头、错误码分段（前端只读快照时靠这段理解跨接口约定）
 <!-- arch:microservices -->
-- [ ] `components/securitySchemes.bearerAuth`（BFF 需鉴权接口）
+- [ ] `components/securitySchemes.bearerAuth`（需鉴权接口）
 <!-- arch:monolith -->
 - [ ] `components/securitySchemes.bearerAuth`（需鉴权接口）
 <!-- arch:end -->
@@ -80,7 +80,7 @@ OpenAPI 须体现：
 | **Postman + Newman** | 导入 YAML；Collection 变量 `baseUrl`、`token`；断言 `pm.expect(json.code).to.eql(200)` |
 | **REST Assured + OpenAPI** | 校验响应 schema 用每接口 `SuccessBody`；业务失败用 examples 手工用例 |
 <!-- arch:microservices -->
-| **springdoc 运行时** | 各独立启动的 HTTP 服务（BFF 及画像 P-2 选 HTTP 的领域服务）按需引入 `springdoc-openapi-starter-webmvc-ui`；实现后与 `docs/api` diff |
+| **springdoc 运行时** | 各独立启动的 HTTP 服务按需引入 `springdoc-openapi-starter-webmvc-ui`；实现后与 `docs/api` diff |
 | **契约回归** | PR 改 `docs/api/{服务标识}/openapi.yaml` 时跑 Spectral + 可选 openapi-diff |
 <!-- arch:monolith -->
 | **springdoc 运行时** | 制品按需引入 `springdoc-openapi-starter-webmvc-ui`；实现后与 `docs/api` diff |
@@ -97,7 +97,7 @@ OpenAPI 须体现：
 
 **契约优先**：评审与自动化以 `docs/api/*.yaml` 为准。  
 <!-- arch:microservices -->
-实现阶段对外 BFF 与内部 HTTP Controller / `{Entity}VO` **必须**补中文 JavaDoc + OpenAPI 注解（`@Tag` / `@Operation` / `@Schema`），文案与 YAML `summary`/`description`/字段说明一致。完整清单见 [layer-guides.md](../../feature-coding/references/layer-guides.md) §5.1。
+实现阶段对外与内部 HTTP Controller / `{Entity}VO` **必须**补中文 JavaDoc + OpenAPI 注解（`@Tag` / `@Operation` / `@Schema`），文案与 YAML `summary`/`description`/字段说明一致。完整清单见 [layer-guides.md](../../feature-coding/references/layer-guides.md) §5.1。
 <!-- arch:monolith -->
 实现阶段对外 Controller / `{Entity}VO` **必须**补中文 JavaDoc + OpenAPI 注解（`@Tag` / `@Operation` / `@Schema`），文案与 YAML `summary`/`description`/字段说明一致。完整清单见 [layer-guides.md](../../feature-coding/references/layer-guides.md) §5.1。
 <!-- arch:end -->
@@ -130,8 +130,8 @@ OpenAPI 须体现：
 - 用 `Object` 作 `data` 类型
 - 错误码只在详设表格、OpenAPI 未体现
 <!-- arch:microservices -->
-- Admin / App 混在同一 openapi 文件（应分 `{project}-bff-app` / `{project}-bff-admin`）
-- 对外 BFF OpenAPI 与领域服务内部 OpenAPI 混在同一文件，或将领域服务内部路径（如 `/internal/v1/{service}/...`）暴露给前端/公网网关（按画像 §5.4 P-2 / P-5 隔离）
+- 把不同服务的契约合并，或同一服务面向多端却未区分路径与权限
+- 对外 OpenAPI 与领域服务内部 OpenAPI 混在同一文件，或将领域服务内部路径（如 `/internal/v1/{service}/...`）暴露给前端/公网网关（按画像 §5.4 P-2 / P-5 隔离）
 <!-- arch:monolith -->
 - 为模块间调用另写 OpenAPI 或另开 `/internal/...` 路径（单体里模块间走 `api/` 进程内接口）
 - C 端与 B 端接口没有按 tag 与路径前缀（`/app/`、`/admin/`）区分

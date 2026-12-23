@@ -222,6 +222,17 @@ class Ctx:
         self.state = json.loads(rd(self.state_path)) if self.state_path.is_file() else {}
         if self.local_path.is_file():
             self.state.update(json.loads(rd(self.local_path)))
+        if self.state.get("arch_src") == "基座":
+            # 旧版可能把基座的调用方式当成宿主的架构候选。
+            arch = self.state.get("arch", "")
+            decision = self.state.get("decisions", {}).get("架构形态", {})
+            if self.state.get("arch_forced") or (arch and decision.get("value") == fingerprint(arch)):
+                self.state.update({"arch_src": "指定", "arch_open": False})
+            else:
+                self.state.update({"arch_src": "默认", "arch_open": True})
+                self.state.pop("confirmed", None)
+                if self.state.get("pack") and arch_pack(arch) != self.state["pack"]:
+                    self.state["arch"] = self.state["pack"]
         profile = self.landscape("backend")
         self.generated_profile = not profile.is_file() or self.state.get("generated_profile") == sha(rd(profile).encode())
 
@@ -832,6 +843,58 @@ def get_row(text: str, prefix: str) -> str | None:
     return None
 
 
+def service_table(text: str, pack: str) -> tuple[int, list[list[str]]]:
+    """定位画像 §二 的六列表，返回数据起始下标和解析后的行。"""
+    lines = text.split("\n")
+    start = next((i for i, line in enumerate(lines) if line.startswith("## 二、")), len(lines))
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    headers = [i for i in range(start, end) if lines[i].startswith(SVC_HEADERS)]
+    expected = SVC_HEADERS[1 if pack == "monolith" else 0]
+    if len(headers) != 1 or not lines[headers[0]].startswith(expected):
+        raise ValueError(f"画像 §二 需保留与架构对应的唯一表头（{expected}…）")
+
+    def cells(line: str) -> list[str]:
+        # 仅移除外侧的管道符，保留空列与单元格里的转义管道符。
+        parts = re.split(r"(?<!\\)\|", line.strip())
+        if parts and not parts[0]:
+            parts.pop(0)
+        if parts and not parts[-1]:
+            parts.pop()
+        return [v.strip() for v in parts]
+
+    h = headers[0]
+    if len(cells(lines[h])) != 6:
+        raise ValueError(f"画像 §二 第 {h + 1} 行表头应为 6 列")
+    sep = cells(lines[h + 1]) if h + 1 < end else []
+    if len(sep) != 6 or not all(re.fullmatch(r":?-+:?", v) for v in sep):
+        raise ValueError(f"画像 §二 第 {h + 2} 行应为表头分隔行，请保留数据并补齐 |---|---|---|---|---|---|")
+    rows, seen = [], {}
+    for i in range(h + 2, end):
+        line = lines[i].strip()
+        if not line:
+            j = i + 1
+            while j < end and not lines[j].strip():
+                j += 1
+            if (j < end and lines[j].count("|") >= 5
+                    and not (j + 1 < end and re.fullmatch(r"[ |:\t-]+", lines[j + 1]) and "|" in lines[j + 1])):
+                raise ValueError(f"画像 §二 第 {i + 1} 行有空行，请将服务 / 模块数据行紧接分隔行连续填写")
+            break
+        if not line.startswith("|") and line.count("|") < 5:
+            break
+        row = cells(line)
+        if len(row) != 6:
+            raise ValueError(f"画像 §二 第 {i + 1} 行应为 6 列，实际 {len(row)} 列，单元格内的 | 请写成 \\|")
+        key = row[1].strip("` ")
+        if not key or key in ("—", "-"):
+            raise ValueError(f"画像 §二 第 {i + 1} 行缺少服务 / 模块标识")
+        if "{" not in key and not unconfirmed(key):
+            if key in seen:
+                raise ValueError(f"画像 §二 第 {i + 1} 行标识「{key}」与第 {seen[key]} 行重复")
+            seen[key] = i + 1
+        rows.append(row)
+    return h + 2, rows
+
+
 def replace_rows(text: str, header_prefix: str, rows: list[str]) -> tuple[str, bool]:
     """整表替换数据行（仅当现有行仍含 {占位}）。"""
     lines = text.split("\n")
@@ -1146,8 +1209,6 @@ def scan_backend(project: pathlib.Path, base: pathlib.Path | None = None, arch_o
                                              if owner_count[x] == 1 and by_name[x]["kind"] not in ("契约", "公共库")) >= 2), None)
     if arch_override:
         arch = arch_override
-    elif not modules and "进程内" in bprof.get("P-2", ""):     # 还没有代码：按基座约定的调用方式判断
-        arch = "modular-monolith"
     elif mono_top and not remote:
         arch = "modular-monolith"
     elif len(tops) >= 2 or remote:
@@ -1169,7 +1230,6 @@ def scan_backend(project: pathlib.Path, base: pathlib.Path | None = None, arch_o
     out.update({"arch": arch, "tops": [t["name"] for t in tops], "noise_n": noise_n,
                 "arch_ev": (f"`{mono_top['name']}` 依赖 {len(members[mono_top['name']])} 个仓内模块，未见 OpenFeign / Dubbo / gRPC"
                             if mono_top and arch == "modular-monolith" else
-                            f"基座 `{base_label}` 约定模块间进程内调用" if not modules and arch == "modular-monolith" else
                             f"{len(tops)} 个制品" + ("，有远程调用注解" if remote else ""))})
     top_list = "、".join(f"`{t['name']}`" for t in tops[:6])
 
@@ -1365,28 +1425,26 @@ def fill_baseline(text: str, arch: str, tops: list[str]) -> str:
 
 
 def decide_arch(ctx: Ctx, form: str, preset: str | None) -> tuple[str, str]:
-    """安装前先定架构形态（决定安装哪一套内容）。返回 (形态, 来源：指定 / 预设 / 基座 / 代码 / 默认)。"""
+    """安装前根据宿主项目确定内容包，基座只提供技术选型候选。"""
     if "backend" not in (ctx.state.get("lines_wanted") or ["backend"]):
         return ctx.state.get("arch", "microservices"), "默认"
-    base, _ = resolve_base(ctx)
+    resolve_base(ctx)  # 安装前校验基座坐标
     if ctx.state.get("arch_forced"):
         return ctx.state["arch_forced"], "指定"
-    if form == "new":
-        if preset:
-            return load_preset(ctx, preset).get("arch", "microservices"), "预设"
-        if conventions_arch(ctx):
-            want = conventions_arch(ctx)
-            if ctx.state.get("pack") and arch_pack(want) != ctx.state["pack"]:
-                return ctx.state.get("arch", ctx.state["pack"]), "当前画像"
-            return want, "技术约定"
-        if base is not None:
-            bp = base_profile(base)
-            if bp.get("P-3"):
-                return ("modular-monolith" if "进程内" in bp.get("P-2", "") else "microservices"), "基座"
-        if ctx.state.get("arch") and not ctx.state.get("arch_open"):
-            return ctx.state["arch"], "指定"
-        return "microservices", "默认"
-    return scan_backend(ctx.project, base, None, base_label(ctx, base))["arch"], "代码"
+    if form == "existing":
+        scan = scan_backend(ctx.project)
+        if scan["modules"]:
+            return scan["arch"], "代码"
+    want = conventions_arch(ctx)
+    if want:
+        if ctx.state.get("pack") and arch_pack(want) != ctx.state["pack"]:
+            return ctx.state.get("arch", ctx.state["pack"]), "当前画像"
+        return want, "技术约定"
+    if form == "new" and preset:
+        return load_preset(ctx, preset).get("arch", "microservices"), "预设"
+    if ctx.state.get("arch") and not ctx.state.get("arch_open"):
+        return ctx.state["arch"], ctx.state.get("arch_src") or "当前画像"
+    return ctx.state.get("pack") or "microservices", "默认"
 
 
 def set_base(ctx: Ctx, v: str) -> None:
@@ -1757,6 +1815,16 @@ def apply_backend(ctx: Ctx, name: str, preset: str | None) -> tuple[list, list]:
     text = text.replace("# 系统画像：{项目名}", f"# 系统画像：{name}", 1)
     drafted, unknown = [], []
     form = ctx.state.get("form", "existing")
+    arch = ctx.state.get("arch_forced") or ctx.state.get("arch") or ctx.state.get("pack", "microservices")
+    pack = ctx.state.get("pack", arch_pack(arch))
+    if arch_pack(arch) != pack:
+        sys.exit("[ERROR] 架构形态与已安装内容不符，请在模板仓按宿主架构用 --arch 重新接入")
+    if ctx.state.get("arch_open") and conventions_arch(ctx) == arch:
+        ctx.state.update({"arch_open": False, "arch_src": "技术约定"})
+    try:
+        start, services = service_table(text, pack)
+    except ValueError as exc:
+        sys.exit(f"[ERROR] {exc}")
     base, base_note = resolve_base(ctx)
     ctx.base_info = {"path": base, "label": base_label(ctx, base)}
     use_base = form == "new" and base is not None and not preset and bool(base_profile(base).get("P-3"))
@@ -1768,14 +1836,9 @@ def apply_backend(ctx: Ctx, name: str, preset: str | None) -> tuple[list, list]:
     if form == "new" and not use_base:
         if base_note and base is None:
             ctx.notes.append(base_note)
-        want = ctx.state.get("arch_forced") or ctx.state.get("arch") or "microservices"
-        pre = load_preset(ctx, preset or ("feign-mybatis" if want == "microservices" else "monolith-mybatis"))
+        pre = load_preset(ctx, preset or ("feign-mybatis" if pack == "microservices" else "monolith-mybatis"), pack)
         ctx.state["preset"] = pre["name"]
-        ctx.state["arch"] = ctx.state.get("arch_forced") or pre.get("arch", "microservices")
-        text = fill_baseline(text, ctx.state["arch"], [])
-        drafted.append(("形态", f"架构形态: {ARCH_NAMES[ctx.state['arch']]}",
-                        "技术约定" if ctx.state.get("arch_src") == "技术约定" else "指定" if ctx.state.get("arch_src") == "指定" else f"预设「{pre['title']}」"
-                        if not ctx.state.get("arch_open") else "没有代码也没有相邻项目可参考，先按微服务起草，等用户确认"))
+        text = fill_baseline(text, arch, [])
         for pid in ("P-1", "P-2", "P-3"):
             text, ok = set_row(text, f"| **{pid}** |", f"{PEND_CELL}{pre[pid]}（预设：{pre['name']}）")
             if ok:
@@ -1784,20 +1847,15 @@ def apply_backend(ctx: Ctx, name: str, preset: str | None) -> tuple[list, list]:
             text, ok = set_row(text, f"| {label} |", f"{PEND_CELL}{val}")
             if ok:
                 drafted.append(("P-4", f"{label}: {val}", f"预设「{pre['title']}」"))
-        unknown += ["§二 服务清单：新项目先不填，跑完首个 `high-level-design` 后把定稿的服务边界回写",
+        unknown += ["§二 服务清单：登记已知边界，未定部分在首个概设定稿后回写",
                     "§3.7 公共基础库锚点与错误码号段：建好公共库后回写（首次 `detail-design` 命中时会阻断提问）"]
         others = [p["name"] for p in list_presets(ctx) if p["name"] != pre["name"] and arch_pack(p.get("arch", "microservices")) == arch_pack(ctx.state["arch"])]
         if others:
             unknown.append(f"预设不合适可换：`onboard.py draft --preset <名>`（同结构的其他预设：{' / '.join(others)}；例外项直接改画像）")
     else:
-        keep = ctx.state.get("arch") if form == "new" and ctx.state.get("arch_src") in ("技术约定", "指定", "预设", "当前画像") else None
-        scan = scan_backend(ctx.project, base, ctx.state.get("arch_forced") or keep, base_label(ctx, base))   # 新项目形态已由用户定：不让基座画像改掉
-        arch = scan["arch"]
-        ctx.state["arch"] = arch
+        scan = scan_backend(ctx.project, base, arch, base_label(ctx, base))
         if base_note:
             ctx.notes.append(base_note)
-        if scan["modules"] or base:
-            drafted.append(("形态", f"架构形态: {ARCH_NAMES[arch]}", scan["arch_ev"] + "（不对就在模板仓内加 `--arch microservices|modular-monolith|monolith` 重跑接入命令）"))
         if arch != "microservices":
             text = fill_baseline(text, arch, scan["tops"])
         for pid in ("P-1", "P-2", "P-3"):
@@ -1822,20 +1880,19 @@ def apply_backend(ctx: Ctx, name: str, preset: str | None) -> tuple[list, list]:
             if arch != "microservices":
                 contract = f"`docs/api/{m['name']}/openapi.yaml`" if m["kind"] == "制品" else "同所属制品"
             else:
-                contract = f"`docs/api/{m['name']}/openapi.yaml`" if m["kind"] == "BFF" else ("按 §5.4 P-2" if m["boot"] else "—")
+                spec = f"docs/api/{m['name']}/openapi.yaml"
+                contract = f"`{spec}`" if (ctx.project / spec).is_file() or m["kind"] == "BFF" else (TBD if m["boot"] else "—")
             rows.append(f"| {m['kind']} | `{m['name']}` | `{m['dir']}/` | {PEND_CELL}独占表：{tables}；职责：`{TBD}` | "
                         f"{('`' + m['port'] + '`') if m['port'] else '—'} | {contract} |")
-        ok = False
-        for header in SVC_HEADERS:
-            text, ok = replace_rows(text, header, rows)
-            if ok:
-                break
-        if ok:
+        if rows and ctx.generated_profile and any("{" in r[1] or PENDING in r[3] for r in services):
+            lines = text.split("\n")
+            lines[start:start + len(services)] = rows
+            text = "\n".join(lines)
             what = (f"{len(scan['tops'])} 个制品 + {len(rows) - len(scan['tops'])} 个模块" if arch != "microservices"
                     else f"服务清单 {len(rows)} 行（{scan['boot_n']} 个可启动）")
             drafted.append(("§二", what, "含 src/main/java 的模块 + 模块间依赖 + 迁移脚本中的 CREATE TABLE"
                             + (f"；已排除 {scan['noise_n']} 个验证 / 示例 / 测试工程" if scan["noise_n"] else "")))
-            unknown.append("§二：每个服务 / 模块的「职责」一句话需人补（表与端口已从代码带出）；不补不挡接入，拆卡时会用到")
+            unknown.append("§二：按项目依据补充各服务 / 模块职责，暂缺不挡接入，拆卡前补齐")
         st5 = scan.get("stack") or {}
         filled = []
         if st5.get("java"):
@@ -1855,13 +1912,18 @@ def apply_backend(ctx: Ctx, name: str, preset: str | None) -> tuple[list, list]:
             unknown.append("§3.7 错误码号段：没找到带数值的 `*ErrorCode` 枚举，需人填")
         unknown += scan["unknown"]
         if form == "new":
-            unknown += ["§二 服务清单：新项目先不填，跑完首个 `high-level-design` 后把定稿的服务边界回写",
+            unknown += ["§二 服务清单：登记已知边界，未定部分在首个概设定稿后回写",
                         "§3.7 错误码号段：宿主号段在首个需要业务错误码的 Story 前登记"]
         if not scan["modules"] and base is None:
             unknown[:] = ["没找到任何含 src/main/java 的模块：本脚本目前只会扫 Java（Maven / Gradle）工程。"
                           "其他技术栈请手填最小画像三块——§二 服务 / 模块清单、§5.4 P-1~P-3、§3.7 选型结论与公共库锚点；"
                           "`standards/` 里 Java 专属的默认规范也不适用，需由项目自己的规范接管"]
         ctx.base_info = {"path": base, "label": scan.get("ext_parent") or base_label(ctx, base)}
+    source = ctx.state.get("arch_src", "默认")
+    why = {"默认": "仅暂用当前模板，按宿主依据确定架构", "预设": f"预设 {ctx.state.get('preset', '')}"}.get(source, source)
+    if source == "代码" and form == "existing":
+        why = scan["arch_ev"]
+    drafted.insert(0, ("形态", f"架构形态: {ARCH_NAMES[arch]}", why))
     wr(path, text)
     return drafted, unknown
 
@@ -1903,9 +1965,11 @@ def list_presets(ctx: Ctx) -> list[dict]:
     return [json.loads(rd(p)) for p in sorted(d.glob("*.json"))] if d.is_dir() else []
 
 
-def load_preset(ctx: Ctx, name: str) -> dict:
+def load_preset(ctx: Ctx, name: str, pack: str | None = None) -> dict:
     for p in list_presets(ctx):
         if p["name"] == name:
+            if pack and arch_pack(p.get("arch", "microservices")) != pack:
+                sys.exit("[ERROR] 预设与宿主架构不符，请选择同一结构的预设")
             return p
     sys.exit(f"[ERROR] 没有预设「{name}」，可用：{' / '.join(p['name'] for p in list_presets(ctx)) or '（无）'}")
 
@@ -2636,14 +2700,19 @@ ASKS = {  # 键 → (问用户的话, 可选项)；键同时是 confirm --set �
 }
 ASK_ROWS = {"P-1": "| **P-1** |", "P-2": "| **P-2** |", "P-3": "| **P-3** |"}
 CHOICES = ("P-1", "P-2", "P-3", "对外响应形态", "内部调用响应形态", "下游错误码策略")
+P3_FORMAT = "P-3 须同时写明 ORM: …；主键: …；删除: …"
+
+
+def valid_p3(value: str) -> bool:
+    return all(k in value for k in ("ORM", "主键", "删除"))
 
 
 def open_asks(ctx: Ctx, text: str) -> list[str]:
-    """画像里仍是 [TBD]、会让自检失败的格，按 --set 的键返回。"""
+    """按 --set 键返回需要补齐的选型。"""
     keys = ["架构形态"] if ctx.state.get("arch_open") else []
     for k in ("P-1", "P-2", "P-3"):
         v = get_row(text, ASK_ROWS[k])
-        if v is not None and TBD in v:
+        if v is not None and (TBD in v or (k == "P-3" and not valid_p3(v))):
             keys.append("P-2跨系统" if k == "P-2" and re.search(r"跨系统:\s*" + re.escape(TBD), v) else k)
     for label in ("对外响应形态", "内部调用响应形态", "下游错误码策略"):
         if TBD in (get_row(text, f"| {label} |") or ""):
@@ -2695,6 +2764,8 @@ def apply_sets(ctx: Ctx, sets: list[str]) -> list[str]:
         k, _, v = kv.partition("=")
         if k.strip() not in ASKS or not _answer(v) or TBD in v or PENDING in v:
             return [f"--set 「{kv}」需要已知的键和明确的值（写法：键=值）"]
+        if k.strip() == "P-3" and not valid_p3(v):
+            return [P3_FORMAT]
     for kv in sets:                      # 架构形态先处理：换了结构，画像会整份重起草
         k, _, v = kv.partition("=")
         if k.strip() != "架构形态":
@@ -2801,6 +2872,14 @@ def confirm(ctx: Ctx, sets: list[str] | None = None, accepts: list[str] | None =
             return 2
         path = ctx.landscape("backend")
         before = rd(path)
+        try:
+            pack = ctx.state.get("pack", arch_pack(ctx.state.get("arch", "microservices")))
+            service_table(before, pack)
+        except ValueError as exc:
+            ctx.state.pop("confirmed", None)
+            ctx.save()
+            print(f"[未确认] {exc}")
+            return 2
         pending = pending_choices(ctx, before)
         keys = {kv.partition("=")[0].strip() for kv in sets}
         if len(keys) != len(sets):
@@ -2836,6 +2915,7 @@ def confirm(ctx: Ctx, sets: list[str] | None = None, accepts: list[str] | None =
             take = {k for k in take if pending.get(k) == fingerprint(decision_value(ctx, k, before))}
         if "架构形态" in take:
             ctx.state["arch_forced"] = ctx.state["arch"]
+            ctx.state["arch_src"] = "指定"
             ctx.state["arch_open"] = False
         if "基座" in take:
             ctx.state["base_coord"] = ctx.state.pop("base_coord_guess")
@@ -2860,9 +2940,18 @@ def confirm(ctx: Ctx, sets: list[str] | None = None, accepts: list[str] | None =
         lines = []
         for line in text.split("\n"):
             if line.startswith("|") and PENDING in line and (not pending or line.startswith(resolved)):
-                line = EVID_RE.sub("", line.replace(PEND_CELL, "").replace(PENDING, "").rstrip("| ").rstrip()) + " |"
+                line = line.replace(PEND_CELL, "").replace(PENDING, "")
+                if "（依据：" in line or "（预设：" in line:
+                    line = EVID_RE.sub("", line.rstrip().removesuffix("|").rstrip()) + " |"
             lines.append(line)
-        wr(path, "\n".join(lines))
+        updated = "\n".join(lines)
+        if updated != text:
+            try:
+                service_table(updated, ctx.state.get("pack", pack))
+            except ValueError as exc:
+                print(f"[未确认] {exc}")
+                return 2
+        wr(path, updated)
         ctx.state["pending"] = pending
         ctx.state.pop("confirmed", None)
         ctx.save()
@@ -2893,7 +2982,7 @@ def validation_shell() -> str | None:
     return shutil.which("bash")
 
 
-def check_choices(ctx: Ctx, text: str, fails: list[str], warns: list[str]) -> None:
+def check_choices(ctx: Ctx, text: str, services: list[list[str]], fails: list[str], warns: list[str]) -> None:
     """核对可确定的冲突；来源文档的适用范围由接入者判断。"""
     if ctx.state.get("pending"):
         fails.append("仍有待决项：" + "、".join(ctx.state["pending"]))
@@ -2916,10 +3005,8 @@ def check_choices(ctx: Ctx, text: str, fails: list[str], warns: list[str]) -> No
         if left:
             warns.append("依赖基座，按适用文档补齐，暂无依据的标 [TBD] 并在首次使用前核实：" + "、".join(left))
     pack = ctx.state.get("pack")
-    if pack in ("microservices", "monolith") and SVC_HEADERS[1 if pack == "monolith" else 0] not in text:
-        fails.append("画像 §二 表头与当前架构不一致，请核对已安装的架构和画像")
     if pack == "monolith":
-        products = [r for r in table_rows(text, SVC_HEADERS[1]) if len(_cells(r)) > 1 and _cells(r)[0] == "制品" and "{" not in _cells(r)[1]]
+        products = [r for r in services if r[0] == "制品" and "{" not in r[1]]
         p1 = decision_value(ctx, "P-1", text)
         if len(products) > 1 or re.search(r"多制品|双制品|两个制品|[2-9]\d* 个制品", p1):
             if len(products) > 1 and re.search(r"单制品|一个制品|仅一个启动", p1):
@@ -2944,6 +3031,7 @@ def check_choices(ctx: Ctx, text: str, fails: list[str], warns: list[str]) -> No
 def check(ctx: Ctx, validate: bool = True) -> int:
     fails, warns, oks = [], [], []
     form = ctx.state.get("form", "existing")
+    svc_placeholder = False
     agents_md = ctx.project / "AGENTS.md"
     if not agents_md.is_file():
         fails.append("项目根缺 AGENTS.md（运行 onboard.py 重新生成）")
@@ -2970,7 +3058,16 @@ def check(ctx: Ctx, validate: bool = True) -> int:
 
     if "backend" in ctx.lines:
         text = rd(ctx.landscape("backend"))
-        check_choices(ctx, text, fails, warns)
+        if ctx.state.get("pack", pack) != pack:
+            fails.append("架构形态与已安装内容不符，请按宿主架构用 --arch 重新接入")
+        try:
+            _, services = service_table(text, pack)
+        except ValueError as exc:
+            fails.append(str(exc))
+            services = []
+        else:
+            svc_placeholder = not services or any("{" in r[1] or TBD in r[1] for r in services)
+        check_choices(ctx, text, services, fails, warns)
         pend = pending_rows(text)
         if pend:
             fails.append(f"后端画像还有 {len(pend)} 行 [待确认]（{'、'.join(row_id(l).replace(PENDING, '') for l in pend[:6])}"
@@ -2991,8 +3088,8 @@ def check(ctx: Ctx, validate: bool = True) -> int:
         if pack == "monolith" and TBD not in p2 and "进程内" not in p2:
             warns.append("架构形态是模块化单体，但 P-2 没写模块间「进程内」调用：两者不一致时 Agent 会按远程调用设计")
         p3 = get_row(text, "| **P-3** |") or ""
-        if TBD not in p3 and not all(k in p3 for k in ("ORM", "主键", "删除")):
-            fails.append("后端画像 P-3 须同时写明「ORM / 主键 / 删除」三项")
+        if TBD not in p3 and not valid_p3(p3):
+            fails.append("后端画像 " + P3_FORMAT)
         slots = load_slots(ctx)
         by_id = {s["id"]: s for s in slots}
         if "persistence" not in by_id or len(by_id) != 9:
@@ -3047,16 +3144,14 @@ def check(ctx: Ctx, validate: bool = True) -> int:
         for label in ("对外响应形态", "内部调用响应形态", "下游错误码策略"):
             if TBD in (get_row(text, f"| {label} |") or ""):
                 fails.append(f"后端画像 P-4 未定：§3.7 选型结论「{label}」还是 [TBD]")
-        svc_rows = next((r for r in (table_rows(text, h) for h in SVC_HEADERS) if r), [])
-        svc_placeholder = any("{" in l for l in svc_rows)
-        no_duty = sum(1 for cells in map(_cells, svc_rows) if len(cells) > 3 and TBD in cells[3])
+        no_duty = sum(1 for r in services if TBD in r[3])
         if no_duty and not svc_placeholder:
             warns.append(f"后端画像 §二 有 {no_duty} 个服务 / 模块的「职责」还是 [TBD]（不挡接入；拆卡前补上一句话）")
         anchor_placeholder = any("{" in v or TBD in v for v in (
             get_row(text, f"| {label} |") or "{缺行}" for label in ("统一响应", "错误码 / 异常")))
         if svc_placeholder:
             (warns if form == "new" else fails).append(
-                "后端画像 §二 服务 / 模块清单仍是模板占位" + ("（新项目：首个概设定稿后回写）" if form == "new" else ""))
+                "后端画像 §二 服务 / 模块清单为空或仍有模板占位" + ("（新项目：首个概设定稿后回写）" if form == "new" else ""))
         if anchor_placeholder and not (form == "new" and ctx.state.get("base_coord")):
             (warns if form == "new" else fails).append(
                 "后端画像 §3.7 公共库锚点（统一响应 / 异常）仍是模板占位"
@@ -3117,7 +3212,7 @@ def check(ctx: Ctx, validate: bool = True) -> int:
                 warns.append(f"基座版本对不上：{'根 POM' if src == '根 POM' else '技术约定'}写的是 {cur[2]}，接入时按 {had} 读的基座"
                              "（文档包、事实表都是旧版本的）：在项目根运行 python3 AI-Native/scripts/onboard.py draft（模板也要升级时，模板仓内 upgrade --apply 会顺带做），"
                              "会按新版本重新拉基座文档包，并把事实表里旧版本的行标「待复核」")
-    ready = readiness(ctx, form) if not fails else []
+    ready = readiness(ctx, form, svc_placeholder) if not fails else []
     fails += [f"缺技能文件：{x['skill']}（从模板仓重新运行接入命令补齐）" for x in ready if x["missing"]]
 
     print("== 接入自检 ==")
@@ -3175,15 +3270,13 @@ SKILL_READY = [  # (技能, 大白话名, 可能命中的第二档选型)
 FE_READY = [("frontend-story-splitting", "前端拆卡"), ("frontend-detail-design", "前端详设"), ("frontend-feature-coding", "前端编码")]
 
 
-def readiness(ctx: Ctx, form: str) -> list[dict]:
+def readiness(ctx: Ctx, form: str, no_modules: bool) -> list[dict]:
     """逐个技能核对「现在能不能用、首次使用还会问什么」。只读画像与规范文件，不依赖任何 Epic / Story。"""
     out = []
     if "backend" in ctx.lines:
         text = rd(ctx.landscape("backend"))
         pack = arch_pack(ctx.state.get("arch", "microservices"))
         slots = load_slots(ctx)
-        svc_rows = next((r for r in (table_rows(text, h) for h in SVC_HEADERS) if r), [])
-        no_modules = any("{" in l for l in svc_rows)
         no_anchor = "{" in (get_row(text, "| 统一响应 |") or "") and "{" in (get_row(text, "| 错误码 / 异常 |") or "")
         left_rows = [x for x in open_profile_rows(text) if (x not in ("统一响应", "错误码 / 异常") or not no_anchor) and x != "核心栈·测试"]
         no_account = "{u-admin}" in text
@@ -3247,7 +3340,7 @@ def src_tier(ctx: Ctx, pid: str, why: str) -> tuple[str, str]:
     """一条起草结论的来源与档位：user = 用户写的（直接写入）；fact = 读出来的事实（写入并列出）；guess = 猜的（要问）。"""
     if pid == "形态":
         s = ctx.state.get("arch_src") or ("代码" if ctx.state.get("form") == "existing" else "默认")
-        return {"技术约定": ("来自你的技术约定", "user"), "指定": ("你指定的", "user"), "基座": ("基座惯例", "guess"),
+        return {"技术约定": ("来自你的技术约定", "user"), "指定": ("你指定的", "user"), "当前画像": ("当前画像", "fact"),
                 "预设": ("来自预设", "guess"), "默认": ("暂定", "guess")}.get(s, ("从代码推断", "guess"))
     if why.startswith("技术约定"):
         return "来自你的技术约定", "user"
@@ -3275,6 +3368,8 @@ def stop_reasons(ctx: Ctx, report: dict, notes: list[str]) -> dict:
         for row in rows:
             pid, val, _, _, tier = row
             k = {"形态": "架构形态", "P-4": val.partition(":")[0]}.get(pid, pid)
+            if k == "架构形态" and ctx.state.get("arch_open"):
+                continue
             if tier != "guess" or k not in (*CHOICES, "基座", "架构形态"):
                 continue
             current = decision_value(ctx, k, text)
@@ -3306,6 +3401,8 @@ def show_choices(pending: dict[str, str]) -> None:
         print("   可采纳候选：" + "、".join(candidates) + "。仅对已有依据或用户选定的键用 --accept 键1,键2，其余用 --set 覆盖。")
     if required:
         print("   需要明确值：" + "、".join(required) + "。逐项用 --set \"键=值\"。")
+    if "P-3" in pending:
+        print("   " + P3_FORMAT)
     if pending:
         print("   依据项目文档或宿主强制约束决定时，附 --source \"键=文档名及章节\"。不把基座自己的惯例当作项目决定。")
 
@@ -3365,7 +3462,7 @@ def screen(ctx: Ctx, st: dict, report: dict, notes: list[str]) -> bool:
     print("=" * 60)
     if stop:
         print("1. 先按 ONBOARDING.md 第 2 步查项目依据、适用架构与基座契约。核对适用范围，仅将仍有分歧或缺依据的必要选择合并问一次。")
-        print(f"2. 用 python3 {q} confirm 记录已解决项。已有依据的直接填写并标注出处，不要求用户复述。")
+        print(f"2. 需切换架构时先处理架构。按指南补齐有依据的画像和规范，再用 python3 {q} confirm 集中记录已解决项及出处。通过后输入未变，无需重复 check。")
         show_choices(pending)
         for k in asks:
             print(f"     {k}：{ASKS[k][1]}")
@@ -3526,10 +3623,11 @@ def main(argv: list[str] | None = None) -> int:
             ctx.state["arch_forced"] = args.arch
         arch, arch_src = decide_arch(ctx, form, args.preset)
         if "backend" in lines:
+            if form == "new" and args.preset:
+                load_preset(ctx, args.preset, arch_pack(arch))
             ctx.state["arch_open"] = arch_src == "默认"
             ctx.state["arch_src"] = arch_src
-            if arch_src != "代码":
-                ctx.state["arch"] = arch
+            ctx.state["arch"] = arch
         print(f"[探测] 项目形态：{'存量' if form == 'existing' else '新项目'}" + (f"（{'、'.join(why)}）" if why else "（空目录或无构建文件）")
               + f"；接入线：{'、'.join(lines)}" + (f"；架构形态：{ARCH_NAMES[arch]}（来源：{arch_src}）" if "backend" in lines else ""))
         install(ctx, lines, form, arch_pack(arch), tuple(args.reset_standards))
@@ -3543,7 +3641,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.base and args.command == "draft":
         set_base(ctx, args.base)
     if args.arch:
-        ctx.state["arch_forced"] = args.arch
+        ctx.state.update({"arch_forced": args.arch, "arch": args.arch, "arch_src": "指定", "arch_open": False})
     notes = []
     report = draft(ctx, name, args.preset)          # 先起草：架构形态决定 AGENTS.md 用哪套编码约束
     notes += ctx.notes

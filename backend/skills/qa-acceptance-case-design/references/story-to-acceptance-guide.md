@@ -11,7 +11,7 @@
 ② 剔除 → 白盒已细测、黑盒无部署态增量 → 不进黑盒
 ③ 黑盒候选 → 真实 HTTP / 跨进程 / 真实第三方 / 用户可见 / 历史缺陷
 <!-- arch:microservices -->
-④ 冒烟 5～15 条 → P0 主路径 + 横切（健康检查 + 各 BFF 未授权拦截）+ <2 min
+④ 冒烟 5～15 条 → P0 主路径 + 横切（健康检查 + 各受保护入口 未授权拦截）+ <2 min
 <!-- arch:monolith -->
 ④ 冒烟 5～15 条 → P0 主路径 + 横切（健康检查 + C 端、B 端各一条未授权拦截）+ <2 min
 <!-- arch:end -->
@@ -44,7 +44,7 @@
 `execution=ci_covered` 须**同时满足**：
 
 <!-- arch:microservices -->
-- ① TS 矩阵对该 AC 标 **单元 / BFF / IT 全覆盖**
+- ① TS 矩阵对该 AC 标 **单元 / 入口 API / IT 全覆盖**
 - ② 该 AC **无部署态独有验证点**（真实网关 401/403、TLS、跨进程串联、真实第三方联调等，见 §2）
 <!-- arch:monolith -->
 - ① TS 矩阵对该 AC 标 **单元 / Controller / IT 全覆盖**
@@ -74,7 +74,7 @@ Then 写「以 MR 流水线 `mvn test` 通过为准」，**不得**再生成等�
 | 集合 | 构成 | 规模 |
 |------|------|------|
 <!-- arch:microservices -->
-| **冒烟** `suite=smoke` | 各核心业务域 1 条 P0 主路径 + 横切（健康检查 `/actuator/health` + 各 BFF 未授权拦截探测 Admin/App 各 ≤1）+ 每条 <2 min | **5~15 条** |
+| **冒烟** `suite=smoke` | 各核心业务域 1 条 P0 主路径 + 横切（健康检查 `/actuator/health` + 各受保护入口 未授权拦截探测 Admin/App 各 ≤1）+ 每条 <2 min | **5~15 条** |
 <!-- arch:monolith -->
 | **冒烟** `suite=smoke` | 各核心业务域 1 条 P0 主路径 + 横切（健康检查 `/actuator/health` + 未授权拦截探测 Admin/App 各 ≤1）+ 每条 <2 min | **5~15 条** |
 <!-- arch:end -->

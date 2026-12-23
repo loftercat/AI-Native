@@ -9,8 +9,8 @@
 |------|------|--------|
 | [implementation-checklist.md](references/implementation-checklist.md) | 分层实现自检 | **阻断** |
 <!-- arch:microservices -->
-| [../detail-design/guard-domain-boundary-guide.md](../detail-design/references/guard-domain-boundary-guide.md) | BFF guard vs 域规则 | 含 BFF + 域 **必读** |
-| [layer-guides.md](references/layer-guides.md) | Mapper/Service/BFF/Client 编码指引 | 降级 |
+| [../detail-design/guard-domain-boundary-guide.md](../detail-design/references/guard-domain-boundary-guide.md) | 入口 guard vs 域规则 | 含 入口 + 域 **必读** |
+| [layer-guides.md](references/layer-guides.md) | Mapper/Service/入口/Client 编码指引 | 降级 |
 <!-- arch:monolith -->
 | [../detail-design/guard-domain-boundary-guide.md](../detail-design/references/guard-domain-boundary-guide.md) | Controller guard vs 域规则 | 含 Controller + Service **必读** |
 | [layer-guides.md](references/layer-guides.md) | Mapper/Service/Controller/Client 编码指引 | 降级 |
@@ -23,7 +23,7 @@
 
 <!-- arch:microservices -->
 - **架构形态**：微服务
-- **服务独立**：API 网关 + 独立 BFF（对外 HTTP）+ 独立领域微服务（每服务独立启动与独立数据库）
+- **微服务入口与分层**见画像 §二、§3.1 与 `standards/architecture-boundary.md`。
 - **契约与实现分离**：`*-api` 远程契约 + `*-impl`（内部远程入口 → Facade → Service → 持久化）；默认 **贫血 + 条件 UPDATE**，见 [layer-guides.md](references/layer-guides.md) 与 [domain-model-guide.md](../detail-design/references/domain-model-guide.md)
 - **跨服务调用与技术选型**：同步调用协议（P-2）、ORM（P-3）、响应/错误码（P-4）、内部防护（P-5）等一律读 `architecture/system-landscape.md` §5.4，未拍板则阻断
 - **验证**：对齐 `standards/coding.md`「构建命令约定」——单仓库多服务上游纯单测 `*-api` `install` 不跳单测（含容器 IT 上游 `install -DskipTests`），目标服务卡内 `-pl {service-module}` 定点 `-Dtest`/`-Dit.test` **不带 `-am`**，收尾跑 1 次全仓 `mvn -B -o clean verify`；独立仓库直接 `mvn -B -o test`
@@ -63,7 +63,7 @@
 4. 模块终判 + 缺口清单
 5. 增量计划（默认继续执行）
 <!-- arch:microservices -->
-6. 分层 TDD（Mapper → api → Service → BFF）
+6. 分层 TDD（Mapper → api → Service → 入口）
 <!-- arch:monolith -->
 6. 分层 TDD（Mapper → api（按需）→ Service → Controller）
 <!-- arch:end -->

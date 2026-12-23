@@ -72,8 +72,8 @@ description: >-
 | 调用链追踪号（`X-Trace-Id` 等，见画像 E-7）明确报错落在某微服务 | 报错所在微服务 | 直接切到该微服务跑 bugfix |
 | 错误码归属 `{DomainAErrorCode}`（画像 §3.7 号段 A） | 领域微服务 A（`{project}-{domain-a}`） | 在 `{domain-a}-impl` 跑 bugfix |
 | 错误码归属 `{DomainBErrorCode}`（画像 §3.7 号段 B） | 领域微服务 B（`{project}-{domain-b}`） | 提示到 `{domain-b}-impl` 跑 bugfix |
-| 错误码归属 `{GuardErrorCode}`（画像 §3.7 守卫码区间，BFF 守卫） | BFF 服务 | 在 `{project}-bff-app`/`{project}-bff-admin` 跑 bugfix |
-| HTTP 401/403（鉴权/路由拦截） | API 网关 / BFF 鉴权层 / 外部认证服务 | 按接口路径与网关日志区分：网关路由/头清理问题查 `{project}-gateway`，BFF 鉴权查 `{project}-bff-*`，外部认证服务停下来跟人确认 |
+| 错误码归属 `{GuardErrorCode}`（画像 §3.7） | 入口服务 | 按画像 §六 定位对应接口 |
+| HTTP 401/403（鉴权/路由拦截） | 网关、入口鉴权层或外部认证服务 | 按路径和日志定位拦截点，外部认证服务问题先与负责人核实 |
 | HTTP 500 + 堆栈指向某微服务 | 堆栈所在服务 | 按堆栈定位 |
 | 在本服务尝试复现后，单服务内复现不出来（按本服务入口测仍 GREEN/无法触发） | 怀疑跨服务编排 / 契约不一致 | 停下来，提示走 `api-blackbox-test` 或核对服务间接口契约，不在本服务硬改 |
 
@@ -86,7 +86,7 @@ description: >-
 | 服务类型 | 入口（复现测试测这里） | 不测 |
 |----------|------------------------|------|
 | 领域微服务（`{project}-{domain-a}` / `{project}-{domain-b}` 等） | 本服务内部远程入口（内部 Controller 或 RPC Provider，按画像 P-2）/ `*Facade` | 内部 `*Service` 私有分支（靠已有单测覆盖） |
-| BFF | `@WebMvcTest` + MockMvc 打对外 Controller | 下游微服务内部 |
+| 对外 HTTP | `@WebMvcTest` + MockMvc 打对外 Controller | 下游微服务内部 |
 
 > 复现测试测服务入口 = 用与「上游网关/BFF/服务会传下来的入参、透传头 + 本服务内状态」等价的输入，在入口触发与用户一致的失败。
 
@@ -165,7 +165,7 @@ description: >-
 ### 全链路验证出口（Step 6 补充）
 
 <!-- arch:microservices -->
-Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbox-test` 跑 BFF 主路径（部署态）：
+Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbox-test` 跑 对外 HTTP 主路径（部署态）：
 <!-- arch:monolith -->
 Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbox-test` 跑对外接口主路径（部署态）：
 <!-- arch:end -->
@@ -173,12 +173,12 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 | 触发条件 | 为什么 |
 |----------|--------|
 <!-- arch:microservices -->
-| 改动影响用户可见契约（错误码语义/响应字段/HTTP 状态） | 单测 mock 了 api，测不到 BFF 聚合后的真实响应 |
+| 改动影响用户可见契约（错误码语义/响应字段/HTTP 状态） | 单测 mock 了 api，测不到 部署后的真实响应 |
 <!-- arch:monolith -->
 | 改动影响用户可见契约（错误码语义/响应字段/HTTP 状态） | 单测 mock 了依赖，测不到真实响应 |
 <!-- arch:end -->
 <!-- arch:microservices -->
-| 改动是 BFF Controller / Filter / 守卫 | 单测覆盖不到 HTTP 层 |
+| 改动是 对外 HTTP Controller / Filter / 守卫 | 单测覆盖不到 HTTP 层 |
 <!-- arch:monolith -->
 | 改动是 Controller / Filter / 守卫 | 单测覆盖不到 HTTP 层 |
 <!-- arch:end -->
@@ -398,7 +398,7 @@ Step 6 默认跑 `mvn -pl` 单测；以下情况**必须**额外切 `api-blackbo
 - 计数器 > 3 → **停下来交还人工**，输出当前状态摘要（已尝试方案 + 失败点 + 根因假设）
 
 <!-- arch:microservices -->
-**全链路验证出口**：改动影响用户可见契约（错误码语义/响应字段/HTTP 状态）/ BFF Controller/Filter/守卫 / Step 5"未覆盖风险"含用户路径 / bug 端到端才触发 → **必须**额外切 `api-blackbox-test` 跑 BFF 主路径（见 §「跨服务/用户视角 bug 的复现策略」）
+**全链路验证出口**：改动影响用户可见契约（错误码语义/响应字段/HTTP 状态）/ 对外 Controller/Filter/守卫 / Step 5"未覆盖风险"含用户路径 / bug 端到端才触发 → **必须**额外切 `api-blackbox-test` 跑 对外主路径（见 §「跨服务/用户视角 bug 的复现策略」）
 <!-- arch:monolith -->
 **全链路验证出口**：改动影响用户可见契约（错误码语义/响应字段/HTTP 状态）/ Controller/Filter/守卫 / Step 5"未覆盖风险"含用户路径 / bug 端到端才触发 → **必须**额外切 `api-blackbox-test` 跑对外接口主路径（见 §「用户视角 bug 的复现策略」）
 <!-- arch:end -->

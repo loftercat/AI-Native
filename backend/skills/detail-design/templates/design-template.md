@@ -26,9 +26,9 @@
 ### 1.2 架构上下文
 
 <!-- arch:microservices -->
-- **服务/模块**：`{project}-gateway` / `{project}-bff-app` / `{project}-bff-admin` / `{domain-a}-api` + `{domain-a}-impl` / `{project}-{domain-b}` / `{project}-adapter` / `{project}-common`
+- **服务/模块**按画像 §二 列出受影响项
 - **集成与协议**：服务间同步调用按画像 §5.4 P-2 与 §3.6；异步/一致性按 E-2/E-3；外部系统见画像 §四
-- **分层**：网关 → BFF（对外 Controller）→ `*-api`（远程契约 + `{Entity}DTO`）→ `*-impl`（内部远程入口 → `{Entity}Facade` → `{Entity}QueryService`/`{Entity}CommandService` → infrastructure + 独立库）
+- **分层**按实际入口、业务实现与持久层画依赖，标明制品内调用与跨服务远程契约。
 <!-- arch:monolith -->
 - **制品/模块**：`{project}-app`（制品）/ `{project}-module-{domain-a}` / `{project}-module-{domain-b}` / 适配模块 / 共享模块
 - **集成与协议**：模块间进程内调用（见画像 §3.6）；外部系统按画像 §5.4 P-2「跨系统」与 §四；异步/一致性按 E-2/E-3
@@ -235,7 +235,7 @@ classDiagram
 sequenceDiagram
     participant Client
 <!-- arch:microservices -->
-    participant BFF as {project}-bff-app|admin
+    participant Entry as {实际入口}
     participant DomainA as {domain-a}-impl
     participant DomainB as {domain-b}-impl
 <!-- arch:monolith -->
@@ -255,7 +255,7 @@ sequenceDiagram
 
 ```text
 <!-- arch:microservices -->
-{project}-bff-app / {project}-bff-admin  →  *-api
+入口层 → 本服务应用层或下游远程契约
 *-impl                                   →  *-api、{project}-common
 <!-- arch:monolith -->
 {project}-app（制品）      →  全部业务模块（只做装配）

@@ -1,7 +1,7 @@
 {
   "说明": "规范槽位清单：onboard.py 与校验器读取。file 相对 backend/standards/；default 是不填时用的默认内容（README 槽位表「默认内容」一列须一致，template --check 会核对）；varies 说明默认内容随什么变化；keywords 用来在项目里找现成的规范文档。",
   "slots": [
-    {"id": "architecture-boundary", "file": "architecture-boundary.md", "title": "架构边界", "plain": "谁对外、业务规则写在哪、服务或模块之间怎么调用", "default": "单体：对外只在各模块 controller，业务规则只在 service，模块间只经 api 包进程内调用；微服务：BFF 对外，业务规则只在领域服务，服务间只经 *-api 远程契约调用",
+    {"id": "architecture-boundary", "file": "architecture-boundary.md", "title": "架构边界", "plain": "谁对外、业务规则写在哪、服务或模块之间怎么调用", "default": "单体：对外只在各模块 controller，业务规则只在 service，模块间只经 api 包进程内调用；微服务按画像确定对外入口，业务规则归领域服务，跨服务经远程契约调用",
      "varies": ["arch"], "used_by": ["high-level-design", "story-splitting", "detail-design", "feature-coding", "bugfix"],
      "must_answer": ["对外入口在哪一层、由谁承载", "业务规则的唯一落点", "服务或模块之间允许怎么调用、禁止什么", "共享代码与公共库能放什么"],
      "keywords": ["架构", "分层", "模块划分", "边界", "architecture", "layer"]},

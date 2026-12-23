@@ -27,7 +27,7 @@
 <!-- arch:microservices -->
 | 纯算法/规则（匹配、排序、窗口、状态判断） | 单元 `*ServiceTest` 或专用工具类 Test | 本服务内逻辑，Mock 依赖即可验证（无 DB） |
 | 领域业务成败（资源配额、状态机、错误码） | 单元（断言 `{BizException}` 的 code/message）+ 按需持久化层测试 | 错误码在 `*-api`，文案在 Story |
-| HTTP 路由、参数校验、DTO 装配、鉴权 | 入口 API `@WebMvcTest`（BFF 或领域内部 HTTP，Mock 下游客户端/Service） | 只测入口层，不碰 DB |
+| HTTP 路由、参数校验、DTO 装配、鉴权 | 入口 API `@WebMvcTest`（对外或内部 HTTP，Mock 下游客户端/Service） | 只测入口层，不碰 DB |
 | 数据过滤/映射 SQL（状态过滤、时间窗、条件更新） | 持久化层测试（按画像 §5.4 **P-3** ORM 选型 + 本服务 **Testcontainers MySQL**） | SQL/持久化语义须真实 MySQL 容器验证（禁止用 H2） |
 | **单服务完整链路 + 下游远程契约保真** | **单服务集成 `*IT`（本服务真实 DB，进程外下游微服务按 P-2 用 WireMock/Stub 模拟）** | 归 `integration-test-design` 消费；守本服务事务、落库与远程协议层 |
 | **跨微服务真实串联主链路** | **部署后 `api-blackbox-test`（及画像 §5.4 E-5 可选契约测试）** | 单服务 `*IT` 隔离下游进程，真实多服务联调由部署后黑盒补位 |
@@ -81,7 +81,7 @@
 | 坑 | 解法 |
 |----|------|
 <!-- arch:microservices -->
-| 把 BFF API 测试写成带 DB 的集成测试 | BFF `@WebMvcTest` Mock 域，不碰 DB |
+| 把 入口 API 测试写成带 DB 的集成测试 | 入口 `@WebMvcTest` Mock 域，不碰 DB |
 <!-- arch:monolith -->
 | 把 Controller API 测试写成带 DB 的集成测试 | Controller `@WebMvcTest` Mock 本模块 Service，不碰 DB |
 <!-- arch:end -->

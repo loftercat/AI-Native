@@ -1277,7 +1277,8 @@ def pick_golden_samples(scans: list[ServiceScan]) -> list[tuple[str, dict[str, s
             if controllers and tbls and score >= 5:
                 vertical_candidates.append((score, label, sample))
             elif (scan.module_kind == "bff" or (controllers and not tbls)) and score >= 2:
-                bff_candidates.append((score, f"BFF 入口 · {label}", sample))
+                role = "BFF 入口" if scan.module_kind == "bff" else "HTTP 入口"
+                bff_candidates.append((score, f"{role} · {label}", sample))
             elif (scan.module_kind == "impl" or tbls) and score >= 3:
                 domain_candidates.append((score, f"领域实现 · {label}", sample))
 

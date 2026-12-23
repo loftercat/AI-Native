@@ -79,7 +79,7 @@ description: >-
 
 1. `references/implementation-checklist.md`（**缺失则阻断**）
 <!-- arch:microservices -->
-1b. `../detail-design/references/guard-domain-boundary-guide.md`（详设含 BFF + 域时 **必读**）
+1b. `../detail-design/references/guard-domain-boundary-guide.md`（涉及入口与领域分工时 **必读**）
 <!-- arch:monolith -->
 1b. `../detail-design/references/guard-domain-boundary-guide.md`（详设含对外接口时 **必读**）
 <!-- arch:end -->
@@ -87,7 +87,7 @@ description: >-
 2. **显式读取**技术规范（文件标注「项目规范接管」时以其对照表与来源文档为准）：
    - `standards/coding.md`
 <!-- arch:microservices -->
-   - `standards/architecture-boundary.md`（改 BFF 或 `*-impl` 时）
+   - `standards/architecture-boundary.md`（改入口层或 `*-impl` 时）
    - `standards/base-integration.md`（状态为「适用」时）
 <!-- arch:monolith -->
    - `standards/architecture-boundary.md`
@@ -112,7 +112,7 @@ description: >-
 进入步骤 6 前还须阅读：同模块已有 `*Test.java`、详设 §8 列出的类（增量场景）。
 
 <!-- arch:microservices -->
-**进入对应编码层前**按需读取 [layer-guides.md](references/layer-guides.md) 对应章节（Mapper / Service / BFF / Client）及 [guard-domain-boundary-guide.md](../detail-design/references/guard-domain-boundary-guide.md)。
+**进入对应编码层前**按需读取 [layer-guides.md](references/layer-guides.md) 对应章节（Mapper / Service / Controller / Client）及 [guard-domain-boundary-guide.md](../detail-design/references/guard-domain-boundary-guide.md)。
 <!-- arch:monolith -->
 **进入对应编码层前**按需读取 [layer-guides.md](references/layer-guides.md) 对应章节（Mapper / Service / Controller / Client）及 [guard-domain-boundary-guide.md](../detail-design/references/guard-domain-boundary-guide.md)。
 <!-- arch:end -->
@@ -159,16 +159,14 @@ description: >-
 2. **详设**（用户 `@` 优先）：
    - `docs/design/{Epic编号}/DD-{Story编号}-*.md`
    - 无迭代：按路径模式 `docs/design/**/DD-{Story编号}-*.md` 查找（多命中则问用户）
+3. **OpenAPI**（实现范围含 HTTP 接口时必备）：
 <!-- arch:microservices -->
-3. **OpenAPI**（实现范围**含 BFF HTTP** 时必备；仅域 Service 可跳过并注明）：
+   - 按画像 §3.9 分别定位涉及的对外与内部 HTTP 契约
 <!-- arch:monolith -->
-3. **OpenAPI**（实现范围**含对外 HTTP 接口**时必备；仅 Service 可跳过并注明）：
+   - `docs/api/{制品标识}/openapi.yaml`（多端按 tag 区分）
 <!-- arch:end -->
-<!-- arch:microservices -->
-   - `docs/api/{服务标识}/openapi.yaml`（C 端）
-   - `docs/api/{服务标识}/openapi.yaml`（B 端）
    - 从详设 §5 AC→API 映射定位**当前 Story** 的 operation
-4. **schema**：`docs/schema/{服务标识}/schema.md`（推荐，缺失可降级）
+4. **schema** 按画像 §3.9 定位（推荐，缺失可降级）
 
 **跨 Story BR**：按编号查找并加载被引用 Story 的 BR 段落。
 
@@ -185,20 +183,15 @@ description: >-
 
 无法终判 → **阻断类提问**。预判与终判不一致时以终判为准，汇总说明。
 
-<!-- arch:monolith -->
-   - `docs/api/{制品标识}/openapi.yaml`（C 端、B 端接口在同一份里按 tag 区分）
-
-<!-- arch:end -->
 #### 路径映射（本仓库）
 
 | 类型 | 路径 |
 |------|------|
 <!-- arch:microservices -->
 | 服务契约 | `{project}-{domain-a}/{domain-a}-api/src/main/java/` — 远程客户端/接口（按画像 P-2）、DTO、域错误码枚举 `{Domain}ErrorCode` |
-| 领域微服务实现 | `{project}-{domain-a}/{domain-a}-impl/` — 独立启动类、内部远程入口（内部 Controller 或 RPC Provider）、`facade`、`service`、`client` |
+| 领域微服务实现 | `{project}-{domain-a}/{domain-a}-impl/` — 独立启动类、对外 Controller（如有）、内部远程入口（内部 Controller 或 RPC Provider）、`facade`、`service`、`client` |
 | 持久化与迁移 | `*-impl/infrastructure/`（DO、持久化访问层，按画像 P-3）+ `*-impl/src/main/resources/db/migration/` |
-| App BFF | `{project}-bff-app/` — 独立启动；对外 Controller、鉴权 Filter、下游远程客户端封装 |
-| Admin BFF | `{project}-bff-admin/` — 独立启动；对外 Controller、鉴权、下游远程客户端封装 |
+| 独立 BFF（如有） | 按画像 §二 定位对外 Controller、鉴权与下游客户端 |
 | 网关（可选） | `{project}-gateway/` — 路由转发、清理外部伪造请求头、拦截内部路径（按画像 P-5） |
 | 单元测试 | 各服务 `*-impl/src/test/java/` |
 | 入口 API 测试 | 各 BFF 或领域服务 `src/test/java/` — `@WebMvcTest` / MockMvc |
@@ -221,7 +214,7 @@ description: >-
 | 类型 | 动作 |
 |------|------|
 <!-- arch:microservices -->
-| **阻断** | 错误码未定义；AC 与接口契约业务语义冲突；详设与契约字段/错误码不一致；权限不明；无 schema 且无 §8 持久化设计；含对外/内部 HTTP 但 OpenAPI 缺失 → 提问或建议 detail-design；**详设 §8 在 BFF 与领域服务重复同职责工具类** → 回溯 detail-design；**画像 §5.4 第一档（P-1~P-4）或本 Story 命中的第二档（P-5、P-6、E-1~E-7）仍为 `[TBD]`** → 阻断请用户拍板回写画像；**画像 §5.4 P-3 的主键或删除结论仍为 `[TBD]`** → 阻断；**重复造公共库已有的响应/异常/工具类**（对齐画像 §3.7）→ 阻断；**要用的中间件在画像 §3.10 登记为 `[TBD]` 或没有登记** → 阻断问人并回写 §3.10，不凭经验加依赖或另写封装；**不写实现代码** |
+| **阻断** | 错误码未定义；AC 与接口契约业务语义冲突；详设与契约字段/错误码不一致；权限不明；无 schema 且无 §8 持久化设计；含对外/内部 HTTP 但 OpenAPI 缺失 → 提问或建议 detail-design；**详设 §8 在 入口与领域层重复同职责工具类** → 回溯 detail-design；**画像 §5.4 第一档（P-1~P-4）或本 Story 命中的第二档（P-5、P-6、E-1~E-7）仍为 `[TBD]`** → 阻断请用户拍板回写画像；**画像 §5.4 P-3 的主键或删除结论仍为 `[TBD]`** → 阻断；**重复造公共库已有的响应/异常/工具类**（对齐画像 §3.7）→ 阻断；**要用的中间件在画像 §3.10 登记为 `[TBD]` 或没有登记** → 阻断问人并回写 §3.10，不凭经验加依赖或另写封装；**不写实现代码** |
 <!-- arch:monolith -->
 | **阻断** | 错误码未定义；AC 与接口契约业务语义冲突；详设与契约字段/错误码不一致；权限不明；无 schema 且无 §8 持久化设计；含对外 HTTP 但 OpenAPI 缺失 → 提问或建议 detail-design；**详设 §8 在 Controller 层与 Service 层、或两个模块里重复同职责工具类，或引用其他模块的内部实现** → 回溯 detail-design；**画像 §5.4 第一档（P-1~P-4）或本 Story 命中的第二档（P-5、P-6、E-1~E-7）仍为 `[TBD]`** → 阻断请用户拍板回写画像；**画像 §5.4 P-3 的主键或删除结论仍为 `[TBD]`** → 阻断；**重复造公共库或基座已有的响应/异常/工具类与通用能力**（对齐画像 §3.7 与 `standards/base-integration.md`）→ 阻断；**要用的中间件在画像 §3.10 登记为 `[TBD]` 或没有登记** → 阻断问人并回写 §3.10，不凭经验加依赖或另写封装；**不写实现代码** |
 <!-- arch:end -->
@@ -262,10 +255,10 @@ description: >-
 1. DO/Entity + 持久化访问层（详设 §6 要求新表/查询时，按画像 §5.4 P-3）
    - 新/改表：Flyway 落盘到**本服务** `{service}-impl/src/main/resources/db/migration/V{n}__{Story}.sql`（严禁修改已合并脚本）；
      若本服务持久化单测另维护 `src/test/resources/schema.sql`，确保与本服务 Flyway 结果逐表同构（见 schema-conventions §1.4）
-2. *-api：DTO、远程契约客户端/接口（按画像 P-2）、域错误码枚举
+2. *-api（涉及远程契约时）：DTO、远程契约客户端/接口（按画像 P-2）、域错误码枚举
 3. Service（域规则、状态机；本地 `@Transactional` 仅限本服务单库）
-4. Facade + 领域服务内部远程入口（内部 Controller 或 RPC Provider，按 P-2 / P-5）
-5. BFF Controller + Request/Response VO + 下游远程客户端封装
+4. Facade + 领域服务内部远程入口（如有）（内部 Controller 或 RPC Provider，按 P-2 / P-5）
+5. 涉及对外 HTTP 时，按详设实现入口 Controller 和 Request/Response VO
 6. 网关路由 / 本服务配置（仅 Story 明确要求时；单服务测试 profile 须关闭服务发现，按 E-1）
 <!-- arch:monolith -->
 1. DO/Entity + 持久化访问层（详设 §6 要求新表/查询时，按画像 §5.4 P-3）
@@ -297,7 +290,7 @@ description: >-
 <!-- arch:microservices -->
 | Service / Facade | 各服务 `*-impl/src/test/java/*ServiceTest` | 真实 HTTP/RPC、真实 DB |
 | 内部远程入口 | 本服务 `*-impl/src/test/java/`（HTTP 入口可用 `@WebMvcTest` Mock Service） | 暴露到公网网关、吞异常 |
-| BFF API | `{project}-bff-*/src/test/java/*ControllerTest` — `@WebMvcTest` + Mock 下游远程客户端 | 依赖 `*-impl` 或断言下游库 |
+| 对外 HTTP | 入口所在服务的 `*ControllerTest`，`@WebMvcTest` + Mock 本地应用层或远程客户端 | 依赖其他服务实现或断言数据库 |
 | 单服务集成 | 各微服务 `src/test/java/`（`{Scenario}IT`/`*ScenarioIT`） | 依赖真实下游微服务或真实注册中心；本卡测试规格列出的随卡写；跨卡链路归 `integration-test-design` 收尾复核 |
 
 <!-- arch:monolith -->
@@ -434,7 +427,7 @@ mvn -B -o verify -pl {target-module} "-Dit.test={本卡新增/受影响IT}"
 ## URL 合规规则
 
 <!-- arch:microservices -->
-对外完整路径（经 API 网关路由至 BFF；前缀以画像 §六 为准，下面是模板示例）：
+对外完整路径按画像 §六 与对外契约确定。以下为独立 BFF 示例。
 
 ```text
 /api/v1/{project}/app/{resource}     # C 端 {project}-bff-app
@@ -460,7 +453,7 @@ mvn -B -o verify -pl {target-module} "-Dit.test={本卡新增/受影响IT}"
 | resource | OpenAPI paths 末段（与详设 §5 一致） |
 
 <!-- arch:microservices -->
-**整改须同步**：BFF `*Controller`、`@WebMvcTest` 请求 path、**当前 Story** 详设与 OpenAPI。
+**整改须同步**：对外 `*Controller`、`@WebMvcTest` 请求 path、**当前 Story** 详设与 OpenAPI。
 <!-- arch:monolith -->
 **整改须同步**：`*Controller`、`@WebMvcTest` 请求 path、**当前 Story** 详设与 OpenAPI。
 <!-- arch:end -->

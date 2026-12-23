@@ -41,9 +41,9 @@
 
 | 项 | 值 |
 |----|-----|
-| 契约文件 | `docs/handoff/openapi/{后端BFF服务标识}.yaml`（从后端同步，**前端不修改**） |
+| 契约文件 | `docs/handoff/openapi/{契约标识}.yaml`（沿用后端发布的服务或制品标识，多份按实际文件列出，前端只读） |
 | 契约版本 | `docs/handoff/VERSION`（tag 或 commit SHA；待补时填 `TBD`） |
-| baseUrl | `{如 /api/v1/{project}/app}`（与 OpenAPI `servers` 一致） |
+| baseUrl | `{如 /api/v1/{project}/app}`（按对应契约的 `servers` 分别填写） |
 | 成功判据 | `{如 response.code === 200，或按后端画像 §3.7 约定}` |
 | 鉴权 | `{如 Authorization: Bearer <token>}` |
 
@@ -62,7 +62,7 @@
 | 层级 | 来源 | 前端处理 |
 |------|------|----------|
 | 系统层 | 后端系统错误码（401 / 403 / 500 等） | 401 重新登录 / 其余通用提示 |
-| BFF 守卫层 | 后端守卫错误码（见后端画像 §3.7） | Toast 展示服务端提示 |
+| 入口 守卫层 | 后端守卫错误码（见后端画像 §3.7） | Toast 展示服务端提示 |
 | 领域业务层 | 按微服务号段路由（见后端画像 §3.7） | 按 Story AC 展示 `message` 或特定交互 |
 
 详见后端线 `backend/reference/exception-and-result.md`（两线同用本模板时；只接前端线时以后端团队给的错误码说明为准）。

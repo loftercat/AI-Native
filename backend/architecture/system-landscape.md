@@ -38,7 +38,7 @@
 <!-- arch:end -->
 
 <!-- arch:microservices -->
-**核心关系图**：用一张 text/Mermaid 图画出 端 → API 网关 → BFF → 领域微服务 → 外部系统 的调用拓扑。
+**核心关系图**按实际部署画出调用方、入口、业务服务与外部系统。
 <!-- arch:monolith -->
 **核心关系图**：用一张 text/Mermaid 图画出 端 → 制品（Controller → 业务模块）→ 外部系统 的调用拓扑。
 <!-- arch:end -->
@@ -48,9 +48,9 @@
 <!-- arch:microservices -->
 ## 二、服务清单与数据归属
 
-服务表是 Story 拆卡（`affected_modules`）、详设（服务归属与契约路径判定）、集成测试（独立 DB 归属）与 bugfix（责任服务定位）的判定依据，必须与实际微服务工程一一对应。
+服务表是 Story 拆卡（`affected_modules`）、详设（服务归属与契约路径判定）、集成测试（数据归属）与 bugfix（责任服务定位）的判定依据，必须与实际微服务工程一一对应。
 
-> **架构底线**：每个微服务独立启动、独立数据库（各自管自己的表，严禁跨服务连表 JOIN、跨服务外键与跨域本地 `@Transactional`）；服务间严禁直接依赖对方 `*-impl` 内部代码。
+> 按实际服务增删示例行，服务标识唯一。入口和领域职责见 [standards/architecture-boundary.md](../standards/architecture-boundary.md)。
 
 | 服务 | 服务标识（简称） | 仓库 / 路径 | 职责与数据归属（独占表） | 默认端口 | 对外 / 对内契约路径 |
 |------|------------------|-------------|--------------------------|----------|---------------------|
@@ -91,13 +91,13 @@
 ### 3.1 架构约束
 
 <!-- arch:microservices -->
-逐条列出硬约束：微服务独立部署、API 网关 + BFF + 领域微服务分层、数据归属隔离、内部接口防外泄底线。Rule（`rules/`）是权威来源时本节只给概览并指过去。
+根据项目事实填写下表。入口与领域职责见 [standards/architecture-boundary.md](../standards/architecture-boundary.md)。
 
 | 约束 | 说明 |
 |------|------|
-| 服务独立 | 每个 BFF 与领域微服务独立启动、独立打包、独立数据源 |
-| 对外入口 | 对外 HTTP 仅由网关路由至 BFF；领域服务只暴露内部远程接口（具体协议见 §5.4 P-2） |
-| 数据隔离 | 每服务独立 DB 与迁移脚本；严禁跨服务 JOIN、跨服务外键与跨域本地 `@Transactional` |
+| 服务独立 | 按 §二 列出独立部署单元及制品内模块 |
+| 对外入口 | {按调用方写明入口服务、路由与鉴权位置，无对外 HTTP 时注明不适用} |
+| 数据隔离 | 有业务数据的服务独立管理数据库与迁移脚本，严禁跨服务 JOIN、跨服务外键与跨域本地 `@Transactional` |
 | 内部安全 | 严禁依赖进程内不可达假设；严禁直信来自公网的身份/内部请求头（具体方案见 §5.4 P-5） |
 
 <!-- arch:monolith -->
@@ -114,7 +114,7 @@
 ### 3.2 模块与包结构
 
 <!-- arch:microservices -->
-包结构概览（权威来源为 `standards/coding.md` 与 `standards/project-layout.md`）。写清：网关/BFF/领域服务（`*-api` + `*-impl`）的目录职责、`*-impl` 内部分层（接口入口/facade/service/client/infrastructure 等）、基础包根 `{basePackage}`。
+包结构概览（权威来源为 `standards/coding.md` 与 `standards/project-layout.md`）。写清：实际入口与领域服务（`*-api` + `*-impl`）的目录职责、`*-impl` 内部分层（接口入口/facade/service/client/infrastructure 等）、基础包根 `{basePackage}`。
 <!-- arch:monolith -->
 包结构概览（权威来源为 `standards/coding.md` 与 `standards/project-layout.md`）。写清：制品与各业务模块的目录职责、模块内部分包（`api / controller / service / dal`）、基础包根 `{basePackage}`。
 <!-- arch:end -->
@@ -137,7 +137,7 @@
 ### 3.4 依赖方向
 
 <!-- arch:microservices -->
-用 text 图画出 网关 → BFF →（远程契约 `*-api`）→ 领域服务入口 → facade → service / client → infrastructure 的依赖方向；强调严禁跨服务依赖 `*-impl`。
+画出实际入口到业务实现的依赖方向，区分制品内模块调用与跨服务远程契约。
 <!-- arch:monolith -->
 用 text 图画出 制品 → 业务模块（controller → service → dal）、模块 → 其他模块 `api/` 的依赖方向；强调严禁依赖其他模块的 `service/` 与 `dal/`。
 <!-- arch:end -->
@@ -147,8 +147,8 @@
 <!-- arch:microservices -->
 | 服务 / 类别 | 部署形态 | 实例数与伸缩 | 独立数据库 | 备注 |
 |-------------|----------|--------------|------------|------|
-| 网关 / BFF | 独立容器 / 进程 | 多实例无状态 | 无 | 外部流量入口 |
-| 领域微服务 | 独立容器 / 进程 | 多实例无状态 | 每服务独立库 | 定时任务须防重叠（见 §5.4 E-6） |
+| 网关 / 独立 BFF（如有） | 独立容器 / 进程 | 多实例无状态 | 无 | 外部流量入口 |
+| 领域微服务 | 独立容器 / 进程 | 多实例无状态 | {独立库或无} | 定时任务须防重叠（见 §5.4 E-6） |
 
 <!-- arch:monolith -->
 | 制品 | 部署形态 | 实例数与伸缩 | 数据库 | 备注 |
@@ -163,7 +163,7 @@
 
 | 调用方 | 被调方 | 通信方式（同步/异步） | 协议/主题（对齐 §5.4 P-2 / E-2） | 关键接口/事件 | 失败处理 / 一致性（对齐 §5.4 E-3） |
 |--------|--------|----------------------|----------------------------------|---------------|-------------------------------------|
-| `{project}-bff-app` | `{project}-{domain-a}` | 同步 | 按 P-2 | `{核心操作}` | 超时重试限制，错误按 P-4 处理 |
+| `{调用服务}` | `{project}-{domain-a}` | 同步 | 按 P-2 | `{核心操作}` | 超时重试限制，错误按 P-4 处理 |
 | `{project}-{domain-a}` | `{project}-{domain-b}` | 同步 / 异步 | 按 P-2 / E-2 | `{跨服务操作}` | 按 E-3 选定的一致性方案 |
 
 > **Skill 结论**：单服务集成测试 `*IT` 必须把上表中所有进程外下游服务视为外部依赖做模拟隔离（见 `standards/integration-testing.md`）。
@@ -217,7 +217,7 @@
 | 区间 / 前缀 | 责任服务 | 定义位置 |
 |-------------|----------|----------|
 | `{系统码区间}` | 通用与网关/入口层 | `{公共库}` → `{SystemErrorCode}` |
-| `{守卫码区间}` | BFF 入口守卫 | `{project}-common` → `{GuardErrorCode}` |
+| `{守卫码区间}` | 入口守卫 | `{project}-common` → `{GuardErrorCode}` |
 | `{号段 A}` | `{project}-{domain-a}` | `{domain-a}-api` → `{DomainAErrorCode}` |
 | `{号段 B}` | `{project}-{domain-b}` | `{domain-b}-api` → `{DomainBErrorCode}` |
 
@@ -240,8 +240,8 @@
 | 类型 | 路径 | 说明 |
 |------|------|------|
 <!-- arch:microservices -->
-| 对外 BFF OpenAPI | `docs/api/{bff服务标识}/openapi.yaml` | 每个 BFF 一份，供前端 `docs/handoff/` 同步 |
-| 内部服务间契约 | 按 §5.4 P-2：HTTP 为 `docs/api/{领域服务标识}/openapi.yaml`；RPC 为 `*-api` 接口定义 / `.proto` | 详设阶段同步维护，供调用方对照开发 |
+| 对外 OpenAPI | `docs/api/{服务标识}/openapi.yaml` | 按对外契约所属服务维护，供前端 handoff 同步 |
+| 内部服务间契约 | {按 §5.4 P-2 登记内部 HTTP 契约路径或 RPC 接口定义} | 与对外契约分文件维护，仅供内部调用 |
 | 异步事件契约 | 按 §5.4 E-4（如 `docs/api/{服务标识}/asyncapi.yaml` 或 `*-api` 事件 DTO） | 接入异步消息后维护 |
 | 表结构与设计 DDL | `docs/schema/{服务标识}/schema.md` 与 `docs/schema/{服务标识}/ddl/` | 与服务标识一致；运行时迁移脚本落各服务 `{service}-impl/src/main/resources/db/migration/` |
 
@@ -318,7 +318,7 @@
 
 <!-- arch:microservices -->
 > 跨服务 bug 复现策略与端到端调用链的权威来源见 [bugfix Skill](../skills/bugfix/SKILL.md)（编号 `§4.7` 不可改）。
-> **责任服务速查**：优先按链路追踪号（见 §5.4 E-7）与失败 `code` 号段（见 §3.7）定位责任服务——鉴权失败 → 网关/BFF 鉴权层，入口参数校验失败 → BFF 守卫，业务码按号段路由到对应领域微服务；单服务内复现不出时转跨服务联调/黑盒排查。
+> **责任服务速查**：优先按链路追踪号（见 §5.4 E-7）与失败 `code` 号段（见 §3.7）定位责任服务——鉴权失败 → 实际鉴权层，入口参数校验失败 → 入口服务守卫，业务码按号段路由到对应领域微服务；单服务内复现不出时转跨服务联调/黑盒排查。
 
 <!-- arch:monolith -->
 > bug 复现策略与端到端调用链的权威来源见 [bugfix Skill](../skills/bugfix/SKILL.md)（编号 `§4.7` 不可改）。
@@ -340,7 +340,7 @@
 | 核心框架 | `{框架}` | `{版本}` | 如 Spring Boot，启动方式见 §二 |
 <!-- arch:end -->
 <!-- arch:microservices -->
-| 数据库 | `{数据库}` | `{版本}` | 如 MySQL 8.0；每服务独立实例/库 |
+| 数据库 | `{数据库}` | `{版本}` | 如 MySQL 8.0；按 §二 登记实际用库的服务 |
 <!-- arch:monolith -->
 | 数据库 | `{数据库}` | `{版本}` | 如 MySQL 8.0；一个库，表按模块归属 |
 <!-- arch:end -->
@@ -425,10 +425,9 @@
 <!-- arch:microservices -->
 | 前缀 | 服务 | 调用方 |
 |------|------|--------|
-| `/api/v1/{project}/app/` | `{project}-bff-app`（经 API 网关路由） | C 端 |
-| `/api/v1/{project}/admin/` | `{project}-bff-admin`（经 API 网关路由） | B 端 |
+| `{对外前缀}` | `{服务标识}`（注明路由方式） | {调用方} |
 
-> 对外 OpenAPI：`docs/api/{bff服务标识}/openapi.yaml` 分目录维护；内部接口前缀与防外泄规则见 §5.4 P-5；响应判成功规则见 §3.7（P-4）。
+> 契约路径见 §3.9，内部接口隔离见 §5.4 P-5，成功判据见 §3.7。无对外 HTTP 时本节写「不适用」。
 
 <!-- arch:monolith -->
 | 前缀 | 承载方 | 调用方 |

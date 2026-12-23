@@ -92,6 +92,7 @@ description: >-
 <!-- arch:monolith -->
 | 文件存在、零 Tab、结构合法且全量 `$ref` 零悬空 | 运行 `python scripts/openapi_ops.py --check docs/api/{制品标识}/openapi.yaml`（零三方依赖，一站式校验 Tab / `$ref` / `operationId` / `x-stories`） |
 <!-- arch:end -->
+| 发布范围 | 按画像 §3.9 核对整份契约，仅发布供目标前端使用的对外接口。混有内部接口时阻断，交 `detail-design` 分离契约 |
 | 每个 operation 有 `operationId` 且**文档内全局唯一** | 缺失/重复 → 阻断，提示回 `detail-design` 补 |
 | 每个 operation 有 `x-stories`（行内数组） | 缺失或块状写法 → 阻断（索引无法生成） |
 | `info.description` 含全局约定 | 至少覆盖 Result 语义、错误码分段，以及画像里本项目实际有的约定（对外 ID、幂等、额度等，画像没有的不要求）；缺必需项 → 阻断 |

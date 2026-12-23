@@ -44,7 +44,7 @@
 **解决什么问题**：测试环境与生产 MySQL 的**保真度**——H2 只近似 MySQL，会漏掉 XML SQL / 事务 / 约束的真实行为，导致测试误报或漏报。
 
 <!-- arch:microservices -->
-**微服务下每服务独立数据库事实（已取消 H2）**：
+**按画像 §二 确定各服务的数据库与迁移目录**
 <!-- arch:monolith -->
 **单体集成测试按画像 §二 确定数据库与迁移目录**
 <!-- arch:end -->
@@ -79,7 +79,7 @@
 |----|------|-----|
 | 单元测试 | Service/Facade/Converter（Mock Mapper） | **无 DB**（0 依赖） |
 <!-- arch:microservices -->
-| BFF API 测试 | `@WebMvcTest` / Mock `XxxApi` | **无 DB** |
+| 入口 API 测试 | `@WebMvcTest` / Mock 应用层或远程客户端 | **无 DB** |
 <!-- arch:monolith -->
 | Controller API 测试 | `@WebMvcTest` / Mock 本模块 Service | **无 DB** |
 <!-- arch:end -->
@@ -240,7 +240,7 @@ test-spec-alignment（已落地）    integration-test-design（决策 + 指南 
 ```
 
 <!-- arch:microservices -->
-- `feature-coding` 只负责 Story 范围的单元/BFF API 测试；涉及**关键链路集成测试**时切换到本 Skill
+- `feature-coding` 只负责 Story 范围的单元/入口 API 测试；涉及**关键链路集成测试**时切换到本 Skill
 <!-- arch:monolith -->
 - `feature-coding` 只负责 Story 范围的单元/Controller API 测试；涉及**关键链路集成测试**时切换到本 Skill
 <!-- arch:end -->

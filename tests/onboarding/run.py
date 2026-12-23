@@ -261,6 +261,11 @@ def scene_existing(r: Runner) -> None:
     rc, out = r.project_cmd(p, "check")
     check(s, "§二 端口和契约路径待定不报职责缺失",
           rc == 0 and "「职责」还是 [TBD]" not in out, out[:600])
+    first = row(filled, "| 制品 |")
+    broken = filled.replace(first, first + "\n" + first.replace("`", ""))
+    profile.write_text(broken, encoding="utf-8")
+    rc, out = r.project_cmd(p, "check")
+    check(s, "单体制品标识去掉反引号后仍应唯一", rc == 1 and "标识" in out and "重复" in out)
     profile.write_text(confirmed, encoding="utf-8")
     for script in ("epic_registry.py --write", "gen_code_map.py --write"):
         rc, out = r.run([str(r.bin / "python3"), *f"AI-Native/backend/scripts/{script}".split()], cwd=p)
@@ -306,6 +311,106 @@ def scene_arch_kept(r: Runner) -> None:
     st = json.loads(rd(new / ".ai-native" / "onboard.json") or "{}")
     check(s, "状态里的架构形态与装上的内容一致（都是单体）",
           st.get("pack") == "monolith" and st.get("arch") in ("modular-monolith", "monolith"), f"arch={st.get('arch')} pack={st.get('pack')}")
+
+    # 先安装，再补充基座位置。宿主没有部署依据，保持未决。
+    late = ws / "late"
+    late.mkdir()
+    r.onboard("--target", str(late), "--agent", "none", "--base", "none")
+    shutil.copyfile(FIX / "base/demo-platform/AI-Native/backend/architecture/system-landscape.md", lf)
+    rc, out = r.project_cmd(late, "draft", "--base", str(ws / "demo-platform"))
+    state = json.loads(rd(late / ".ai-native/onboard.json"))
+    check(s, "补充基座不会改变已安装的结构或替宿主决定架构",
+          rc == 0 and state["pack"] == state["arch"] == "microservices" and state["arch_open"]
+          and "架构形态" in state["pending"] and "模块化单体" not in out, out[-300:])
+    legacy = late / ".ai-native/onboard.json"
+    state.update({"arch_src": "基座", "arch_open": False})
+    state["pending"]["架构形态"] = hashlib.sha256(b"microservices").hexdigest()
+    legacy.write_text(json.dumps(state), encoding="utf8")
+    rc, out = r.project_cmd(late, "confirm", "--accept", "架构形态")
+    check(s, "旧版基座推断不能直接采纳", rc == 2 and "缺少可采纳的候选" in out, out[-300:])
+    rc, out = r.project_cmd(late, "draft")
+    state = json.loads(rd(legacy))
+    check(s, "旧版草稿的架构恢复未决，保留已安装模板", rc == 0 and state["arch_open"] and state["arch_src"] == "默认"
+          and state["pending"]["架构形态"] == "open" and state["pack"] == "microservices", out[-300:])
+    r.project_cmd(late, "confirm", "--set", "架构形态=微服务", "--source", "架构形态=应用设计 §一")
+    state = json.loads(rd(legacy))
+    state["arch_src"] = "基座"
+    legacy.write_text(json.dumps(state), encoding="utf8")
+    rc, out = r.project_cmd(late, "draft")
+    state = json.loads(rd(legacy))
+    check(s, "旧版已有宿主答复则保留原决定与来源", rc == 0 and state["arch_src"] == "指定"
+          and state["decisions"]["架构形态"]["source"] == "应用设计 §一" and "架构形态" not in state["pending"])
+    rc, out = r.onboard("--target", str(late), "--agent", "none", "--base", str(ws / "demo-platform"))
+    state = json.loads(rd(late / ".ai-native/onboard.json"))
+    check(s, "重装复用已确认的宿主架构", rc == 0 and state["arch"] == state["pack"] == "microservices"
+          and "架构形态" not in state["pending"] and not state["arch_open"], out[-300:])
+
+    switch = ("--target", str(late), "--arch", "monolith", "--agent", "none", "--preset")
+    before = {f: f.read_bytes() for f in late.rglob("*") if f.is_file()}
+    rc, out = r.onboard(*switch, "feign-mybatis")
+    check(s, "预设与切换目标冲突时不改项目文件", rc != 0 and "预设与宿主架构不符" in out
+          and before == {f: f.read_bytes() for f in late.rglob("*") if f.is_file()}, out[-300:])
+    rc, out = r.onboard(*switch, "monolith-mybatis")
+    check(s, "纠正预设后可以直接重试", rc == 0 and json.loads(rd(legacy))["pack"] == "monolith"
+          and "| 类型 | 标识（简称）" in landscape(late), out[-300:])
+
+    supplied = ws / "supplied"
+    supplied.mkdir()
+    r.onboard("--target", str(supplied), "--agent", "none", "--base", "none")
+    conv = supplied / "design.md"
+    with_template_rows(FIX / "conv-v1.md", conv, {"架构形态": "微服务", "P-2": "OpenFeign（HTTP）", "基座": "无"})
+    rc, out = r.project_cmd(supplied, "draft", "--conventions", str(conv))
+    state = json.loads(rd(supplied / ".ai-native/onboard.json"))
+    check(s, "后补的项目约定足以确定架构时不重复确认", rc == 0 and state["arch_src"] == "技术约定"
+          and not state["arch_open"] and "架构形态" not in state["pending"], out[-400:])
+
+
+def scene_service_table(r: Runner) -> None:
+    """服务表格式、混合入口、手写内容保护。"""
+    s = "微服务入口与画像表格"
+    p = r.root / "entries"
+    p.mkdir()
+    rc, out = r.onboard("--target", str(p), "--agent", "none", "--arch", "microservices", "--base", "none")
+    ai = p / "AI-Native/backend"
+    profile = ai / "architecture/system-landscape.md"
+    boundary = rd(ai / "standards/architecture-boundary.md")
+    check(s, "入口按实际职责确定，保留独立 BFF 和同服务入口两种写法",
+          rc == 0 and "对外 HTTP 只在 BFF" not in rd(p / "AGENTS.md") and "独立 BFF" in boundary
+          and "本服务的应用层" in boundary and "内部接口" in boundary)
+    original = rd(profile)
+    header = row(original, "| 服务 | 服务标识")
+    sep = "|:---|---:|:---:|---|---|---|"
+    rows = [
+        "| 网关 | `edge` | edge/ | [TBD] | — | — |",
+        r"| 服务 | orders | orders/ | 对外查询 \| 内部消费 | [TBD] | docs/api/orders/openapi.yaml |",
+        "| BFF | app-bff | app/ | 聚合 | 8000 | docs/api/app-bff/openapi.yaml |",
+        "| 任务 | worker | worker/ | 异步处理 |  |  |",
+    ]
+    table = "\n".join([header, sep] + rows)
+    valid = re.sub(re.escape(header) + r"(?:\n\|[^\n]*)+", lambda _: table, original, count=1)
+    profile.write_text(valid.replace("异步处理", "`[待确认]` 异步处理"), encoding="utf8")
+    rc, out = r.project_cmd(p, "confirm", "--accept", "P-1,P-2,P-3,对外响应形态,内部调用响应形态,下游错误码策略")
+    check(s, "首行职责可见，混合入口、对齐分隔符、转义竖线与待定端口可通过",
+          rc == 0 and "有 1 个服务 / 模块" in out and table in rd(profile) and out.count("== 接入自检 ==") == 1, out[-400:])
+    check(s, "确认后移除行内标记并保留末尾空列", row(rd(profile), "| 任务 | worker |") == rows[-1])
+    valid = rd(profile)
+    for old, new, cause in ((sep + "\n", "", "分隔行"), (sep, "|---|---|", "分隔行"),
+                            (rows[1], "\n" + rows[1], "空行"),
+                            ("| 8000 |", "|", "6 列"), ("| worker |", "| edge |", "重复"),
+                            ("| worker |", "|  |", "缺少服务 / 模块标识")):
+        bad = valid.replace(old, new, 1)
+        profile.write_text(bad, encoding="utf8")
+        rc, out = r.project_cmd(p, "check")
+        check(s, f"画像表格错误定位并保留原文（{cause}）", rc == 1 and "画像 §二 第" in out
+              and cause in out and "Traceback" not in out and rd(profile) == bad, out[-360:])
+        if not new:
+            rc, out = r.project_cmd(p, "draft")
+            check(s, "缺分隔行时禁止重写数据", rc != 0 and "分隔行" in out and rd(profile) == bad)
+            rc, out = r.project_cmd(p, "confirm", "--set", "P-2=RestClient")
+            check(s, "确认前检出表格损坏，不覆盖画像", rc == 2 and "分隔行" in out and rd(profile) == bad)
+    profile.write_text(valid, encoding="utf8")
+    rc, out = r.project_cmd(p, "check")
+    check(s, "补回分隔行后通过并保留第一条服务", rc == 0 and "有 1 个服务 / 模块" in out and table in rd(profile))
 
 
 def scene_template(r: Runner) -> None:
@@ -1242,6 +1347,9 @@ def scene_lines(r: Runner) -> None:
     check(s, "只接前端：完成提示按前端技能说，不提后端技能和脚本",
           "frontend-story-splitting" in out and "journey-scenario-design" not in out and "epic_registry" not in out, out[-600:])
     check(s, "只接前端：项目根入口指向前端执行节奏规则", "frontend/rules/execution-cadence.md" in rd(fe / "AGENTS.md"))
+    fe_skill = rd(fe / "AI-Native/frontend/skills/frontend-story-splitting/SKILL.md")
+    check(s, "前端按发布标识与版本定位契约", "{契约标识}.yaml" in fe_skill and "{契约标识} @ `{VERSION}`" in fe_skill
+          and "只调 BFF" not in rd(fe / "AI-Native/frontend/rules/miniprogram-project.md"))
     check(s, "只接前端：项目根入口有「常用指令」，只有升级工作流一条、不提升级基座",
           "## 常用指令" in rd(fe / "AGENTS.md") and "升级工作流" in rd(fe / "AGENTS.md") and "升级基座" not in rd(fe / "AGENTS.md"))
     for folder in ("handoff", "requirements/E01", "design/E01"):
@@ -1564,12 +1672,19 @@ def scene_decisions(r: Runner) -> None:
     check(s, "基座惯例仅为候选，架构与发布模式须有项目依据",
           rc == 0 and {"架构形态", "P-1", "P-2", "P-3"} <= set(state()["pending"])
           and "confirmed" not in state() and "你们有现成的技术规范文档" not in out, out[-400:])
+    check(s, "基座的进程内调用不能决定宿主架构", state()["arch_open"] and state()["pack"] == state()["arch"] == "microservices"
+          and state()["pending"]["架构形态"] == "open" and "进程内" not in row(landscape(p), "| **P-2** |"))
+    rc, out = run("confirm", "--set", "架构形态=单体", "--set", "P-3=MyBatis-Plus，主键自增，软删除")
+    check(s, "P-3 缺 ORM 标签时在切换或写入前提示格式", rc == 2 and "ORM:" in out and "接入自检" not in out
+          and state()["arch_open"] and "P-3" in state()["pending"])
     rc, out = run("confirm", "--set", "P-1=")
     check(s, "空答案被拒绝，保留未决项", rc == 2 and "P-1" in state()["pending"])
     rc, out = run("confirm")
     check(s, "直接 confirm 不得放行候选", rc == 2 and "P-1" in out and "confirmed" not in state())
-    rc, out = run("confirm", "--accept", "架构形态,P-2", "--source", "架构形态=工程规格 §二",
-                  "--source", "P-2=工程规格 §三")
+    rc, out = run("confirm", "--set", "架构形态=单体", "--source", "架构形态=工程规格 §二")
+    check(s, "宿主架构明确后才按单体给出跨系统候选", rc == 2 and state()["pack"] == "monolith"
+          and "进程内" in row(landscape(p), "| **P-2** |") and state()["decisions"]["架构形态"]["source"] == "工程规格 §二")
+    rc, out = run("confirm", "--accept", "P-2", "--source", "P-2=工程规格 §三")
     check(s, "部分确认记录依据，只留下未决项",
           rc == 2 and "P-2" not in state()["pending"] and state()["decisions"]["P-2"]["source"] == "工程规格 §三")
     rc, out = run("draft")
@@ -1765,7 +1880,7 @@ def scene_decisions(r: Runner) -> None:
               rc == 1 and "基座接入规范与当前基座不一致" in out and "项目补充" in rd(bi), out[-420:])
 
 
-SCENES = [scene_decisions, scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_template, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
+SCENES = [scene_decisions, scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_service_table, scene_template, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
 
 
 def main() -> int:

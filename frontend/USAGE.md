@@ -36,9 +36,9 @@
 
 **核心原则**：
 
-1. **接口语义只认 OpenAPI**（`docs/handoff/openapi/{后端BFF服务标识}.yaml`）；前端不得发明字段/错误码
+1. **接口语义只认 OpenAPI**（`docs/handoff/openapi/{契约标识}.yaml`）；前端不得发明字段/错误码
 2. **每张前端 Story 必须点名本卡 `operationId`**，不能只丢整份 YAML
-3. **只调 BFF**（`baseUrl` 与成功判据以画像 §四 为准）；严禁直连后端领域微服务
+3. 接口调用遵循 `rules/miniprogram-project.md`，`baseUrl` 与成功判据见画像 §四。
 4. **性能**：setData 合并低频、`onUnload` 解绑监听/清定时器（见 `rules/miniprogram-performance.md`）
 5. **设计稿登记**：视觉项在 STORY-FE「设计稿」节登记稿件位置与状态；无稿才标 `UI: TBD`，不允许整卡视觉项全留空
 
@@ -68,7 +68,7 @@
 
 ```text
 1. Epic 编号：取自后端 docs/handoff/stories-index.md 中的 STORY-E{nn}-*（纯 UI 卡询问用户）
-2. 后端契约：docs/handoff/openapi/{后端BFF服务标识}.yaml
+2. 后端契约：docs/handoff/openapi/{契约标识}.yaml
 3. 契约版本：docs/handoff/VERSION（tag 或 commit SHA）
 4. 原型/设计稿：docs/prototype/（或 handoff 登记位置）
 ```
@@ -90,7 +90,7 @@
 
 | 输入 | 必须？ | 来源 | 说明 |
 |------|--------|------|------|
-| **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{后端BFF服务标识}.yaml` | 接口字段/错误码/examples 唯一真相；拆卡时检索本页 `operationId` |
+| **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{契约标识}.yaml` | 接口字段/错误码/examples 唯一真相；拆卡时检索本页 `operationId` |
 | **契约版本** | ✅ 必须 | `docs/handoff/VERSION` | tag 或 commit SHA；联调对齐 |
 | **Epic / PRD / 原型** | ✅ 必须有（至少其一） | `docs/requirements/epics/`、`docs/prototype/` | 用户价值与页面范围 |
 | **后端 Story 摘要** | ⭐ 强烈推荐 | 后端 `STORY-*` 的 §1 用户故事 + §2.3 前端职责 + 相关 AC/BR | 范围、职责边界、业务规则；**默认只读摘要，整卡作链接** |
@@ -106,7 +106,7 @@
 ## 契约
 | 项 | 值 |
 |----|-----|
-| OpenAPI 文件 | docs/handoff/openapi/{后端BFF服务标识}.yaml |
+| OpenAPI 文件 | docs/handoff/openapi/{契约标识}.yaml |
 | 契约版本 | {tag 或 commit SHA} |
 | baseUrl | {见画像 §四} |
 
@@ -138,7 +138,7 @@
 - §2.3 前端职责：{页面分支、跳转与交互}
 - 相关 AC：{AC 列表}
 
-契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
+契约：docs/handoff/openapi/{契约标识}.yaml @ {VERSION}
 本卡涉及的 operationId：{operationIdA}（{METHOD} /{path}）
 
 请拆出前端 Story STORY-FE-E{nn}-{序号}，AC 用 Given/When/Then，字段认 OpenAPI examples。
@@ -153,7 +153,7 @@
 输入：
 - Epic：EPIC-{Epic编号}-{slug}
 - 原型（交互稿）：docs/prototype/{原型文件}
-- 契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
+- 契约：docs/handoff/openapi/{契约标识}.yaml @ {VERSION}
 
 请拆「{页面能力}」前端 Story，在 openapi.yaml 中检索相关 operation，列出本卡 operationId 范围。
 设计稿已定稿的登记到「设计稿」节；后端 Story 尚未拆时标注「后端Story: TBD」。
@@ -175,7 +175,7 @@
 | 输入 | 必须？ | 来源 | 说明 |
 |------|--------|------|------|
 | **前端 Story** | ✅ 必须 | `docs/requirements/{Epic编号}/STORY-FE-*.md` | 含本卡 operationId 范围 |
-| **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{后端BFF服务标识}.yaml` | 读 schema/examples 设计状态机与字段展示 |
+| **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{契约标识}.yaml` | 读 schema/examples 设计状态机与字段展示 |
 | **契约版本** | ✅ 必须 | `docs/handoff/VERSION` | 与 Story 一致 |
 | **设计稿** | ◯ 按 Story 卡登记 | `docs/prototype/{稿件}` | 视觉参考；卡上 `UI: TBD` 项不可猜样式 |
 | **系统画像** | ✅ 必读 | `architecture/system-landscape.md` | 路由/分包/集成边界/成功判据 |
@@ -198,7 +198,7 @@
 /frontend-detail-design
 
 Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
-契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
+契约：docs/handoff/openapi/{契约标识}.yaml @ {VERSION}
 设计稿：@docs/prototype/{稿件文件}（按 STORY-FE「设计稿」节登记）
 
 请出 DD-FE-{Epic编号}-{序号}，含：
@@ -226,7 +226,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 |------|--------|------|------|
 | **前端 Story** | ✅ 必须 | `docs/requirements/{Epic编号}/STORY-FE-*.md` | AC + 本卡 operationId 范围 |
 | **前端详设** | ✅ 必须 | `docs/design/{Epic编号}/DD-FE-*.md` | 页面状态机、组件树、AC→operationId 映射 |
-| **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{后端BFF服务标识}.yaml` | 字段/错误码/examples；**不发明字段** |
+| **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{契约标识}.yaml` | 字段/错误码/examples；**不发明字段** |
 | **契约版本** | ✅ 必须 | `docs/handoff/VERSION` | 与 Story/详设一致 |
 | **系统画像** | ✅ 必读 | `architecture/system-landscape.md` | 分层/集成边界/成功判据 |
 | **Rule** | ✅ 必读 | `rules/miniprogram-project.md`、`rules/miniprogram-performance.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md` | 目录/性能/请求/错误 |
@@ -255,7 +255,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 ```text
 /frontend-story-splitting
 后端 Story：STORY-{Epic编号}-{序号}（摘要：{业务意图与前端职责}）
-契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
+契约：docs/handoff/openapi/{契约标识}.yaml @ {VERSION}
 operationId：{operationIdA}
 拆 STORY-FE-{Epic编号}-{序号}，AC 用 Given/When/Then，字段认 OpenAPI examples。
 ```
@@ -265,7 +265,7 @@ operationId：{operationIdA}
 ```text
 /frontend-detail-design
 Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
-契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
+契约：docs/handoff/openapi/{契约标识}.yaml @ {VERSION}
 设计稿：@docs/prototype/{稿件文件}
 出 DD-FE-{Epic编号}-{序号}，含页面状态机 + AC→operationId 映射表 + 错误展示 + 性能关注。
 ```
@@ -276,7 +276,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 /frontend-feature-coding 实现 STORY-FE-{Epic编号}-{序号}
 @docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 @docs/design/{Epic编号}/DD-FE-{Epic编号}-{序号}-{slug}.md
-契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {VERSION}
+契约：docs/handoff/openapi/{契约标识}.yaml @ {VERSION}
 仅实现本卡 operationId：{operationIdA}；不引入其它 operationId。
 ```
 
@@ -289,7 +289,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 
 @{Story 路径}
 @{详设路径}            ← 编码段必填
-契约：docs/handoff/openapi/{后端BFF服务标识}.yaml @ {版本}
+契约：docs/handoff/openapi/{契约标识}.yaml @ {版本}
 
 本卡 operationId：{列出}
 设计稿：@{稿件路径}（无稿写 `无 → UI: TBD`）
@@ -320,7 +320,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 |------|------|
 | 前端 Story | `docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md` |
 | 前端详设 | `docs/design/{Epic编号}/DD-FE-{Epic编号}-{序号}-{slug}.md` |
-| 后端 OpenAPI 副本 | `docs/handoff/openapi/{后端BFF服务标识}.yaml` |
+| 后端 OpenAPI 副本 | `docs/handoff/openapi/{契约标识}.yaml` |
 | 契约版本 | `docs/handoff/VERSION` |
 | 设计稿 | `docs/prototype/…`（位置登记在 STORY-FE「设计稿」节） |
 | 页面代码 | `pages/{page}/{page}.{js,wxml,wxss,json}` |

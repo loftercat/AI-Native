@@ -27,8 +27,8 @@ pages/{page}/
 ## 3. 必守
 
 1. **主体三文件**在根目录；页面四文件同名同路径
-2. **只调 BFF**（`baseUrl` 以画像 §四 为准）；页面不直接 `wx.request`，经 `api/http.js` 或 `services/`；严禁直连后端领域微服务
-3. **契约唯一**：字段/错误码只认画像 §四 指定的 `docs/handoff/openapi/{后端BFF服务标识}.yaml`；前端不得发明字段
+2. 只调用画像 §四 与 handoff 约定的对外接口，禁止访问后端内部接口。页面请求经 `api/http.js` 或 `services/` 发起，不直接使用 `wx.request`。
+3. **契约唯一**：字段/错误码只认画像 §四 指定的 `docs/handoff/openapi/{契约标识}.yaml`；前端不得发明字段
 4. **业务成败判据**：严格遵循画像 §四（对齐后端画像 §3.7）
 5. **分包**：主包 < 2MB；非首屏流程进 `subpackages`
 6. **`project.private.config.json` 入 `.gitignore`**（个人偏好，避免团队冲突）

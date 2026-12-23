@@ -13,8 +13,8 @@
 | 类型 | 主契约 | 次要契约 |
 |------|--------|----------|
 <!-- arch:microservices -->
-| **App/Admin 对外 HTTP** | BFF OpenAPI + BFF Controller 骨架 | 响应格式与错误码（按画像 §3.7 / P-4） |
-| **领域微服务能力** | 按画像 §5.4 P-2：内部 OpenAPI（HTTP）或 `*-api` 远程接口/`.proto`（RPC）+ Service 骨架 | Facade、跨服务时序图、内部防护（P-5） |
+| **App/Admin 对外 HTTP** | 对外 OpenAPI + 入口 Controller 骨架 | 响应格式与错误码（按画像 §3.7 / P-4） |
+| **供其他服务调用的能力** | 按画像 §5.4 P-2：内部 OpenAPI（HTTP）或 `*-api` 远程接口/`.proto`（RPC）+ Service 骨架 | Facade、跨服务时序图、内部防护（P-5） |
 <!-- arch:monolith -->
 | **App/Admin 对外 HTTP** | OpenAPI + Controller 骨架 | 响应格式与错误码（按画像 §3.7 / P-4） |
 | **给其他模块用的能力** | 模块 `api/` 下的进程内接口 `{Domain}Api` + DTO + Service 骨架（不写 OpenAPI） | Facade、跨模块时序图、事务边界 |
@@ -30,7 +30,7 @@
 ## 2. HTTP 类 AC → API（六步）
 
 <!-- arch:microservices -->
-1. **定 BFF**：C 端 → `{project}-bff-app`；B 端/运营 → `{project}-bff-admin`  
+1. **定入口**。按画像 §二、§3.9 与 §六 确定契约所属服务及路径。
 <!-- arch:monolith -->
 1. **定归属模块与端**：按画像 §二 找到归属模块；C 端接口放 `controller/app/`，B 端/运营接口放 `controller/admin/`（存量项目按现状）  
 <!-- arch:end -->
@@ -49,9 +49,9 @@
 
 1. **识能力**：动词 → `{Entity}Facade` / `{Entity}QueryService` / `{Entity}CommandService` 方法  
 2. **定服务**：按画像 §二 确定归属微服务（如 `{project}-{domain-a}` / `{project}-{domain-b}` / `{project}-adapter`）  
-3. **定内部远程入口**：按画像 §5.4 **P-2**（HTTP 协议 → `*-impl` 内部 Controller（如 `/internal/v1/{service}/...`）+ `docs/api/{领域服务标识}/openapi.yaml` + `*-api` 客户端；RPC 协议 → `*-api` 远程接口/`.proto` + `*-impl` Provider）；内部防外泄按 **P-5**  
-4. **定领域对象**：§4 聚合/实体；契约 `{Entity}DTO` 在 `*-api`  
-5. **定跨服务调用**：如 `{domain-a}` 调 `{domain-b}` → `{domain-a}-impl/app/client/{DomainB}Client` 封装 `{domain-b}-api` 远程客户端（按 P-2 与画像 §3.6）；若涉及跨服务写库，一致性方案按画像 **E-3**（未定则阻断）  
+3. **跨服务时定内部远程入口**：按画像 §5.4 **P-2**（HTTP 协议 → `*-impl` 内部 Controller（如 `/internal/v1/{service}/...`）+ 画像 §3.9 指定的内部 OpenAPI + `*-api` 客户端；RPC 协议 → `*-api` 远程接口/`.proto` + `*-impl` Provider）；内部防外泄按 **P-5**
+4. **定领域对象**：§4 聚合/实体；远程契约 `{Entity}DTO` 在 `*-api`
+5. **有下游服务时定跨服务调用**：如 `{domain-a}` 调 `{domain-b}` → `{domain-a}-impl/app/client/{DomainB}Client` 封装 `{domain-b}-api` 远程客户端（按 P-2 与画像 §3.6）；若涉及跨服务写库，一致性方案按画像 **E-3**（未定则阻断）
 6. **建追溯表**：每条 AC 一行落点或 N/A  
 <!-- arch:monolith -->
 ## 3. 给其他模块用的能力 AC → 模块接口与 Service（六步）
@@ -82,8 +82,8 @@
 - [ ] 已读 system-landscape 服务清单、URL 与 §5.4 两档选型（命中的 `[TBD]` 已阻断拍板）  
 <!-- arch:microservices -->
 - [ ] 已读存量 `*-api`/`*-impl`/BFF  
-- [ ] 已查 `docs/api/{服务标识}/openapi.yaml`（含 BFF 对外与领域内部契约）  
-- [ ] 对外 HTTP 仅放 BFF，领域服务内部接口已落实防外泄要求（P-5）  
+- [ ] 已按画像 §3.9 分别查找涉及的对外与内部契约
+- [ ] 对外路径与入口归属符合画像 §六，内部接口满足 P-5 隔离要求
 <!-- arch:monolith -->
 - [ ] 已读归属模块存量的 `api/`、`controller/`、`service/`、`dal/`  
 - [ ] 已查 `docs/api/{制品标识}/openapi.yaml`（一个制品一份，只含对外接口）  
@@ -91,7 +91,7 @@
 <!-- arch:end -->
 - [ ] §8 骨架符合 [code-skeleton-guide.md](./code-skeleton-guide.md)  
 <!-- arch:microservices -->
-- [ ] BFF/领域服务职责符合 [guard-domain-boundary-guide.md](./guard-domain-boundary-guide.md) §6  
+- [ ] 入口/领域层职责符合 [guard-domain-boundary-guide.md](./guard-domain-boundary-guide.md) §6
 - [ ] 持久化符合画像 §5.4 P-3（选 MyBatis 时见 `standards/persistence.md`），无跨服务 JOIN/外键  
 <!-- arch:monolith -->
 - [ ] Controller 与 Service 的职责符合 [guard-domain-boundary-guide.md](./guard-domain-boundary-guide.md) §6  

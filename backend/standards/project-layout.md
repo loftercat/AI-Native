@@ -17,7 +17,7 @@
 | 项目产物 | **项目根** `docs/{requirements,design,test-spec,qa,api,schema,archive}`；前端线为前端工程根 `docs/{requirements,design}`（3 道独立只读审查在对话内闭环，严禁落盘 `docs/reviews/`；若项目按需用 `scripts/gen_code_map.py --write` 生成本地代码索引 `docs/code-map.md`，属可选只读派生视图，推荐直接 `--stdout` 即时直查或加入 `.gitignore`，不纳入强制门禁） | **项目根** |
 | 可执行测试 | **项目根** `tests/{blackbox,data}` | **项目根**（或独立 QA/总仓） |
 <!-- arch:microservices -->
-| 业务代码 | 网关、BFF、领域微服务工程与构建文件 | 路径以画像 §二 服务表为准 |
+| 业务代码 | 画像中的服务工程与构建文件 | 路径以画像 §二 服务表为准 |
 <!-- arch:monolith -->
 | 业务代码 | 制品（启动模块）、业务模块工程与构建文件 | 路径以画像 §二 模块表为准 |
 <!-- arch:end -->
@@ -38,8 +38,8 @@
 ├── docs/                      # 项目工件：requirements / design / test-spec / qa / api / schema / archive（3 道独立只读审查对话内闭环，不落盘 reviews/）
 ├── tests/                     # 跨服务可执行测试：blackbox / data
 ├── {project}-gateway/         # 可选：API 网关服务（独立启动）
-├── {project}-bff-app/         # C 端 BFF 服务（独立启动，对外 HTTP）
-├── {project}-bff-admin/       # B 端 BFF 服务（独立启动，对外 HTTP）
+├── {project}-bff-app/         # 可选的 C 端 BFF 服务（独立启动，对外 HTTP）
+├── {project}-bff-admin/       # 可选的 B 端 BFF 服务（独立启动，对外 HTTP）
 ├── {project}-{domain}/        # 领域微服务聚合目录（packaging=pom）
 │   ├── {domain}-api/          # 契约包：远程客户端接口、DTO、域错误码、事件对象
 │   └── {domain}-impl/         # 独立启动服务：内部接口入口、业务逻辑、独立 DB 迁移脚本与 *IT

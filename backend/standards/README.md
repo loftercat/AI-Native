@@ -16,7 +16,7 @@
 
 | 槽位（文件） | 管什么 | 不填时的默认内容 | 主要读它的 Skill |
 |--------------|--------|----------------|------------------|
-| [architecture-boundary.md](architecture-boundary.md) | 谁对外、业务规则写在哪、服务或模块之间怎么调用 | 单体：对外只在各模块 controller，业务规则只在 service，模块间只经 api 包进程内调用；微服务：BFF 对外，业务规则只在领域服务，服务间只经 *-api 远程契约调用 | 概设、拆卡、详设、编码、修缺陷 |
+| [architecture-boundary.md](architecture-boundary.md) | 谁对外、业务规则写在哪、服务或模块之间怎么调用 | 单体：对外只在各模块 controller，业务规则只在 service，模块间只经 api 包进程内调用；微服务按画像确定对外入口，业务规则归领域服务，跨服务经远程契约调用 | 概设、拆卡、详设、编码、修缺陷 |
 | [project-layout.md](project-layout.md) | 代码仓目录、模块划分、工件放哪 | 单体按画像 §二 划分制品，每个业务模块内分 api / controller / service / dal；微服务：单仓多服务，每个领域服务分 *-api 与 *-impl | 详设、编码、集成测试 |
 | [coding.md](coding.md) | 分层依赖、注入与 Lombok、构建命令 | Java + Spring Boot + Maven；分层单向依赖，构造器注入，不用字段注入 | 详设、编码、修缺陷 |
 | [persistence.md](persistence.md) | ORM 写法、主键、删除、迁移脚本 | MyBatis / MyBatis-Plus（Mapper 接口 + XML）；主键和删除方式没有默认，按第一部分「数据访问」的答案，没写就第一次用到时问 | 详设、编码 |

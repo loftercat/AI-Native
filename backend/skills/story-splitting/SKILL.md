@@ -10,7 +10,7 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 **把 Epic / 粗需求拆成可独立验收的 Story（AC/BR），落盘到迭代目录——只做需求语义，不做详设、接口和代码。**
 
 <!-- arch:microservices -->
-本仓库 Story 须标注 **服务/模块**（对齐 [system-landscape.md](../../architecture/system-landscape.md)），避免把 B 端能力写到 App BFF、或把 UI 需求写进本仓库。
+Story 的**服务/模块**对齐 [system-landscape.md](../../architecture/system-landscape.md) §二。对外接口按 §六 和 [architecture-boundary.md](../../standards/architecture-boundary.md) 定位实际入口，UI 需求归前端。
 <!-- arch:monolith -->
 本仓库 Story 须标注 **服务/模块**（填画像 §二 的模块标识，对齐 [system-landscape.md](../../architecture/system-landscape.md)），避免把 B 端能力写到 C 端入口、或把 UI 需求写进本仓库。
 <!-- arch:end -->
@@ -52,8 +52,7 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 | 服务/模块字段值 | 典型 Story 内容 |
 |------------|----------------|
 | `{project}-gateway`（可选） | 统一路由、外部请求头清理、内部路径拦截 |
-| `{project}-bff-app` | C 端对外 HTTP 入口、聚合与守卫 |
-| `{project}-bff-admin` | B 端对外 HTTP 入口、聚合与守卫 |
+| `{服务标识}` | 对外 HTTP 入口、聚合与守卫（如有，可由下列领域服务承担） |
 | `{project}-{domain-a}` | 领域微服务 A：`{Entity}` 状态机（`{StateA}`→`{StateB}`）、流程编排 |
 | `{project}-{domain-b}` | 领域微服务 B：`{Resource}` 可用性校验、锁定/占用/释放 |
 | `{project}-adapter` | 南向适配微服务：`{南向第三方系统}` 协议适配与回调处理 |
@@ -109,7 +108,7 @@ description: 将 Epic/PRD/HLD 拆为带 AC 的 Story 卡。用于新需求、迭
 - **AC**：GWT；失败类须写**具体用户可见文案**
 - **BR→AC**：含失败语义（「否则不可」「须」「仅当」等）的 BR，本 Story 须至少有 **1 条对应失败 AC**；成功语义须有成功 AC 或引用上游 AC
 <!-- arch:microservices -->
-- **§2.3 校验职责**：BFF/领域写的校验须在 AC 或 BR 可验收，禁止只写职责表
+- **§2.3 校验职责**：入口层/领域层写的校验须在 AC 或 BR 可验收，禁止只写职责表
 <!-- arch:monolith -->
 - **§2.3 校验职责**：入口守卫与业务规则各自的校验须在 AC 或 BR 可验收，禁止只写职责表
 <!-- arch:end -->

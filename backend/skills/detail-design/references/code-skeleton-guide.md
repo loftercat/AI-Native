@@ -17,8 +17,7 @@
 
 | Story 字段示例 | Maven 模块 |
 |----------------|------------|
-| `{project}-bff-app` | `{project}-bff-app/` |
-| `{project}-bff-admin` | `{project}-bff-admin/` |
+| 对外 HTTP（如有） | 画像 §二、§六 确定的入口服务 |
 | `{project}-{domain-a}` | `{project}-{domain-a}/{domain-a}-api` + `{domain-a}-impl` |
 | `{project}-{domain-b}` | `{project}-{domain-b}/{domain-b}-api` + `{domain-b}-impl` |
 | `{project}-adapter` | `{project}-adapter/adapter-api` + `adapter-impl` |
@@ -44,8 +43,8 @@
 | AC 特征 | 落点 |
 |---------|------|
 <!-- arch:microservices -->
-| 对外 HTTP | BFF `*Controller` + `{Entity}VO`；OpenAPI 同 path；实现时补中文 JavaDoc + `@Tag`/`@Operation`/`@Schema`（见 feature-coding layer-guides §5.1） |
-| HTTP **守卫**（空参、格式、未登录） | BFF `*Controller` 内 guard → `{GuardErrorCode}`；鉴权 Filter → 公共错误码（`{company-common}`） |
+| 对外 HTTP | 入口 `*Controller` + `{Entity}VO`；OpenAPI 同 path；实现时补中文 JavaDoc + `@Tag`/`@Operation`/`@Schema`（见 feature-coding layer-guides §5.1） |
+| HTTP **守卫**（空参、格式、未登录） | 入口 `*Controller` 内 guard → `{GuardErrorCode}`；鉴权 Filter → 公共错误码（`{company-common}`） |
 | 域内部远程接口 | 按画像 §5.4 P-2：`*-api` 远程客户端/接口 + `{Entity}DTO`（HTTP 协议同步维护内部 OpenAPI；RPC 协议维护接口/`.proto`），`*-impl` 提供内部远程入口（内部 Controller 或 RPC Provider） |
 | 域规则 / 状态机 / 匹配算法 | `*-impl` `{Entity}QueryService`/`{Entity}CommandService`、可选 `domain/model/{Entity}`（贫血）、`*Validator`、`util/*` |
 <!-- arch:monolith -->
@@ -77,7 +76,7 @@
 <!-- arch:end -->
 
 <!-- arch:microservices -->
-**AC 影响层含 BFF + domain**：端到端验收；guard 落 BFF、算法落 domain，**禁止**两层各建同名工具类。见 [guard-domain-boundary-guide.md](./guard-domain-boundary-guide.md)。
+**入口与领域分工**见 [guard-domain-boundary-guide.md](./guard-domain-boundary-guide.md)。
 <!-- arch:monolith -->
 **AC 影响层含 Controller + Service**：端到端验收；guard 落 Controller、算法落 Service，**禁止**两层各建同名工具类。见 [guard-domain-boundary-guide.md](./guard-domain-boundary-guide.md)。
 <!-- arch:end -->
@@ -119,8 +118,8 @@
 | 类型 | 约定 | 示例 |
 |------|------|------|
 <!-- arch:microservices -->
-| BFF Controller | `App*` / `Admin*` + 资源 + `Controller` | `App{Entity}Controller` |
-| BFF Converter | `*Converter`（MapStruct，DTO↔VO） | `{Entity}BffConverter` |
+| 入口 Controller | `App*` / `Admin*` + 资源 + `Controller` | `App{Entity}Controller` |
+| 入口 Converter | `*Converter`（MapStruct，DTO↔VO） | `{Entity}BffConverter` |
 | 域 API | `{Domain}Api` | `{DomainB}Api` |
 | Provider | `{Domain}ApiImpl` | `{DomainB}ApiImpl` |
 <!-- arch:monolith -->
@@ -138,7 +137,7 @@
 | DO | `{Entity}DO` | `{Entity}DO` |
 | Mapper | `{Entity}Mapper` | `{Entity}Mapper` |
 <!-- arch:microservices -->
-| 错误码 | 域：`*-api` `{Domain}ErrorCode`；BFF 守卫：`{project}-common` `{GuardErrorCode}` | `{Domain}ErrorCode` / `{GuardErrorCode}` |
+| 错误码 | 域：`*-api` `{Domain}ErrorCode`；入口 守卫：`{project}-common` `{GuardErrorCode}` | `{Domain}ErrorCode` / `{GuardErrorCode}` |
 <!-- arch:monolith -->
 | 错误码 | 模块：`api/` 下 `{Domain}ErrorCode`；入口守卫：共享模块 `{GuardErrorCode}` | `{Domain}ErrorCode` / `{GuardErrorCode}` |
 <!-- arch:end -->
@@ -186,8 +185,8 @@
 ## 分层依赖（§8.1 微服务写法）
 
 ```text
-{project}-gateway（可选）              →  路由转发至 BFF、清理外部伪造请求头、拦截内部路径
-{project}-bff-app / {project}-bff-admin  →  各领域服务 *-api（远程契约）、通用公共库（无业务库）
+{project}-gateway（可选）              →  路由转发至入口服务、清理外部伪造请求头、拦截内部路径
+对外 Controller                         →  本服务应用层或下游远程契约
 *-impl（独立启动微服务）                 →  本服务 *-api + 下游 *-api（远程契约）+ 通用公共库
 ```
 
@@ -205,7 +204,7 @@
 
 - 跨服务依赖对方 `*-impl` 或绕过契约直连他服务数据库
 - BFF 写核心状态机或跨服务复杂写编排
-- BFF 与领域微服务各设计**同职责**工具类（如双份 `{Domain}Normalizer`）
+- 入口与领域层各设计**同职责**工具类（如双份 `{Domain}Normalizer`）
 - 详设 §8 写「各一份或 common」而不选定服务（或违反画像 §5.4 P-6 公共库边界）
 - 在画像 §5.4 P-2（调用协议）/ P-3（ORM）/ P-4（响应错误码）/ P-5（内部鉴权）仍为 `[TBD]` 时擅自编造具体框架骨架
 

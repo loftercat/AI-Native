@@ -66,7 +66,7 @@ Skill 与 Rule 按 **微信小程序原生（wxml/wxss/js + 微信开发者工�
 
 ```text
 pages/             页面（四同名文件：js/wxml/wxss/json）
-  └─ 调 services/ → api/http.js → wx.request → {后端BFF服务}
+  └─ 调 services/ → api/http.js → wx.request → {对外 HTTP 入口}
 components/         自定义组件（跨页复用）
 services/           业务逻辑封装（按业务域目录划分：`{domain}/`）
 api/
@@ -81,7 +81,7 @@ images/            静态资源
 **硬约束**：
 
 - 页面 **只调** `services/` 或 `api/`；**不**在页面直接 `wx.request`
-- **只调 BFF**（`baseUrl` 以画像 §四 为准）；禁止直连后端领域微服务
+- 按画像 §四 调用 handoff 约定的对外接口。
 - 业务成败判据以画像 §四 为准（对齐后端画像 §3.7）
 - 性能：setData 合并/低频；`onUnload` 解绑事件/清定时器（见 `rules/miniprogram-performance.md`）
 
@@ -95,7 +95,7 @@ images/            静态资源
 |------|----------|
 | 前端 Story | `docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md` |
 | 前端详设 | `docs/design/{Epic编号}/DD-FE-{Epic编号}-{序号}-{slug}.md` |
-| 后端 OpenAPI（handoff 副本） | `docs/handoff/openapi/{后端BFF服务标识}.yaml` |
+| 后端 OpenAPI（handoff 副本） | `docs/handoff/openapi/{契约标识}.yaml` |
 | 契约版本 | `docs/handoff/VERSION` |
 | 词表 | `glossary/domain-glossary.md` |
 
@@ -109,7 +109,7 @@ images/            静态资源
 | 分层 Rule | `standards/coding.md` | `rules/miniprogram-project.md` |
 | 测试 | JUnit 5 + Mockito + Testcontainers + `mvn test` | jest（utils/services）+ 开发者工具预览（页面） |
 | 契约来源 | 自产对外/对内接口契约 | **消费**后端 handoff OpenAPI |
-| 跨服务调用 | 远程协议（画像 P-2） | 仅 HTTP 调 BFF（经 API 网关） |
+| 跨服务调用 | 远程协议（画像 P-2） | 仅调用已发布的对外 HTTP 接口 |
 | 性能关注 | JVM / DB / 远程调用 | setData / 内存 / 分包 |
 
 ---

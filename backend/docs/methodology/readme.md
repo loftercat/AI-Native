@@ -15,7 +15,7 @@
 |------|------|----------|
 | **方法论流水线** | 用 Agent Skill + Rule + 文档契约，把「需求 → 设计 → 代码 → 测试」做成可重复、可审计的流程 | `skills/`（模板平铺，无镜像）、`docs/*/_golden/`、`docs/agile/` |
 <!-- arch:microservices -->
-| **可运行后端** | Java 微服务实现业务编排：API 网关 + 独立 BFF + 独立领域微服务 + 南向适配服务 | `{project}-*/`、`docs/api/`、`docs/schema/` |
+| **可运行后端** | Java 微服务实现业务编排：入口与服务归属见画像 §二、§六 | `{project}-*/`、`docs/api/`、`docs/schema/` |
 <!-- arch:monolith -->
 | **可运行后端** | Java 单体实现业务编排：制品与业务模块按画像 §二 划分 | `{project}-*/`、`docs/api/`、`docs/schema/` |
 <!-- arch:end -->
@@ -84,33 +84,19 @@ Skill 与 Rule 已按 **Java 21 + Spring Boot 3.2 + Maven 多模块** 特化。�
 <!-- arch:microservices -->
 ## 4. 应用代码架构（微服务版）
 
-与 `standards/coding.md`、`system-landscape.md` §三 / §5.4 一致：
-
-```text
-API 网关（可选）→ 路由转发、清理外部伪造请求头、拦截内部路径
-    ↓
-{project}-bff-app / {project}-bff-admin（独立启动；对外 Controller，无业务库）
-    ↓ 远程契约调用（协议见画像 §5.4 P-2：OpenFeign / Dubbo / gRPC 等）
-{domain}-impl（独立启动、独立数据库）
-    ├── 内部远程入口（内部 Controller 或 RPC Provider，安全隔离见画像 P-5）
-    ├── app/facade → app/service → infrastructure（持久化访问层，ORM 见画像 P-3）
-    └── app/client → 下游微服务 *-api（远程契约）或外部系统 Client
-```
+调用边界见 [architecture-boundary.md](../../standards/architecture-boundary.md)，实际拓扑见画像 §二、§三。
 
 | 层 | 职责 | 典型位置 |
 |----|------|----------|
 | API 网关 | 入口路由、外部头清理、禁止转发内部路径 | `{project}-gateway/`（可选） |
-| BFF | 独立启动；对外 HTTP、鉴权、VO 组装（无业务库） | `{project}-bff-*/controller/` |
+| 对外入口 | 鉴权、守卫、VO 组装 | 对外契约所属服务的 Controller |
 | `*-api` | 服务远程契约（客户端/接口、DTO、域错误码） | `*-api/` |
 | 内部入口 | 暴露供服务间互调的内部 HTTP 或 RPC 入口 | `*-impl/interfaces/` 或 `app/provider/` |
 | facade / service | 单服务编排、本地事务与领域规则 | `*-impl/app/facade/`、`app/service/` |
 | client | 下游微服务与外部系统防腐层 | `*-impl/app/client/` |
 | infrastructure | DO/Entity、持久化访问层、独立 DB 迁移脚本 | `*-impl/infrastructure/`、`resources/db/migration/` |
 
-**硬约束**：
-
-- 对外 HTTP **仅** BFF；领域服务内部入口须按画像 §5.4 P-5 防外泄，严禁直接暴露到公网网关
-- 每服务独立启动与独立数据库；**严禁跨服务 SQL JOIN、跨服务外键、跨服务依赖 `*-impl`、把跨服务调用包进本地 `@Transactional`**
+内部接口隔离、数据归属与依赖方向按 `standards/coding.md` 和画像 §5.4 执行。
 <!-- arch:monolith -->
 ## 4. 应用代码架构（单体版）
 
@@ -168,10 +154,7 @@ API 网关（可选）→ 路由转发、清理外部伪造请求头、拦截内
 <!-- arch:end -->
 
 <!-- arch:microservices -->
-**接口契约服务标识**（对齐画像 §二）：
-
-- 对外 BFF：`{project}-bff-app`、`{project}-bff-admin`
-- 领域微服务：`{project}-{domain-a}`、`{project}-{domain-b}`（内部服务间契约按画像 §5.4 P-2：HTTP 写内部 `openapi.yaml`，RPC 写 `*-api`/`.proto`）
+对外与内部契约分别按画像 §二、§3.9 和 §六 定位。
 <!-- arch:monolith -->
 **接口契约标识**（对齐画像 §二）：
 

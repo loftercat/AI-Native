@@ -25,7 +25,7 @@
 
 - 类名、包路径、AC→代码追溯以详设 **§8 代码骨架** 为准
 <!-- arch:microservices -->
-- OpenAPI 管 BFF HTTP 契约；`XxxApi` 管域边界
+- HTTP 契约见画像 §3.9，调用边界见 `standards/architecture-boundary.md`。
 <!-- arch:monolith -->
 - OpenAPI 管对外 HTTP 契约；`{Domain}Api` 管模块边界
 <!-- arch:end -->
@@ -44,7 +44,7 @@
 
 ```text
 <!-- arch:microservices -->
-DO/持久化 + 本服务迁移脚本 → *-api（远程契约）→ Service → Facade/内部远程入口 → BFF Controller → 网关/服务配置（按需）
+按需实现持久化、契约、业务层、内部与对外入口及服务配置。
 <!-- arch:monolith -->
 DO/持久化 + 迁移脚本 → api/（其他模块要用时）→ Service → Facade（按需）→ Controller → 制品配置（按需）
 <!-- arch:end -->
@@ -67,7 +67,7 @@ DO/持久化 + 迁移脚本 → api/（其他模块要用时）→ Service → F
 <!-- arch:end -->
 
 <!-- arch:microservices -->
-对外 Controller 测试在 **BFF**，内部远程入口测试在对应领域微服务 `*-impl`。
+入口测试归接口所在服务，见 `standards/unit-testing.md`。
 <!-- arch:monolith -->
 Controller 测试放 Controller 所在模块；Service 测试放归属模块。
 <!-- arch:end -->
@@ -115,7 +115,7 @@ Controller 测试放 Controller 所在模块；Service 测试放归属模块。
 | **feature-coding Skill** | 九步流程、缺口、增量 TDD、授权边界 |
 | **rules/code-review.md** | 代码审查触发、档位、P0–P3、批量读与对话闭环 |
 <!-- arch:microservices -->
-| **standards/coding.md** | 双 BFF、api/impl、依赖方向、URL 前缀 |
+| **standards/coding.md** | 入口分层、api/impl、依赖方向、URL 前缀 |
 <!-- arch:monolith -->
 | **standards/coding.md** | 模块内分层、依赖方向、URL 前缀 |
 <!-- arch:end -->
@@ -149,7 +149,7 @@ detail-design ──► feature-coding ──► mvn test 绿
 | Story | AC/BR、变更记录、服务/模块 |
 | 详设 | §4 领域模型、§5 API、§6 持久化、§8 骨架、§9 测试策略 |
 <!-- arch:microservices -->
-| OpenAPI | BFF path、请求/响应、错误 examples |
+| OpenAPI | 入口 path、请求/响应、错误 examples |
 <!-- arch:monolith -->
 | OpenAPI | Controller path、请求/响应、错误 examples |
 <!-- arch:end -->
@@ -192,8 +192,8 @@ Story 未更新但要求改实现 → **拒绝**。
 |------|------|
 | [implementation-checklist.md](../../skills/feature-coding/references/implementation-checklist.md) | 分层自检清单 |
 <!-- arch:microservices -->
-| [layer-guides.md](../../skills/feature-coding/references/layer-guides.md) | Mapper/Service/BFF/Client 编码 |
-| [guard-domain-boundary-guide.md](../../skills/detail-design/references/guard-domain-boundary-guide.md) | BFF guard vs 域规则；§8 重复时阻断 |
+| [layer-guides.md](../../skills/feature-coding/references/layer-guides.md) | Mapper/Service/入口/Client 编码 |
+| [guard-domain-boundary-guide.md](../../skills/detail-design/references/guard-domain-boundary-guide.md) | 入口 guard vs 域规则；§8 重复时阻断 |
 <!-- arch:monolith -->
 | [layer-guides.md](../../skills/feature-coding/references/layer-guides.md) | Mapper/Service/Controller/Client 编码 |
 | [guard-domain-boundary-guide.md](../../skills/detail-design/references/guard-domain-boundary-guide.md) | Controller guard vs 域规则；§8 重复时阻断 |

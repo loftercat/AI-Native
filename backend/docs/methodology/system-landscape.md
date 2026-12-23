@@ -28,7 +28,7 @@
 | 产品全景 / 系统边界 | high-level-design、story-splitting | Epic 范围、非目标 |
 <!-- arch:microservices -->
 | 模块清单 | 全部 Skill | Story「服务/模块」、详设服务标识 |
-| 架构与分层 | detail-design、feature-coding | BFF vs 域、`*-api`/`*-impl`、依赖方向 |
+| 架构与分层 | detail-design、feature-coding | 入口与领域职责、`*-api`/`*-impl`、依赖方向 |
 <!-- arch:monolith -->
 | 模块清单 | 全部 Skill | Story「服务/模块」、详设模块标识 |
 | 架构与分层 | detail-design、feature-coding | Controller 与 Service 的分工、模块 `api/` 的用法、依赖方向 |
@@ -83,7 +83,7 @@
 **体现什么**
 
 <!-- arch:microservices -->
-- 微服务部署形态（API 网关 + 独立 BFF + 独立领域微服务，每服务独立启动与独立数据库）。
+- 按实际部署单元登记对外入口、制品内模块和数据归属。
 - `*-api`（远程契约）与 `*-impl`（独立服务实现）分工；严禁跨服务依赖 `*-impl` 或跨库 JOIN/外键。
 - 跨服务通信矩阵（§3.6）：列出所有同步调用与异步消息的调用方、被调方与失败处理。
 <!-- arch:monolith -->
@@ -131,8 +131,7 @@
 
 ```text
 <!-- arch:microservices -->
-/api/v1/{project}/app/...      → {project}-bff-app
-/api/v1/{project}/admin/...    → {project}-bff-admin
+{对外前缀} → {入口服务标识}（按实际路由填写）
 <!-- arch:monolith -->
 /api/v1/{project}/app/...      → 各模块 controller/app/（同一个制品）
 /api/v1/{project}/admin/...    → 各模块 controller/admin/（同一个制品）
@@ -157,7 +156,7 @@
 ```
 
 <!-- arch:microservices -->
-服务标识模式：`{project}-bff-app`、`{project}-bff-admin`、`{project}-{domain-a}`、`{project}-{domain-b}`。
+服务标识以画像 §二 为准。
 <!-- arch:monolith -->
 标识模式：制品 `{project}-app`；模块 `{project}-module-{domain-a}`、`{project}-module-{domain-b}`。
 <!-- arch:end -->
@@ -187,7 +186,7 @@
 - [ ] 已创建 `architecture/system-landscape.md`
 <!-- arch:microservices -->
 - [ ] 模块清单含 Maven 路径与服务标识
-- [ ] **分层**节明确 BFF / api / impl 与 V1 调用方式
+- [ ] **分层**节明确 入口与业务职责、调用方式
 <!-- arch:monolith -->
 - [ ] 模块清单含 Maven 路径与模块标识
 - [ ] **分层**节明确 Controller / Service / 模块 `api/` 的分工与模块间调用方式

@@ -75,7 +75,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 | 4 | 领域模型 | `references/domain-model-guide.md` | 按下方「卡类型裁剪」必读时 **阻断** |
 | 4b | schema / DDL | `references/schema-conventions.md` | 含持久化时 **阻断** |
 <!-- arch:microservices -->
-| 4c | BFF / 域边界 | `references/guard-domain-boundary-guide.md` | 含 BFF + 域时 **阻断** |
+| 4c | 入口 / 域边界 | `references/guard-domain-boundary-guide.md` | 涉及入口与领域分工时 **阻断** |
 <!-- arch:monolith -->
 | 4c | 入口 / 业务边界 | `references/guard-domain-boundary-guide.md` | 含对外接口时 **阻断** |
 <!-- arch:end -->
@@ -86,7 +86,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 | 9 | 词表 | `glossary/domain-glossary.md` | 降级 |
 | 10 | Epic 编号 | Story 所在目录名 | 步骤 10 从 Story 路径推断 |
 <!-- arch:microservices -->
-| 11 | 技术规范 | `standards/coding.md`、`standards/architecture-boundary.md`、`standards/response-and-errors.md`、`standards/persistence.md`；`standards/base-integration.md`（状态为「适用」时） | 含 BFF+域时必读 boundary；规范文件标注「项目规范接管」时以其对照表与来源文档为准；画像 §5.4 第一档 P-1~P-4 含 `[TBD]`、或本 Story 命中的第二档项（P-5、P-6、E-1~E-7）仍为 `[TBD]` 时在步骤 4 **阻断** |
+| 11 | 技术规范 | `standards/coding.md`、`standards/architecture-boundary.md`、`standards/response-and-errors.md`、`standards/persistence.md`；`standards/base-integration.md`（状态为「适用」时） | 涉及入口与领域分工时必读 boundary；规范文件标注「项目规范接管」时以其对照表与来源文档为准；画像 §5.4 第一档 P-1~P-4 含 `[TBD]`、或本 Story 命中的第二档项（P-5、P-6、E-1~E-7）仍为 `[TBD]` 时在步骤 4 **阻断** |
 <!-- arch:monolith -->
 | 11 | 技术规范 | `standards/coding.md`、`standards/architecture-boundary.md`、`standards/response-and-errors.md`、`standards/persistence.md`；`standards/base-integration.md`（状态为「适用」时） | 跨模块时必读 boundary；规范文件标注「项目规范接管」时以其对照表与来源文档为准；画像 §5.4 第一档 P-1~P-4 含 `[TBD]`、或本 Story 命中的第二档项（P-5、P-6、E-1~E-7）仍为 `[TBD]` 时在步骤 4 **阻断** |
 <!-- arch:end -->
@@ -117,7 +117,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 ```
 
 <!-- arch:microservices -->
-从每条 **AC** 提取：资源、动作、Given/When/Then、异常、**影响层**（BFF / `{domain-a}` / `{domain-b}` 等）。  
+从每条 **AC** 提取：资源、动作、Given/When/Then、异常、**影响层**（入口 / `{domain-a}` / `{domain-b}` 等）。
 <!-- arch:monolith -->
 从每条 **AC** 提取：资源、动作、Given/When/Then、异常、**影响层**（Controller / `{module-a}` / `{module-b}` 等）。  
 <!-- arch:end -->
@@ -128,16 +128,16 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 ### 步骤 3：架构上下文确定
 
 <!-- arch:microservices -->
-1. **服务归属**：Story「服务/模块」+ 画像 §二 → `{project}-gateway` / `{project}-bff-app` / `{project}-bff-admin` / `{project}-{domain-a}` / `{project}-{domain-b}` / `{project}-adapter`；无法匹配 → 提问，记 §1.3
+1. **服务归属**按 Story「服务/模块」、画像 §二、§3.1 和 `standards/architecture-boundary.md` 确定。无法匹配时提问并记入 §1.3。
 2. **微服务契约分层（读画像 §5.4 P-2 / P-5 与 §3.6）**：
-   - **BFF 层**：对外 HTTP（经 API 网关路由），`/api/v1/{project}/app|admin/...`，维护对外 OpenAPI
-   - **领域微服务层**：每服务独立启动与独立数据库；按画像 **P-2** 暴露**内部远程接口**（HTTP 内部 Controller 或 RPC Provider），内部防外泄与透传头按画像 **P-5** 执行
-   - 跨服务调用（BFF → `{domain-a}` → `{domain-b}` / `adapter`）的 AC **须**画 Mermaid 时序图
+   - 涉及对外 HTTP 时，按 §六 定位入口服务与路径。区分同一制品内模块调用和跨服务调用。
+   - 内部远程接口按 P-2、P-5 确定协议、隔离与透传头。
+   - 跨服务调用的 AC **须**画 Mermaid 时序图。
 3. **增量契约自动查找**：
-   - 对外契约：`docs/api/{bff服务标识}/openapi.yaml`
-   - 内部服务间契约：按画像 P-2（HTTP 为 `docs/api/{领域服务标识}/openapi.yaml`；RPC 为 `*-api` 接口定义或 `.proto`）
+   - 对外 HTTP 契约按画像 §3.9 使用 `docs/api/{服务标识}/openapi.yaml`
+   - 内部服务间契约按画像 §3.9 与 P-2 定位内部 HTTP 契约、RPC 接口或 `.proto`
    - 异步事件契约（若有）：按画像 §5.4 E-4
-   - 表结构：`docs/schema/{服务标识}/schema.md`（每服务独立数据库与迁移脚本）
+   - 表结构：`docs/schema/{服务标识}/schema.md`（涉及持久化时按数据归属维护）
 4. **存量代码扫描**（增量场景）：
    - 扫描归属服务的 BFF、`*-api`、`*-impl` 已有接口、Client、Service、持久化代码，供 §8.4 修改清单对齐；优先运行 `python scripts/gen_code_map.py --stdout --service <涉及服务>`（或读已刷新的本地代码地图）1 秒获取路由、表/XML、DDL 下一版本号、枚举常量与跨模块接口签名，避免全仓按文件名漫游搜索
 
@@ -165,7 +165,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 | 类型 | 示例 |
 |------|------|
 <!-- arch:microservices -->
-| **阻断** | 服务归属无依据、鉴权方式不明、状态机关键转换未定义、AC/BR 歧义、详设与接口契约业务字段冲突、**同一 BR 在 BFF 与领域服务重复实现且无分工**、**画像 §5.4 第一档（P-1~P-4）任一项仍为 `[TBD]`**、**本 Story 命中内部接口暴露或服务间鉴权（P-5）/ 向公共库新增内容（P-6）/ 异步消息/跨服务写一致性/事件契约/定时任务/链路追踪但画像 §5.4 对应第二档项（P-5、P-6、E-1~E-7）仍为 `[TBD]`**、**画像 §5.4 P-3 的主键或删除结论仍为 `[TBD]`** |
+| **阻断** | 服务归属无依据、鉴权方式不明、状态机关键转换未定义、AC/BR 歧义、详设与接口契约业务字段冲突、**同一 BR 在 入口与领域层重复实现且无分工**、**画像 §5.4 第一档（P-1~P-4）任一项仍为 `[TBD]`**、**本 Story 命中内部接口暴露或服务间鉴权（P-5）/ 向公共库新增内容（P-6）/ 异步消息/跨服务写一致性/事件契约/定时任务/链路追踪但画像 §5.4 对应第二档项（P-5、P-6、E-1~E-7）仍为 `[TBD]`**、**画像 §5.4 P-3 的主键或删除结论仍为 `[TBD]`** |
 <!-- arch:monolith -->
 | **阻断** | 模块归属无依据、鉴权方式不明、状态机关键转换未定义、AC/BR 歧义、详设与接口契约业务字段冲突、**同一 BR 在 Controller 与 Service、或两个模块里重复实现且无分工**、**引用其他模块的内部实现而不是 `api/` 接口**、**画像 §5.4 第一档（P-1~P-4）任一项仍为 `[TBD]`**、**本 Story 命中回调入站或对外开内部接口（P-5）/ 向共享模块新增内容（P-6）/ 异步消息/跨系统写一致性/事件契约/定时任务/链路追踪但画像 §5.4 对应第二档项（P-5、P-6、E-1~E-7）仍为 `[TBD]`**、**要用的基座能力在 `standards/base-integration.md` 里仍是 `[TBD]`**、**画像 §5.4 P-3 的主键或删除结论仍为 `[TBD]`** |
 <!-- arch:end -->
@@ -195,16 +195,16 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 <!-- arch:microservices -->
 ### 步骤 5：接口设计（AC→对外/内部契约）
 
-按 [ac-to-contract-guide.md](references/ac-to-contract-guide.md) **五步推导法**逐条 AC 推导对外 BFF API 与内部领域服务契约：
+按 [ac-to-contract-guide.md](references/ac-to-contract-guide.md) **五步推导法**逐条 AC 推导涉及的对外 API 与内部服务契约：
 
-- **对外 BFF OpenAPI**（HTTP Story **必守** [openapi-conventions.md](references/openapi-conventions.md)）：
+- **对外 OpenAPI**（涉及对外 HTTP 的 Story **必守** [openapi-conventions.md](references/openapi-conventions.md)）：
   1. `info.description` 写明响应成功判据（对齐画像 §3.7 / P-4）
   2. `servers` + `securitySchemes.bearerAuth`
   3. 错误响应结构 + 每 operation 成功/失败 `examples`
   4. 每条失败类 AC ↔ §5.3 错误码表 ↔ OpenAPI `examples` 可追溯
   5. `operationId` / `summary` / 请求响应 `example` 完整
 - **内部服务间契约**（按画像 §5.4 P-2 / P-5）：
-  - 若 P-2 选 HTTP（如 OpenFeign）：同步维护 `docs/api/{领域服务标识}/openapi.yaml`，标明内部路径前缀（如 `/internal/v1/{service}/...`）、防外泄要求与透传头（按 P-5）以及返回结构/错误码（按 P-4）；
+  - 若 P-2 选 HTTP（如 OpenFeign）：同步维护 画像 §3.9 指定的内部 OpenAPI，标明内部路径前缀（如 `/internal/v1/{service}/...`）、防外泄要求与透传头（按 P-5）以及返回结构/错误码（按 P-4）；
   - 若 P-2 选 RPC（如 Dubbo / gRPC）：在详设 §5 与 §8 写明 `*-api` 远程接口/DTO 或 `.proto` 定义，以及错误传播语义（按 P-4）。
 
 <!-- arch:monolith -->
@@ -303,7 +303,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 满足任一须 Mermaid 时序图（详设 §7）：
 
 <!-- arch:microservices -->
-- 多步骤串行、跨域（BFF → `{domain-a}` → `{domain-b}`）
+- 多步骤串行、跨域（如入口 → `{domain-a}` → `{domain-b}`）
 <!-- arch:monolith -->
 - 多步骤串行、跨模块（`{module-a}` → `{module-b}`）
 <!-- arch:end -->
@@ -312,8 +312,8 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 - 事务 / 补偿 / 资源释放
 
 <!-- arch:microservices -->
-简单单表 BFF CRUD 可省略。标注正常路径 + `alt` 异常路径。  
-**BFF 泳道**仅含守卫与 `{Domain}Api` 调用，领域算法只在域泳道出现一次（见 guard-domain-boundary-guide §5）。
+简单单表 CRUD 可省略。标注正常路径 + `alt` 异常路径。
+**入口泳道**只标入口职责，按实际调用标明本地或远程边界（见 guard-domain-boundary-guide §5）。
 
 <!-- arch:monolith -->
 简单单表 CRUD 可省略。标注正常路径 + `alt` 异常路径。  
@@ -327,9 +327,9 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 1. §1.2 / §8.1 填写服务/模块与依赖方向
 2. **推导新建类**（按分层，调用方式与 ORM 对齐画像 §5.4 P-2 / P-3）：
 <!-- arch:microservices -->
-   - BFF：`*Controller` + Request/Response `{Entity}VO` + 远程客户端封装
-   - 领域服务契约：`*-api` 远程客户端/接口 + `{Entity}DTO` + `{Domain}ErrorCode`（及按 E-4 的事件对象）
-   - 领域服务实现：`*-impl` 内部远程入口（HTTP 内部 Controller 或 RPC Provider）→ `{Entity}Facade` → `{Entity}QueryService` / `{Entity}CommandService`
+   - 对外 HTTP（如有）在契约所属服务设计 `*Controller`、Request/Response `{Entity}VO`
+   - 领域服务远程契约（如有）：`*-api` 远程客户端/接口 + `{Entity}DTO` + `{Domain}ErrorCode`（及按 E-4 的事件对象）
+   - 领域服务实现：`*-impl` 本地入口或内部远程入口（按实际调用）→ `{Entity}Facade` → `{Entity}QueryService` / `{Entity}CommandService`
    - 跨服务调用：`app/client/*Client` 封装下游服务的远程契约（按 P-2）+ 请求头透传（按 P-5）
 <!-- arch:monolith -->
    - 对外入口：`controller/` 下 `*Controller` + Request/Response `{Entity}VO`
@@ -365,7 +365,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 
 <!-- arch:end -->
 <!-- arch:microservices -->
-**禁止**：方法体、私有方法、测试函数实现；跨服务依赖对方 `*-impl`；在本地 `@Transactional` 内包裹跨服务远程写假设；**BFF 与领域服务各设计一份同职责工具类**。
+**禁止**：方法体、私有方法、测试函数实现；跨服务依赖对方 `*-impl`；在本地 `@Transactional` 内包裹跨服务远程写假设；**入口与领域层各设计一份同职责工具类**。
 <!-- arch:monolith -->
 **禁止**：方法体、私有方法、测试函数实现；引用其他模块的 `service/`、`dal/`；把外部调用包进本地 `@Transactional`；**在 Controller 层与 Service 层、或两个模块里各设计一份同职责工具类**。
 <!-- arch:end -->
@@ -414,7 +414,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 | 步骤 | 动作 |
 |------|------|
 <!-- arch:microservices -->
-| 1 | 定对外入口：BFF（C 端 `{project}-bff-app`；B 端 `{project}-bff-admin`） |
+| 1 | 按画像 §二、§3.9、§六 确定实际对外入口与契约归属 |
 <!-- arch:monolith -->
 | 1 | 定对外入口：归属模块 `controller/` 下对应端的分包（C 端 `app`；B 端 `admin`） |
 <!-- arch:end -->
@@ -428,14 +428,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 ---
 
 <!-- arch:microservices -->
-## 微服务契约分层（本仓库）
-
-```text
-读 system-landscape §三（含 §3.6 / §3.7）与 §5.4（P-2 / P-4 / P-5）
-  → 对外入口：API 网关 → BFF（对外 HTTP + OpenAPI）
-  → 领域微服务：每服务独立启动与独立 DB，按 P-2 暴露内部远程接口（HTTP 内部 OpenAPI 或 RPC 契约）
-  → 跨服务 AC 必画跨服务时序图（标注本地事务与失败/一致性边界）
-```
+微服务契约分层及调用边界见步骤 3。
 
 <!-- arch:monolith -->
 ## 契约分层（本仓库）
@@ -522,7 +515,7 @@ Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序�
 | AC→契约 | `references/ac-to-contract-guide.md` |
 | schema / DDL | `references/schema-conventions.md` |
 <!-- arch:microservices -->
-| BFF / 域边界 | `references/guard-domain-boundary-guide.md` |
+| 入口 / 域边界 | `references/guard-domain-boundary-guide.md` |
 <!-- arch:monolith -->
 | 入口 / 业务边界 | `references/guard-domain-boundary-guide.md` |
 <!-- arch:end -->

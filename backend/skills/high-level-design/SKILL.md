@@ -13,7 +13,7 @@ description: >-
 
 本 Skill 是流水线**上游**；下游 `story-splitting`。  
 <!-- arch:microservices -->
-**本仓库**：**微服务架构**（API 网关 + 独立 BFF + 独立领域微服务，每服务独立启动与独立数据库），服务边界、通信矩阵与两档技术选型以 [system-landscape.md](../../architecture/system-landscape.md)（§二、§3.6、§5.4）为准；边界细则见 [architecture-boundary.md](../../standards/architecture-boundary.md)，项目依赖基座时先读 [base-integration.md](../../standards/base-integration.md)。
+**本仓库**：**微服务架构**，对外入口、服务边界、通信矩阵与两档技术选型以 [system-landscape.md](../../architecture/system-landscape.md)（§二、§3.1、§3.6、§5.4、§六）为准；边界细则见 [architecture-boundary.md](../../standards/architecture-boundary.md)，项目依赖基座时先读 [base-integration.md](../../standards/base-integration.md)。
 <!-- arch:monolith -->
 **本仓库**：**单体架构**，部署制品、模块边界、调用矩阵与两档技术选型以 [system-landscape.md](../../architecture/system-landscape.md)（§二、§3.6、§5.4）为准；边界细则见 [architecture-boundary.md](../../standards/architecture-boundary.md)，项目依赖基座时先读 [base-integration.md](../../standards/base-integration.md)。
 <!-- arch:end -->
@@ -24,7 +24,7 @@ description: >-
 
 - 新 Epic / 能力域立项，拆 Story 之前
 <!-- arch:microservices -->
-- 跨模块改造（`{project}-{domain-a}` ↔ `{project}-{domain-b}` ↔ `{project}-adapter` ↔ 双 BFF）
+- 跨服务改造（如入口服务与多个领域服务协作）
 <!-- arch:monolith -->
 - 跨模块改造（`{module-a}` ↔ `{module-b}` ↔ 适配模块）
 <!-- arch:end -->
@@ -68,18 +68,17 @@ description: >-
 <!-- arch:microservices -->
 ## 5. 本仓库微服务语境（写 HLD 时必对齐）
 
-> 下表为标准微服务拓扑抽象模板，实际服务清单与职责以 [system-landscape.md](../../architecture/system-landscape.md) §二 为准。
+> 仅选用画像 §二 中的实际服务。对外 HTTP 按 [architecture-boundary.md](../../standards/architecture-boundary.md) 确定入口与调用链。
 
 | 服务 / 外部系统 | 概设中如何描述 |
 |------|----------------|
 | `{project}-gateway`（可选） | 统一入口路由、剥离外部伪造请求头、拦截内部路径 |
-| `{project}-bff-app` | C 端独立 BFF；`/api/v1/{project}/app/...`（无业务库） |
-| `{project}-bff-admin` | B 端独立 BFF；`/api/v1/{project}/admin/...`；Token 来自 `{外部认证服务}` |
+| `{服务标识}` | 按画像 §六 写对外路径、路由与鉴权职责，可与下面的领域服务为同一服务 |
 | `{project}-{domain-a}` | 核心领域微服务 A：承载 `{Entity}` 生命周期、`{StateA}`→`{StateB}` 状态机与编排（独占业务库） |
 | `{project}-{domain-b}` | 核心领域微服务 B：承载 `{Resource}` 可用性、占用/释放等核心能力（独占业务库） |
 | `{project}-adapter` | 南向适配微服务：对接 `{南向第三方系统}`，隔离外部协议差异 |
 | 外部：`{外部系统A}` | 领域服务编排调用，本仓库不实现其内部逻辑 |
-| 外部：`{外部认证服务}` | 仅 `{project}-bff-admin` / 网关校验 |
+| 外部：`{外部认证服务}` | 按项目约定标明校验方和信任边界 |
 | 外部：独立前端仓（C 端 / B 端） | 另仓维护，不在本仓库 |
 
 **架构约束（读画像 §二 与 §5.4）**：
@@ -135,7 +134,7 @@ description: >-
 ### 6.3 粗契约原则
 
 <!-- arch:microservices -->
-- **概设**：对外 BFF 粗路径（如 `POST /api/v1/{project}/app/{resources}`）+ 内部服务间同步/异步调用方向与一致性模式
+- **概设**：涉及对外 HTTP 时写粗路径（如 `POST /api/v1/{project}/app/{resources}`）+ 内部服务间同步/异步调用方向与一致性模式
 <!-- arch:monolith -->
 - **概设**：对外粗路径（前缀只读画像 §六，如 `POST {§六前缀}/{resources}`）+ 模块间调用方向、对外部系统的同步/异步调用与一致性模式
 <!-- arch:end -->

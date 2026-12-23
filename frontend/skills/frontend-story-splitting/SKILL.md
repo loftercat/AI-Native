@@ -27,7 +27,7 @@ description: >-
 | 1 | Epic 编号 | 后端 `docs/handoff/stories-index.md` 中的 `STORY-E{nn}-*` / 输入 Epic 卡 | 询问用户 |
 | 2 | 系统画像 | `architecture/system-landscape.md` | **阻断** |
 | 3 | AGENTS.md | 做什么 / 不做什么 | 必须读 |
-| 4 | 后端 OpenAPI | `docs/handoff/openapi/{后端BFF服务标识}.yaml`（见画像 §四） | **阻断**（仅含集成层的 Story；纯 UI 卡豁免） |
+| 4 | 后端 OpenAPI | `docs/handoff/openapi/{契约标识}.yaml`（见画像 §四） | **阻断**（仅含集成层的 Story；纯 UI 卡豁免） |
 | 5 | 契约版本 | `docs/handoff/VERSION` | **阻断**（随第 4 项豁免；纯 UI 卡不适用） |
 | 6 | Epic/PRD/原型 | Epic 来源路径 | 必须有（至少其一） |
 | 7 | 后端 Story 摘要 | §1 用户故事 + §2.3 前端职责 + 相关 AC/BR | 强烈推荐 |
@@ -47,7 +47,7 @@ description: >-
 
 ## 5. 与后端 Story 的分工
 
-- **后端 Story**：领域规则、BFF/微服务职责、「前端另仓」行为线索
+- **后端 Story**：领域规则、入口与业务职责、「前端另仓」行为线索
 - **OpenAPI**：字段名、枚举、错误码、examples——**接口语义只认 YAML**
 - **前端 Story**：页面路由、交互、状态机、错误展示；**不得**重新定义 API 字段
 
@@ -64,7 +64,7 @@ description: >-
 ## 契约
 | 项 | 值 |
 |----|-----|
-| OpenAPI 文件 | docs/handoff/openapi/{后端BFF服务标识}.yaml |
+| OpenAPI 文件 | docs/handoff/openapi/{契约标识}.yaml |
 | 契约版本 | `{tag 或 commit SHA}` |
 | baseUrl | {见画像 §四} |
 
@@ -88,7 +88,7 @@ description: >-
 ```markdown
 - **后端 Story**：STORY-{Epic编号}-{序号}（摘要：§1 + §2.3 + 相关 AC/BR；完整文件见后端仓）
 - **OpenAPI**：operationId `{operationId}`（{METHOD} `{baseUrl}/{path}`）
-- **契约版本**：{后端BFF服务标识} @ `{VERSION}`
+- **契约版本**：{契约标识} @ `{VERSION}`
 - **Given/When/Then**：…（视觉项引用 §设计稿 锚点；无稿才标 `UI: TBD`）
 ```
 
