@@ -3028,6 +3028,29 @@ def check_choices(ctx: Ctx, text: str, services: list[list[str]], fails: list[st
                 fails.append(f"{sid} 补充规范引用缺失：{ref}")
 
 
+def commit_paths(ctx: Ctx) -> list[str]:
+    """验收时列出接入产物和项目内引用的规范源文件。"""
+    paths = ["AI-Native/", ".ai-native/", "AGENTS.md"]
+    if (ctx.project / "CLAUDE.md").is_file():
+        paths.append("CLAUDE.md")
+    paths.extend(AGENT_DIRS[a][1] + "/" for a in ctx.state.get("agents", []) if a in AGENT_DIRS)
+    covered = tuple(p for p in paths if p.endswith("/"))
+    sources = [ctx.state.get("conventions")]
+    sources.extend(entry.get("source") for entry in ctx.state.get("standards", {}).values())
+    sources.extend(ref.partition("#")[0] for refs in ctx.state.get("supplements", {}).values() for ref in refs)
+    root = ctx.project.resolve()
+    for source in sources:
+        if not source:
+            continue
+        try:
+            path = (root / source).resolve().relative_to(root).as_posix()
+        except ValueError:
+            continue  # 仓外补充规范不随本项目提交
+        if path not in paths and not path.startswith(covered):
+            paths.append(path)
+    return paths
+
+
 def check(ctx: Ctx, validate: bool = True) -> int:
     fails, warns, oks = [], [], []
     form = ctx.state.get("form", "existing")
@@ -3229,13 +3252,10 @@ def check(ctx: Ctx, validate: bool = True) -> int:
         for x in ready:
             print(f"  [可用] {x['plain']}（{x['skill']}）" + ("：首次用到时会先问 " + "、".join(x["asks"]) if x["asks"] else ""))
         print(f"验收结论：{len(ready)} 个技能全部可用" + (f"；其中 {len(later)} 个在第一次用到某些能力时会先停下来问你（上面已列出），现在不用处理。" if later else "。"))
-        dirs = ["AI-Native/", ".ai-native/", "AGENTS.md"] + (["CLAUDE.md"] if (ctx.project / "CLAUDE.md").is_file() else []) \
-               + [AGENT_DIRS[a][1] + "/" for a in ctx.state.get("agents", []) if a in AGENT_DIRS] \
-               + ([ctx.state["conventions"]] if ctx.state.get("conventions") else [])
         print("\n【AI】自检通过。按接入指南第 4 步核对生效约束，若补充了项目内容，重跑 check。")
         print("【验收后转述以下四项及 WARN】")
         print(f"  1. 结果：接入自检通过，{len(ready)} 个技能可用。")
-        print("  2. 提交：接入结果要提交入库（" + "、".join(dirs) + "），要我现在提交吗？")
+        print("  2. 提交：接入结果要提交入库（" + "、".join(commit_paths(ctx)) + "），要我现在提交吗？")
         if "backend" in ctx.lines:
             first = "用 journey-scenario-design 把 <PRD 路径> 展开成 JSD"
             print(f"  3. 下一步怎么开口：手上有需求文档，就说「{first.replace('PRD 路径', '文档路径')}」；不知道做什么，就说「看一下现在的进度和下一步」。")

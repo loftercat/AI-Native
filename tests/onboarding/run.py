@@ -174,6 +174,7 @@ def scene_neighbor(r: Runner) -> None:
     rc, out = r.project_cmd(new, "confirm", "--accept", "基座")
     no_crash(s, rc, out, "confirm")
     check(s, "confirm 自检通过", "RESULT: PASSED" in out, out[-400:])
+    check(s, "技术约定兼作接管来源时提交提示只列一次", row(out, "  2. 提交").count("docs/技术约定.md") == 1)
     check(s, "结尾四件事，开新会话是必做的一步并给出第一句话", "1. 结果" in out and "2. 提交" in out and "3. 下一步怎么开口" in out
           and "4. 开一个新会话" in out and "journey-scenario-design" in out.split("4. 开一个新会话")[-1])
     check(s, "依赖基座：验收清单提示首个 Epic 概设前做基座接入冒烟", "基座接入冒烟" in out.split("== 接入验收")[-1])
@@ -1702,7 +1703,11 @@ def scene_decisions(r: Runner) -> None:
     sup = ("adopt", "--supplement", "architecture-boundary=../工程规范.md#模块边界")
     rc, out = run(*sup, "--standard", "architecture-boundary=../工程规范.md")
     check(s, "禁止一条命令同时接管和补充同一槽位", rc == 2 and "不能同时" in out and rd(slot) == old)
-    rc, out = run(*sup)
+    local = p / "docs/项目规范.md"
+    local.parent.mkdir(exist_ok=True)
+    local.write_text("# 项目规范\n\n## 目录\n\n## 编码\n", encoding="utf8")
+    rc, out = run(*sup, "--supplement", "project-layout=docs/项目规范.md#目录",
+                  "--supplement", "coding=docs/项目规范.md#编码")
     run(*sup)
     check(s, "补充条款可重复登记，保留默认条款，不复制原文",
           rc == 0 and rd(slot).count("../工程规范.md#模块边界") == 1
@@ -1718,6 +1723,9 @@ def scene_decisions(r: Runner) -> None:
     rc, out = run("confirm")
     check(s, "补回规范后直接复验，数据库占位单独提示",
           rc == 0 and "核心栈·数据库" in out and state().get("confirmed"), out[-550:])
+    hint = row(out, "  2. 提交")
+    check(s, "提交提示按文件合并补充规范，不列章节或仓外来源",
+          hint.count("docs/项目规范.md") == 1 and "#" not in hint and "工程规范.md" not in hint, hint)
     rc, out = r.onboard(*args)
     check(s, "重装复用发布决策和规范补充，保留标签占位",
           rc == 0 and "【自动确认】" in out and "v{目标版本}" in landscape(p)
@@ -1744,6 +1752,8 @@ def scene_decisions(r: Runner) -> None:
     rc2, out = run("confirm")
     check(s, "完整接管替换默认，缺少的非必需细节按需补充",
           rc == rc2 == 0 and "项目规范接管" in rd(db) and "MyBatis ORM 基线" not in rd(db), out[-450:])
+    hint = row(out, "  2. 提交")
+    check(s, "提交提示同时保留接管和补充的规范源文件", "持久化.md" in hint and "docs/项目规范.md" in hint, hint)
     adopted = rd(db)
     original_source = source.read_bytes()
     db.unlink()
