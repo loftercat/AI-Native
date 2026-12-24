@@ -26,14 +26,14 @@
 
 ## 代码与工件审查（对话内闭环，不落盘报告）
 
-> 三道独立只读审查均须按对应规则执行。审查意见和修复记录只在对话或子代理消息中传递，禁止创建 `docs/reviews/` 或 `REVIEW-*.md` 报告。以 Story 表头「已完成」为交付标记。
+> 代码、Story 与阶段工件均须按对应规则执行独立只读审查。审查意见和修复记录只在对话或子代理消息中传递，禁止创建 `docs/reviews/` 或 `REVIEW-*.md` 报告。以 Story 表头「已完成」为交付标记。
 
 | 对象 | 规则 | 闭环方式 |
 |------|------|----------|
 | 代码：`feature-coding` / `bugfix` / `frontend-feature-coding` / IT / 黑盒 / 造数脚本 | [backend/rules/code-review.md](backend/rules/code-review.md)（前端见 [frontend/rules/code-review.md](frontend/rules/code-review.md)） | 按对应线 §四至六 完成审查、验证与闭环 |
 | Story：拆卡后、进详设前 | [backend/rules/story-review.md](backend/rules/story-review.md)（后端必选；前端 `STORY-FE` 默认轻量按需核对，见 [frontend/rules/code-review.md](frontend/rules/code-review.md) §七） | 按对应线规则完成分级核对与确认 |
 | 阶段工件：JSD / HLD / DD / TS | [backend/rules/artifact-review.md](backend/rules/artifact-review.md)（后端必选；前端 `DD-FE` 默认轻量按需核对，见 [frontend/rules/execution-cadence.md](frontend/rules/execution-cadence.md)「执行节奏」第 4 条） | 后端按 §四、§六、§七 送审并分别确认 |
-| 接入自检（脚本，非审查） | [ONBOARDING.md](ONBOARDING.md) 第 3 步 | `onboard.py confirm`（或 `check`）结果为 PASSED |
+| 工作流接入 | [ONBOARDING.md](ONBOARDING.md) 第 3、4 步 | 脚本自检后按第 4 步确定独立审查范围并收尾 |
 
 - 先跑自动门禁（受影响模块单测与定点 IT / 前端测试 / 校验器 / 链接检查），不过不送审。
 - 代码定档、提交与送审、结论复用和差量复审以对应线的 `code-review.md` 为准（后端 §二、§三第 6 项、§五，前端 §一、§二、§五）。

@@ -174,6 +174,9 @@ def scene_neighbor(r: Runner) -> None:
     rc, out = r.project_cmd(new, "confirm", "--accept", "基座")
     no_crash(s, rc, out, "confirm")
     check(s, "confirm 自检通过", "RESULT: PASSED" in out, out[-400:])
+    check(s, "自检通过后先指向接入审查，再给出收尾提示",
+          0 <= out.find("RESULT: PASSED") < out.find("ONBOARDING.md 第 4 步") < out.find("2. 提交")
+          and "独立审查" in out and "审查通过" not in out, out[-600:])
     check(s, "技术约定兼作接管来源时提交提示只列一次", row(out, "  2. 提交").count("docs/技术约定.md") == 1)
     check(s, "结尾四件事，开新会话是必做的一步并给出第一句话", "1. 结果" in out and "2. 提交" in out and "3. 下一步怎么开口" in out
           and "4. 开一个新会话" in out and "journey-scenario-design" in out.split("4. 开一个新会话")[-1])
@@ -245,6 +248,7 @@ def scene_existing(r: Runner) -> None:
     text = landscape(p)
     check(s, "存量项目的选型是从代码推断的：先查依据，不自动确认",
           "待核实的候选" in out and "【自动确认】" not in out, out[-300:])
+    check(s, "仍有待决项时不提示送审或提交", "ONBOARDING.md 第 4 步" not in out and "2. 提交" not in out)
     check(s, "依赖扫描把 Redis 登记进 §3.10", bool(row(text, "| Redis")))
     check(s, "Kafka 对应到已有选型项 E-2，不进 §3.10", not row(text, "| Kafka") and "E-2" in out)
     rc, out = r.project_cmd(p, "confirm", "--set", "P-3=ORM: MyBatis-Plus；主键: 自增；删除: 软删",
@@ -262,6 +266,8 @@ def scene_existing(r: Runner) -> None:
     rc, out = r.project_cmd(p, "check")
     check(s, "§二 端口和契约路径待定不报职责缺失",
           rc == 0 and "「职责」还是 [TBD]" not in out, out[:600])
+    check(s, "单独 check 只报告自检，不宣告审查通过或要求重新派发",
+          "ONBOARDING.md 第 4 步" in out and "仅查看" in out and "审查通过" not in out, out[-550:])
     first = row(filled, "| 制品 |")
     broken = filled.replace(first, first + "\n" + first.replace("`", ""))
     profile.write_text(broken, encoding="utf-8")
@@ -1184,6 +1190,9 @@ def scene_upgrade(r: Runner) -> None:
     _git_commit_all(proj)
     rc, out = r.onboard("upgrade", "--target", str(proj), "--apply")
     no_crash(s, rc, out, "升级")
+    next_step = row(out, "[升级] 下一步")
+    check(s, "升级后先自检，再按接入指南判断审查范围",
+          0 <= next_step.find("onboard.py check") < next_step.find("ONBOARDING.md 第 4 步") < next_step.find("提交"), next_step)
     def section_of(title: str) -> str:
         return out.split(title)[1].split("\n[升级]")[0] if title in out else ""
     check(s, "项目没改过的文件换成新版，按名字列出", "旧版规则" not in rd(old_rule) and "L0" in rd(old_rule) and "backend/rules/code-review.md" in section_of("替换成新版"), out[-900:])
@@ -1345,6 +1354,10 @@ def scene_lines(r: Runner) -> None:
     check(s, "只接前端：不装后端入口模板", not (fe / "AI-Native/templates/AGENTS.template.md").exists())
     check(s, "只接前端：根 README 里指向后端线的链接换成文字说明", "](backend/" not in readme and "接了后端线才有" in readme, readme[:300])
     check(s, "只接前端：ONBOARDING 里没有指向后端线的链接", "](backend/" not in rd(fe / "AI-Native/ONBOARDING.md"))
+    review = rd(fe / "AI-Native/ONBOARDING.md").partition("### 4. 验收与收尾")[2].partition("\n## ")[0]
+    check(s, "前端自动确认后也能找到接入审查规则",
+          "【自动确认】" in out and "ONBOARDING.md 第 4 步" in out
+          and all(term in review for term in ("独立审查", "完整审查", "差量审查", "免审")), out[-550:])
     check(s, "只接前端：完成提示按前端技能说，不提后端技能和脚本",
           "frontend-story-splitting" in out and "journey-scenario-design" not in out and "epic_registry" not in out, out[-600:])
     check(s, "只接前端：项目根入口指向前端执行节奏规则", "frontend/rules/execution-cadence.md" in rd(fe / "AGENTS.md"))
@@ -1719,6 +1732,7 @@ def scene_decisions(r: Runner) -> None:
                   "--source", "P-3=宿主规范 §四", "--accept", "对外响应形态,内部调用响应形态,下游错误码策略")
     check(s, "来源缺失时保留已答项，自检失败不写完成日期",
           rc == 1 and "补充规范来源不存在" in out and not state()["pending"] and "confirmed" not in state(), out[-520:])
+    check(s, "自检失败不提示送审或提交", "ONBOARDING.md 第 4 步" not in out and "2. 提交" not in out)
     broken.rename(ref)
     rc, out = run("confirm")
     check(s, "补回规范后直接复验，数据库占位单独提示",
