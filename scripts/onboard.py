@@ -3587,11 +3587,21 @@ def workspace(root: pathlib.Path, agent: str, check_only: bool) -> int:
                 sys.exit(f"[ERROR] 工作区入口标记不完整或重复：{path}")
             if body != before:
                 changes[path] = body
-    for path, body in changes.items():
+    # 所有工具更新完再替换共享摘要。中断后已更新文件匹配新模板，剩余文件匹配旧摘要。
+    for path in sorted(changes, key=lambda p: p == root / "AGENTS.md"):
         if check_only:
             print(f"[FAIL] 缺失或与模板不一致：{path}")
-        else:
-            wr(path, body)
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False)
+        try:
+            with tmp:
+                tmp.write(changes[path])
+            if path.exists():
+                shutil.copymode(path, tmp.name)
+            os.replace(tmp.name, path)
+        finally:
+            pathlib.Path(tmp.name).unlink(missing_ok=True)
     if check_only and changes:
         return 1
     print(f"[OK] 工作区入口与协调技能（{','.join(agents)}），请在父目录新开会话。", flush=True)

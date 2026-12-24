@@ -1185,32 +1185,26 @@ def dispatch_hints(root: pathlib.Path, todo: list[str]) -> list[str]:
     """只读建议。只从工件推断下一步，不推断是否已派发、已测试或已通过审查。"""
     sys.dont_write_bytecode = True
     from card_ops import card_files
-    from workflow_checks import (blocking_cells, blocking_deps, external_refs, header_state,
-                                 is_increment, misplaced_member, read, story_state)
+    from workflow_checks import external_refs, header_state, is_increment, local_blockers, read, story_state
 
     groups: dict[str, list[str]] = {}
     for sid in todo:
         files = card_files(root, sid)
         story = files["story"]
         text = read(story)
-        cells = blocking_cells(text)
-        deps = blocking_deps(text)
-        # 一个已完成的卡号不能掩盖同一格里尚未确定的其他依赖。
-        unresolved = any(re.search(r"待定|待确认|待补|\bTBD\b|STORY-(?!E\d{2,}-\d{3}(?!\d))", c, re.I)
-                         for c in cells)
+        deps, issue = local_blockers(text, story)
+        external = external_refs(text)
         waiting = [d for d in deps if not clean(story_state(root, d)).startswith("已完成")]
         if not clean(header_state(story)).startswith("已确认"):
             step = "待确认需求"
-        elif any(misplaced_member(c) for c in cells):
-            step = "外仓卡请单列跨仓依赖"
-        elif not cells or unresolved or (not deps and any(clean(c) not in ("无", "—", "-", "N/A") for c in cells)):
-            step = "核对阻塞依赖"
+        elif issue:
+            step = issue
         elif waiting:
             step = "核对上游（未完成或缺卡）"
             sid += " ← " + "、".join(waiting)
-        elif external_refs(text):
+        elif external:
             step = "核对跨仓依赖（topology --workspace <父目录> --target <卡号>）"
-            sid += " ← " + "、".join(external_refs(text))
+            sid += " ← " + "、".join(external)
         elif not is_increment(text) and any(
                 k not in files or not clean(header_state(files[k])).startswith("已确认") for k in ("dd", "ts")):
             step = "详设或测试规格待完成/确认"

@@ -512,6 +512,42 @@ def scene_workspace(r: Runner) -> None:
     entry.write_text(changed, encoding="utf8")
     check(s, "保留人工修改的入口块", r.onboard(*args)[0] != 0 and rd(entry) == changed)
     entry.write_text(before, encoding="utf8")
+    # 第二个工具更新中断后，旧摘要必须仍能证明尚未更新的文件未手改。
+    tmp = r.root / "next-template"
+    shutil.copytree(TPL / "workspace", tmp / "workspace")
+    fresh = tmp / "workspace/workspace-coordination/SKILL.md"
+    fresh.write_text(rd(fresh) + "\n更新\n", encoding="utf8")
+    upgrade = """import sys, pathlib, os
+sys.path.insert(0, sys.argv[1])
+import onboard
+onboard.AI = pathlib.Path(sys.argv[2])
+parent = pathlib.Path(sys.argv[sys.argv.index("--target") + 1])
+entry = parent / "AGENTS.md"
+before = entry.read_bytes()
+real = os.replace
+def replace(src, dst):
+    if ".claude" in pathlib.Path(dst).parts:
+        raise PermissionError("模拟占用")
+    return real(src, dst)
+os.replace = replace
+try:
+    onboard.main(sys.argv[3:])
+except SystemExit as exc:
+    assert "模拟占用" in str(exc)
+    print(exc)
+else:
+    raise AssertionError("未在第二个工具更新时中断")
+finally:
+    os.replace = real
+assert entry.read_bytes() == before
+assert ((parent / ".agents/skills/workspace-coordination/SKILL.md").read_bytes()
+        != (parent / ".claude/skills/workspace-coordination/SKILL.md").read_bytes())
+assert onboard.main(sys.argv[3:]) == 0
+assert onboard.main([*sys.argv[3:], "--check"]) == 0
+"""
+    rc, out = r.run([py, "-c", upgrade, str(TPL / "scripts"), str(tmp), *args])
+    check(s, "刷新第二个工具时中断，原命令可重试", rc == 0 and "模拟占用" in out
+          and rd(skill / "SKILL.md") == rd(ws / ".claude/skills/workspace-coordination/SKILL.md") == rd(fresh), out[-500:])
     check(s, "工作区不能覆盖项目", r.onboard("workspace", "--target", str(a), "--agent", "codex")[0] != 0)
     def route(*params):
         return r.run([py, str(tool), "route", *params], cwd=b)
@@ -553,6 +589,31 @@ def scene_workspace(r: Runner) -> None:
     story(b, "001", status="已完成")
     rc, out = chain()
     check(s, "无关本仓卡不阻塞外仓依赖", rc == 0 and "[WARN]" not in out and "b/app#STORY-E01-001（已完成）" in out, out)
+    third = story(a, "003", "b/app#STORY-E01-001", local="STORY-E01-002")
+    for flags in ([], ["--target", "STORY-E01-002", "STORY-E01-003"]):
+        rc, out = r.run(script + ["--workspace", str(ws), *flags], cwd=a)
+        check(s, "目标同时是未完成上游仍提示等待 " + str(flags), rc == 0 and "[WARN] 上游未完成" in out
+              and "a/app#STORY-E01-002" in out.split("[WARN]")[-1], out)
+    story(a, "002", local="[STORY-E01-001](./STORY-E01-001-x.md)")
+    story(a, "003", local="STORY-E01-001 / STORY-E01-002")
+    check(s, "保留本仓链接和斜杠分隔的本仓卡", r.run(script, cwd=a)[0] == 0)
+    third.unlink()
+    story(a, "001", status="已完成")
+    story(a, "002", local="[STORY-E01-001](../../../../../b/app/docs/requirements/E01/STORY-E01-001-x.md)")
+    check(s, "链接指向外仓不能按本仓同号卡调度", "单列跨仓依赖" in r.run([py, "-c", code], cwd=a)[1]
+          and chain()[0] != 0)
+    path = story(a, "002", "b/app#STORY-E01-001")
+    path.write_text(rd(path).replace("| 跨仓依赖 | b/app#STORY-E01-001 |", "跨仓依赖 | b/app#STORY-E01-001"), encoding="utf8")
+    story(b, "001", "a/app#STORY-E01-002")
+    check(s, "表格省略两侧竖线仍识别跨仓环", "依赖成环" in chain()[1]
+          and "核对跨仓依赖" in r.run([py, "-c", code], cwd=a)[1])
+    story(b, "001", status="已完成")
+    story(a, "002", "b/app#STORY-E01-002")
+    for dep in ("待定", "STORY-E01-001、待定", "STORY-E01-001、[TBD]"):
+        story(b, "002", local=dep, status="已完成")
+        rc, out = chain()
+        check(s, "上游未决不能判定依赖链完整 " + dep, rc != 0 and "核对阻塞依赖" in out, out)
+    story(a, "002", "b/app#STORY-E01-001")
     duplicate = b / "docs/requirements/E01/STORY-E01-001-y.md"
     duplicate.write_text("同号卡", encoding="utf8")
     check(s, "同仓重号停止解析", "重名" in chain()[1])

@@ -31,9 +31,11 @@ import pathlib
 import re
 import subprocess
 import sys
+from urllib.parse import unquote
 
 STORY_RE = re.compile(r"STORY-(E\d{2,})-(\d{3})")
 STORY_FILE_RE = re.compile(r"^STORY-(E\d{2,})-(\d{3})-.+\.md$")
+MISPLACED_MEMBER = "外仓卡请单列跨仓依赖"
 DEFAULT_IDS = r"\b(?:BR|EX|SC|FR|NFR|AC|US|UC)(?:-[A-Z]{0,3}\d+(?:\.\d+)*)+\b"   # BR-01、SC-J1-2、UC-3.1
 REV_RE = re.compile(r"(修订|变更|修改|版本)(记录|历史)|文档历史|change ?log|revision history", re.I)
 LINK_RE = re.compile(r"\]\(([^)\s]+?)(?:\s+\"[^\"]*\")?\)")
@@ -122,23 +124,52 @@ def load_stories(root: pathlib.Path, epic: str | None) -> dict[str, pathlib.Path
 
 
 def dependency_rows(text: str) -> list[list[str]]:
-    return md_rows(section(text, r"\d*\.?\s*依赖与追溯"))
+    rows = []
+    for line in section(text, r"\d*\.?\s*依赖与追溯").splitlines():
+        # Markdown 允许省略首尾竖线，字段缺值时也要保留该行。
+        cells = re.split(r"(?<!\\)\|", line.strip().removeprefix("|").removesuffix("|"))
+        if "|" in line and ("阻塞依赖" in cells[0] or "跨仓" in cells[0]):
+            rows.append([c.strip() for c in cells])
+    return rows
 
 
-def misplaced_member(cell: str) -> bool:
-    # 旧字段只收仓内卡。先去掉链接目标，保留可见文字里的仓库限定符。
+def misplaced_member(cell: str, story: pathlib.Path | None = None) -> bool:
+    if story:
+        for link in re.findall(r"\]\(([^)]+)\)", cell):
+            target = unquote(link.partition("#")[0].strip("<>")).replace("\\", "/")
+            if not target:
+                continue
+            if target.startswith("/") or ":" in target:
+                return True
+            # 同号卡的链接也必须在当前项目的 docs/requirements 下。
+            if not (story.parent / target).resolve().is_relative_to(story.parents[1].resolve()):
+                return True
     label = re.sub(r"\]\([^)]+\)", "]", cell).replace("\x60", "")
+    label = re.sub(r"(\bSTORY-E\d{2,}-\d{3}[\w.-]*\]?)\s*/\s*(?=\[?STORY-)", r"\1、", label)
     return bool(re.search(r"[/\\#@:：]\s*\[?STORY-|跨仓", label))
 
 
 def blocking_cells(text: str) -> list[str]:
     return [cell for row in dependency_rows(text) if "阻塞依赖" in row[0] and "跨仓" not in row[0]
-            for cell in row[1:]]
+            for cell in (row[1:] or [""])]
+
+
+def local_blockers(text: str, story: pathlib.Path | None = None) -> tuple[list[str], str]:
+    cells = blocking_cells(text)
+    if any(misplaced_member(c, story) for c in cells):
+        return [], MISPLACED_MEMBER
+    deps = list(dict.fromkeys(m.group() for cell in cells for m in STORY_RE.finditer(cell)))
+    # 一个已完成的卡号不能掩盖同一格里尚未确定的其他依赖。
+    for c in cells:
+        if re.search(r"待定|待确认|待补|\bTBD\b|STORY-(?!E\d{2,}-\d{3}(?!\d))", c, re.I):
+            return deps, "核对阻塞依赖"
+        if not STORY_RE.search(c) and c.strip("*\x60 ") not in ("无", "—", "-", "N/A"):
+            return deps, "核对阻塞依赖"
+    return deps, "" if cells else "核对阻塞依赖"
 
 
 def blocking_deps(text: str) -> list[str]:
-    return list(dict.fromkeys(m.group() for cell in blocking_cells(text) if not misplaced_member(cell)
-                              for m in STORY_RE.finditer(cell)))
+    return local_blockers(text)[0]
 
 
 def external_refs(text: str) -> list[str]:
@@ -167,16 +198,19 @@ def local_order_error(sid: str, dep: str) -> str:
     return ""
 
 
-def dependency_chain(root: pathlib.Path, workspace: pathlib.Path, targets: list[str]) -> dict[str, str]:
+def dependency_chain(root: pathlib.Path, workspace: pathlib.Path, targets: list[str]) -> tuple[dict[str, str], set[str]]:
     """按 (项目根, 卡号) 递归读取实际依赖，不导入其他项目的脚本。"""
     if root == workspace or workspace not in root.parents:
         raise ValueError("本项目必须在指定工作区内")
     states: dict[str, str] = {}
     stack: list[str] = []
     checked = set()
+    upstream_keys = set()
 
     def visit(project: pathlib.Path, sid: str) -> None:
         key = f"{project.relative_to(workspace).as_posix()}#{sid}"
+        if stack:
+            upstream_keys.add(key)
         if key in stack:
             raise ValueError("依赖成环：" + " → ".join(stack[stack.index(key):] + [key]))
         if key in states:
@@ -202,9 +236,10 @@ def dependency_chain(root: pathlib.Path, workspace: pathlib.Path, targets: list[
         path = hits[0]
         text = read(path)
         stack.append(key)
-        if any(misplaced_member(c) for c in blocking_cells(text)):
-            raise ValueError(f"{key} 外仓卡请单列跨仓依赖")
-        for dep in blocking_deps(text):
+        deps, issue = local_blockers(text, path)
+        if issue:
+            raise ValueError(f"{key} {issue}")
+        for dep in deps:
             problem = local_order_error(sid, dep)
             if problem:
                 raise ValueError(f"{key} {problem}")
@@ -222,7 +257,7 @@ def dependency_chain(root: pathlib.Path, workspace: pathlib.Path, targets: list[
         if not STORY_RE.fullmatch(target):
             raise ValueError(f"目标卡号无效：{target}")
         visit(root, target)
-    return states
+    return states, upstream_keys
 
 
 def check_topology(root: pathlib.Path, epic: str | None, rep: Report,
@@ -244,15 +279,15 @@ def check_topology(root: pathlib.Path, epic: str | None, rep: Report,
     external = []
     for sid, p in stories.items():
         text = read(p)
-        if any(misplaced_member(c) for c in blocking_cells(text)):
-            problems.append(f"{sid} 外仓卡请单列跨仓依赖")
+        deps, issue = local_blockers(text, p)
+        if issue == MISPLACED_MEMBER:
+            problems.append(f"{sid} {issue}")
         for ref in external_refs(text):
             try:
                 split_ref(ref)
                 external.append(sid)
             except ValueError as exc:
                 problems.append(f"{sid} {exc}")
-        deps = blocking_deps(text)
         graph[sid] = deps
         for d in deps:
             if d not in every:
@@ -288,13 +323,12 @@ def check_topology(root: pathlib.Path, epic: str | None, rep: Report,
 
 def check_chain(root: pathlib.Path, workspace: pathlib.Path, targets: list[str], rep: Report) -> None:
     try:
-        states = dependency_chain(root, workspace, targets)
+        states, upstream_keys = dependency_chain(root, workspace, targets)
     except (OSError, ValueError, RuntimeError) as exc:
         rep.add("FAIL", "跨仓依赖", str(exc))
         return
     rep.add("PASS", "依赖链存在且无环", "、".join(f"{k}（{v or '状态未知'}）" for k, v in states.items()))
-    own = {f"{root.relative_to(workspace).as_posix()}#{sid}" for sid in targets}
-    waiting = [k for k, v in states.items() if k not in own and not v.startswith("已完成")]
+    waiting = [k for k, v in states.items() if k in upstream_keys and not v.startswith("已完成")]
     if waiting:
         rep.add("WARN", "上游未完成或状态未知", "、".join(waiting))
 
