@@ -1,5 +1,7 @@
 # AI Native 使用手册：前端线
 
+在父目录开会话或与其他项目联合开发，见 [多项目协作](../README.md#多项目协作)。
+
 > 本手册说明在接入前端工作流模板后，如何用三个 AI Skill 完成 **需求拆解 → 详细设计 → 编码** 全流程，并给出可直接复制的提示词模板。所有项目专属值（契约文件、baseUrl、成功判据、错误码号段）均以 `architecture/system-landscape.md` §四 为准。
 >
 > 配套：[frontend/README.md](README.md) · [docs/methodology/readme.md](docs/methodology/readme.md) · [architecture/system-landscape.md](architecture/system-landscape.md)

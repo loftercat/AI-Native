@@ -164,6 +164,8 @@ Story 的**服务/模块**对齐 [system-landscape.md](../../architecture/system
 
 ### 5.6 依赖拓扑与编号顺序（Epic / 批量原型拆卡时必做）
 
+以下序号约束适用于本 Epic。外仓阻塞项按 [执行节奏](../../rules/execution-cadence.md) 调度第 5 条登记和核对，已有跨仓场景按来源版本映射到本卡 AC。
+
 > **拆分优先级**（granularity-guide §1）管「怎么切卡」；本节管「卡号谁先谁后」。二者不可混用。
 
 #### 5.6.1 两类依赖

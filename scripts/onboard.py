@@ -5,6 +5,7 @@
 
     # 在模板仓内：安装 + 起草 + 分发，一条命令
     python3 scripts/onboard.py --target <项目根> --agent <执行接入的 Agent>
+    python3 scripts/onboard.py workspace --target <父目录> --agent <Agent> [--check]
 
     # 在项目根记录已解决项，必要项齐备后自动自检
     python3 AI-Native/scripts/onboard.py confirm --set "键=值" [--accept 键] [--source "键=文档及章节"]
@@ -56,7 +57,7 @@ COPY_IGNORE = {".git", ".idea", ".vscode", "__pycache__", "node_modules", ".DS_S
 COPY_SKIP_FILES = {".gitignore"}                         # 模板仓自己的忽略规则
 AGENTS_STUB = ("# AI-Native 目录说明\n\n这里放 AI-Native 工作流资产（Skill、Rule、项目画像、脚本）。"
                "**本项目的 AI 入口是项目根的 `AGENTS.md`，不是本文件**；本文件只是让各 Rule 里指向 `AGENTS.md` 的相对链接有落点。\n")
-COPY_SKIP_PREFIX = ("tests/",)                           # 模板仓自己的回归用例，不装进项目（培训幻灯片被 Skill 链接引用，不能不带）
+COPY_SKIP_PREFIX = ("tests/", "workspace/")               # 回归用例和父目录协调技能不装进项目
 SCAN_IGNORE = {".git", ".idea", ".vscode", "target", "build", "out", "dist", "node_modules",
                "__pycache__", "AI-Native", "miniprogram_npm"}
 AGENT_ENV = {  # agent 名 → 它运行命令时带的环境变量（全名或前缀）；用来识别「正在执行接入的是谁」
@@ -3532,6 +3533,71 @@ def screen(ctx: Ctx, st: dict, report: dict, notes: list[str]) -> bool:
 
 
 # ───────────────────────── 入口 ─────────────────────────
+def workspace(root: pathlib.Path, agent: str, check_only: bool) -> int:
+    """只安装父目录入口及协调技能，先核对所有目标，再写入。"""
+    source = AI / "workspace/workspace-coordination"
+    if not source.is_dir():
+        sys.exit("[ERROR] 请从模板仓执行 workspace。")
+    if (not root.is_dir() or root == root.parent or root == AI or AI in root.parents
+            or (root / ".ai-native/onboard.json").exists()):
+        sys.exit("[ERROR] --target 请指定已有的项目父目录，不能是磁盘根、模板或已接入项目。")
+    agents = detect_agents(root) if agent == "auto" else list(dict.fromkeys(a.strip() for a in agent.split(",")))
+    if not agents or any(a not in AGENT_DIRS for a in agents):
+        sys.exit("[ERROR] 工作区需要 --agent " + " / ".join(AGENT_DIRS))
+
+    def current(path: pathlib.Path) -> str:
+        if path.resolve() != path or (path.exists() and (not path.is_file() or path.stat().st_nlink > 1)):
+            sys.exit(f"[ERROR] 工作区目标必须是本目录内的普通文件：{path}")
+        return path.read_text(encoding="utf-8") if path.exists() else ""
+
+    changes = {}
+    files = {file: (source / file).read_text(encoding="utf-8") for file in ("SKILL.md", "scripts/members.py")}
+    for a in agents:
+        skill = root / AGENT_DIRS[a][1] / source.name
+        entries = [root / "AGENTS.md"]
+        if a == "claude":
+            entries.append(root / "CLAUDE.md")
+        if a == "copilot":
+            entries.append(root / ".github/copilot-instructions.md")
+        for file, new in files.items():
+            dest = skill / file
+            old = current(dest)
+            if dest.exists() and old != new and f"<!-- workspace:{a}:{file} {sha(old.encode())} -->" not in current(entries[0]):
+                sys.exit(f"[ERROR] 同名文件非本脚本生成或已手改，保留原文：{dest}")
+            if old != new:
+                changes[dest] = new
+        for path in entries:
+            before = current(path)
+            body = changes.get(path, before)
+            start, end = f"<!-- workspace:{a}:begin -->", f"<!-- workspace:{a}:end -->"
+            link = os.path.relpath(skill / "SKILL.md", path.parent).replace(os.sep, "/")
+            lines = [start, f"在本工作区处理项目任务、查询进度或操作 Git 前，先读 [工作区协调技能（{a}）]({link})。"]
+            if path == entries[0]:
+                lines.extend(f"<!-- workspace:{a}:{file} {sha(text.encode())} -->" for file, text in files.items())
+            block = "\n".join([*lines, end])
+            if start not in body and end not in body:
+                body += ("\n\n" if body else "") + block + "\n"
+            elif body.count(start) == body.count(end) == 1 and body.index(start) < body.index(end):
+                managed = body[body.index(start):body.index(end)].splitlines()
+                if (managed[:2] != lines[:2] or len(managed) != len(lines)
+                        or any(not re.fullmatch(r"<!-- workspace:[^ ]+ [0-9a-f]{64} -->", row) for row in managed[2:])):
+                    sys.exit(f"[ERROR] 工作区入口块已手改，保留原文：{path}")
+                body = body[:body.index(start)] + block + body[body.index(end) + len(end):]
+            else:
+                sys.exit(f"[ERROR] 工作区入口标记不完整或重复：{path}")
+            if body != before:
+                changes[path] = body
+    for path, body in changes.items():
+        if check_only:
+            print(f"[FAIL] 缺失或与模板不一致：{path}")
+        else:
+            wr(path, body)
+    if check_only and changes:
+        return 1
+    print(f"[OK] 工作区入口与协调技能（{','.join(agents)}），请在父目录新开会话。", flush=True)
+    return subprocess.run([sys.executable, str(source / "scripts/members.py"), "list", "--root", str(root)]).returncode
+
+
 def main(argv: list[str] | None = None) -> int:
     if sys.version_info < (3, 9):
         sys.exit(f"[ERROR] 需要 Python 3.9 或更高版本，当前是 {sys.version.split()[0]}。请换一个解释器再运行（如 python3.11 scripts/onboard.py …）。")
@@ -3542,7 +3608,7 @@ def main(argv: list[str] | None = None) -> int:
             pass
     ap = argparse.ArgumentParser(description="AI-Native 接入：安装 → 最小画像起草 → 确认 → 自检")
     ap.add_argument("command", nargs="?", default="all",
-                    choices=("all", "draft", "confirm", "check", "distribute", "presets", "adopt", "template", "upgrade", "pack-base"))
+                    choices=("all", "draft", "confirm", "check", "distribute", "presets", "adopt", "template", "upgrade", "pack-base", "workspace"))
     ap.add_argument("--target", help="目标项目根（在模板仓内运行时必填）")
     ap.add_argument("--lines", help="接入哪条线：backend / frontend / backend,frontend（默认按代码探测）")
     ap.add_argument("--agent", default="auto", help="auto（默认：识别正在执行本命令的 Agent）/ cursor / claude / codex / copilot / none，可逗号分隔")
@@ -3566,12 +3632,19 @@ def main(argv: list[str] | None = None) -> int:
                     help="在模板仓内重跑时：把某个规范槽位恢复成模板默认内容，可重复")
     ap.add_argument("--conventions", help="用户按《项目技术约定模板》写的技术约定文档：写到的选型、规范、中间件直接用，不再追问")
     ap.add_argument("--out", help="template 时：写到这个文件（默认打印）；pack-base 时：文档包 zip 的位置（默认 target/<artifactId>-<版本>-ai-native.zip）")
-    ap.add_argument("--check", action="store_true", help="template 时：检查模板仓里的填写模板是否与生成结果一致")
+    ap.add_argument("--check", action="store_true", help="只检查 template 填写模板或 workspace 工作区入口与技能")
     ap.add_argument("--apply", action="store_true", help="upgrade 时：真正写入（默认只预演）")
     ap.add_argument("--quiet", action="store_true", help="不输出摘要（脚本内部调用用）")
     ap.add_argument("--hold", action="store_true", help=argparse.SUPPRESS)   # 换架构形态时的子进程：只起草，不自动确认
     ap.add_argument("--form", choices=("existing", "new"), help="强制指定项目形态（默认探测：有构建文件/源码 = existing）")
     args = ap.parse_args(argv)
+    if args.command == "workspace":
+        if not args.target:
+            ap.error("workspace 需要 --target <父目录>")
+        try:
+            return workspace(pathlib.Path(args.target).expanduser().resolve(), args.agent, args.check)
+        except (OSError, UnicodeError, RuntimeError) as exc:
+            sys.exit(f"[ERROR] 工作区接入失败：{exc}")
     if args.command == "presets":
         for p in list_presets(Ctx(AI.parent, AI)):
             print(f"{p['name']}（{ARCH_NAMES.get(p.get('arch', 'microservices'), '微服务')}）\n  {p['title']}\n  适用：{p['fit']}\n  P-2 {p['P-2']}\n  P-3 {p['P-3']}\n  P-4 " + "；".join(f"{k}: {v}" for k, v in p["3.7"].items()) + "\n")

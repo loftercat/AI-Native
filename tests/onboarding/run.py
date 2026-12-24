@@ -477,6 +477,103 @@ def _story(e: str, n: str, deps: str, acs: str) -> str:
             f"| **消费方 Story** | `STORY-{e}-099-later` |\n")
 
 
+def scene_workspace(r: Runner) -> None:
+    """工作区：两个同名后端仓和一个前端仓，父目录没有 Git。"""
+    s, ws = "工作区", r.root / "workspace demo"
+    a, b, web = ws / "a/app", ws / "b/app", ws / "web"
+    py = str(r.bin / "python3")
+    for p in (a, b, web):
+        p.mkdir(parents=True)
+        line = "frontend" if p == web else "backend"
+        rc, out = r.onboard("--target", str(p), "--agent", "codex", "--lines", line,
+                            "--arch", "monolith", "--base", "none")
+        if p != web:
+            rc, out = r.project_cmd(p, "confirm", "--set", "P-1=单仓多模块；发布模式: unified",
+                                    "--set", "P-3=ORM: MyBatis；主键: UUID；删除: 状态作废",
+                                    "--accept", "P-2,对外响应形态,内部调用响应形态,下游错误码策略")
+        check(s, f"接入 {p.relative_to(ws)}", rc == 0 and "RESULT: PASSED" in out
+              and not (p / "AI-Native/workspace").exists(), out[-380:])
+        _git_commit_all(p)
+    entry = ws / "AGENTS.md"
+    entry.write_text("已有说明\n", encoding="utf8")
+    args = ["workspace", "--target", str(ws), "--agent", "codex,claude"]
+    rc, out = r.onboard(*args, "--check")
+    check(s, "只检查不写", rc == 1 and rd(entry) == "已有说明\n" and not (ws / ".agents").exists())
+    rc, out = r.onboard(*args)
+    skill = ws / ".agents/skills/workspace-coordination"
+    tool = skill / "scripts/members.py"
+    check(s, "成员发现、保留入口、父目录不装项目", rc == 0 and all(x in out for x in ("a/app", "b/app", "web"))
+          and rd(entry).startswith("已有说明") and "workspace-coordination" in rd(ws / "CLAUDE.md")
+          and not (ws / ".ai-native").exists() and not (ws / "AI-Native").exists(), out[-400:])
+    before = rd(entry)
+    check(s, "重复接入幂等，自检通过", r.onboard(*args)[0] == r.onboard(*args, "--check")[0] == 0
+          and before == rd(entry) and not any(r.run(["git", "status", "--porcelain"], cwd=p)[1] for p in (a, b, web)))
+    changed = before.replace("先读", "自定义")
+    entry.write_text(changed, encoding="utf8")
+    check(s, "保留人工修改的入口块", r.onboard(*args)[0] != 0 and rd(entry) == changed)
+    entry.write_text(before, encoding="utf8")
+    check(s, "工作区不能覆盖项目", r.onboard("workspace", "--target", str(a), "--agent", "codex")[0] != 0)
+    def route(*params):
+        return r.run([py, str(tool), "route", *params], cwd=b)
+    rc, out = route("a/app", "backend", "detail-design")
+    check(s, "从另一仓运行仍绑定明确项目", rc == 0 and str(a / "AI-Native/backend/skills/detail-design/SKILL.md") in out, out)
+    check(s, "前端线独立路由", route("web", "frontend", "frontend-detail-design")[0] == 0
+          and route("web", "backend", "detail-design")[0] != 0)
+    for key in ("app", "../a/app", "a/missing", "a/app/../app"):
+        check(s, "目录不能猜测或越界 " + key, route(key, "backend")[0] != 0)
+    check(s, "错误分支、缺技能都不回退", route("a/app", "backend", "--branch", "wrong")[0] != 0
+          and route("b/app", "backend", "missing")[0] != 0)
+    (ws / "alias").symlink_to(b, target_is_directory=True)
+    check(s, "不经别名进入其他工作树", route("alias", "backend")[0] != 0)
+    (skill / "SKILL.md").write_text("项目手改", encoding="utf8")
+    check(s, "不覆盖手改技能", r.onboard(*args)[0] != 0 and rd(skill / "SKILL.md") == "项目手改")
+
+    def story(p, n, upstream="", local="无", status="已确认"):
+        path = p / f"docs/requirements/E01/STORY-E01-{n}-x.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        text = _story("E01", n, local, "").replace("草稿", status)
+        if upstream:
+            text += f"| 跨仓依赖 | {upstream} |\n"
+        path.write_text(text, encoding="utf8")
+        return path
+    script = [py, "AI-Native/backend/scripts/workflow_checks.py", "topology"]
+    def chain():
+        return r.run(script + ["--workspace", str(ws), "--target", "STORY-E01-002"], cwd=a)
+    story(a, "001", status="已完成")
+    story(a, "002", "b/app#STORY-E01-001")
+    story(b, "001")
+    rc, out = chain()
+    check(s, "本仓同号已完成不掩盖外仓未完成", rc == 0 and "[WARN]" in out and "b/app#STORY-E01-001（已确认）" in out, out)
+    code = ("import sys,pathlib; sys.path.insert(0,'AI-Native/backend/scripts'); import epic_registry as e; "
+            "print(e.dispatch_hints(pathlib.Path.cwd(),['STORY-E01-002']))")
+    rc, out = r.run([py, "-c", code], cwd=a)
+    check(s, "进度不会误推荐开工", rc == 0 and "核对跨仓依赖" in out and "编码或续修候选" not in out, out)
+    check(s, "无父目录时明确未核实", "跨仓依赖未核实" in r.run(script, cwd=a)[1])
+    story(a, "001")
+    story(b, "001", status="已完成")
+    rc, out = chain()
+    check(s, "无关本仓卡不阻塞外仓依赖", rc == 0 and "[WARN]" not in out and "b/app#STORY-E01-001（已完成）" in out, out)
+    duplicate = b / "docs/requirements/E01/STORY-E01-001-y.md"
+    duplicate.write_text("同号卡", encoding="utf8")
+    check(s, "同仓重号停止解析", "重名" in chain()[1])
+    duplicate.unlink()
+    story(b, "002", local="STORY-E01-001")
+    story(a, "002", "b/app#STORY-E01-002")
+    story(b, "001", "a/app#STORY-E01-002")
+    rc, out = chain()
+    check(s, "跨仓经过本仓依赖成环", rc == 1 and "依赖成环" in out, out)
+    story(b, "001", local="STORY-E01-002")
+    check(s, "跨仓定点检查保留上游仓内顺序约束", "序号不小于" in chain()[1])
+    for ref in ("missing#STORY-E01-001", "../b/app#STORY-E01-001", "alias#STORY-E01-001",
+                "b/app#STORY-E01-999", "b/app#STORY-E01-001、待定", "web#STORY-E01-001"):
+        story(a, "002", ref)
+        rc, out = chain()
+        check(s, "拒绝不可解析依赖 " + ref, rc == 1 and "[FAIL]" in out and "Traceback" not in out, out[-250:])
+    story(a, "002", local="b/app/STORY-E01-001")
+    rc, out = r.run(script, cwd=a)
+    check(s, "旧字段写入外仓号不会误认成本仓", rc == 1 and "单列跨仓依赖" in out, out)
+
+
 def scene_workflow_checks(r: Runner) -> None:
     """检查脚本 workflow_checks.py：每个子命令都能抓到问题，没有对象时明说跳过。"""
     s = "检查脚本"
@@ -1275,6 +1372,9 @@ def scene_upgrade(r: Runner) -> None:
           rc == 0 and "核对阻塞依赖：STORY-E01-007，STORY-E01-010，STORY-E01-011，STORY-E01-012" in out,
           out[-900:])
     (epics / "EPIC-E01-demo.md").write_text(card.replace("| 交付状态 | 进行中 |", "| 交付状态 | 已完成 |"), encoding="utf-8")
+    rc, out = r.run(reg + ["--status"], cwd=proj)
+    check(s, "收尾提示限定交付仓与标签", rc == 0 and "核对交付仓" in out and "git add -A" not in out
+          and "--tags" not in out and "git push origin" not in out, out[-550:])
     rc, out = r.run(reg, cwd=proj)
     check(s, "滚动拆卡：Epic 标了已完成却还有没展开的卡，门禁报失败", rc != 0 and "还有没展开的卡" in out, out[-600:])
 
@@ -1904,7 +2004,7 @@ def scene_decisions(r: Runner) -> None:
               rc == 1 and "基座接入规范与当前基座不一致" in out and "项目补充" in rd(bi), out[-420:])
 
 
-SCENES = [scene_decisions, scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_service_table, scene_template, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
+SCENES = [scene_decisions, scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_service_table, scene_template, scene_workspace, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
 
 
 def main() -> int:

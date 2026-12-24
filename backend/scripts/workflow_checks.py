@@ -4,6 +4,7 @@
     python AI-Native/backend/scripts/workflow_checks.py all                 # 跑下面能跑的全部检查
     python AI-Native/backend/scripts/workflow_checks.py links               # 项目 docs/ 下的相对链接是否都能打开
     python AI-Native/backend/scripts/workflow_checks.py topology [--epic E01]   # 需求卡阻塞依赖：存在、序号更小、无环
+    python AI-Native/backend/scripts/workflow_checks.py topology --workspace <父目录> --target STORY-E01-002
     python AI-Native/backend/scripts/workflow_checks.py coverage --epic E01     # 每张需求卡的 AC 是否都出现在它的测试规格里（增量卡读卡内「测试用例」一节）
     python AI-Native/backend/scripts/workflow_checks.py coverage --source PRD.md --target JSD.md   # 上游编号是否都被下游引用
     python AI-Native/backend/scripts/workflow_checks.py handoff [--handoff DIR] # 前端 handoff 快照是否与源契约一致
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import pathlib
 import re
 import subprocess
@@ -119,16 +121,118 @@ def load_stories(root: pathlib.Path, epic: str | None) -> dict[str, pathlib.Path
     return out
 
 
+def dependency_rows(text: str) -> list[list[str]]:
+    return md_rows(section(text, r"\d*\.?\s*依赖与追溯"))
+
+
+def misplaced_member(cell: str) -> bool:
+    # 旧字段只收仓内卡。先去掉链接目标，保留可见文字里的仓库限定符。
+    label = re.sub(r"\]\([^)]+\)", "]", cell).replace("\x60", "")
+    return bool(re.search(r"[/\\#@:：]\s*\[?STORY-|跨仓", label))
+
+
 def blocking_cells(text: str) -> list[str]:
-    return [cell for row in md_rows(section(text, r"\d*\.?\s*依赖与追溯"))
-            if row and "阻塞依赖" in row[0] for cell in row[1:]]
+    return [cell for row in dependency_rows(text) if "阻塞依赖" in row[0] and "跨仓" not in row[0]
+            for cell in row[1:]]
 
 
 def blocking_deps(text: str) -> list[str]:
-    return list(dict.fromkeys(m.group() for cell in blocking_cells(text) for m in STORY_RE.finditer(cell)))
+    return list(dict.fromkeys(m.group() for cell in blocking_cells(text) if not misplaced_member(cell)
+                              for m in STORY_RE.finditer(cell)))
 
 
-def check_topology(root: pathlib.Path, epic: str | None, rep: Report) -> None:
+def external_refs(text: str) -> list[str]:
+    """每条跨仓依赖独占一行。格式错误也保留，不能按本仓卡或无依赖处理。"""
+    return [row[1].strip("\x60").strip() if len(row) == 2 else ""
+            for row in dependency_rows(text) if "跨仓" in row[0] and "依赖" in row[0]]
+
+
+def split_ref(ref: str) -> tuple[str, str]:
+    key, _, sid = ref.partition("#")
+    if (not STORY_RE.fullmatch(sid) or any(c in key for c in "\\:|")
+            or any(not part or part in (".", "..") for part in key.split("/"))):
+        raise ValueError(f"跨仓依赖应为 工作区相对目录#STORY-E01-001，每行一个：{ref!r}")
+    return key, sid
+
+
+def local_order_error(sid: str, dep: str) -> str:
+    e, n = STORY_RE.fullmatch(sid).groups()
+    de, dn = STORY_RE.fullmatch(dep).groups()
+    if sid == dep:
+        return f"{sid} 把自己写成了阻塞依赖"
+    if de == e and int(dn) >= int(n):
+        return f"{sid} 的阻塞依赖 {dep} 序号不小于本卡（上游序号必须更小）"
+    if int(de[1:]) > int(e[1:]):
+        return f"{sid} 依赖了更晚的 Epic 的 {dep}"
+    return ""
+
+
+def dependency_chain(root: pathlib.Path, workspace: pathlib.Path, targets: list[str]) -> dict[str, str]:
+    """按 (项目根, 卡号) 递归读取实际依赖，不导入其他项目的脚本。"""
+    if root == workspace or workspace not in root.parents:
+        raise ValueError("本项目必须在指定工作区内")
+    states: dict[str, str] = {}
+    stack: list[str] = []
+    checked = set()
+
+    def visit(project: pathlib.Path, sid: str) -> None:
+        key = f"{project.relative_to(workspace).as_posix()}#{sid}"
+        if key in stack:
+            raise ValueError("依赖成环：" + " → ".join(stack[stack.index(key):] + [key]))
+        if key in states:
+            return
+        if project not in checked:
+            record = project / ".ai-native/onboard.json"
+            if (record.resolve() != record or not record.is_file()
+                    or not (project / "AGENTS.md").is_file()
+                    or not (project / "AI-Native/backend/architecture/system-landscape.md").is_file()):
+                raise ValueError(f"{key} 项目未接入或路径经过链接")
+            data = json.loads(read(record))
+            if (not isinstance(data, dict) or not isinstance(data.get("lines"), list)
+                    or "backend" not in data["lines"] or not data.get("confirmed")
+                    or data.get("pending") or data.get("standard_errors")):
+                raise ValueError(f"{key} 后端接入状态待核实")
+            checked.add(project)
+        folder = project / "docs/requirements" / sid.split("-")[1]
+        if folder.resolve() != folder:
+            raise ValueError(f"{key} 需求目录经过链接")
+        hits = list(folder.glob(f"{sid}-*.md"))
+        if len(hits) != 1 or hits[0].resolve() != hits[0] or not hits[0].is_file():
+            raise ValueError(f"{key} 需求卡缺失、重名或经过链接")
+        path = hits[0]
+        text = read(path)
+        stack.append(key)
+        if any(misplaced_member(c) for c in blocking_cells(text)):
+            raise ValueError(f"{key} 外仓卡请单列跨仓依赖")
+        for dep in blocking_deps(text):
+            problem = local_order_error(sid, dep)
+            if problem:
+                raise ValueError(f"{key} {problem}")
+            visit(project, dep)
+        for ref in external_refs(text):
+            member, upstream = split_ref(ref)
+            other = workspace / member
+            if other == project:
+                raise ValueError(f"{key} 本仓卡请写入阻塞依赖 Story")
+            visit(other, upstream)
+        stack.pop()
+        states[key] = header_state(path)
+
+    for target in targets:
+        if not STORY_RE.fullmatch(target):
+            raise ValueError(f"目标卡号无效：{target}")
+        visit(root, target)
+    return states
+
+
+def check_topology(root: pathlib.Path, epic: str | None, rep: Report,
+                   workspace: pathlib.Path | None = None, targets: list[str] | None = None) -> None:
+    if targets:
+        if not workspace:
+            rep.add("FAIL", "定点依赖检查", "--target 需要 --workspace")
+            return
+        check_chain(root, workspace, targets, rep)
+        return
     stories = load_stories(root, epic)
     name = f"需求卡依赖拓扑（{epic or '全部 Epic'}）"
     if not stories:
@@ -137,20 +241,24 @@ def check_topology(root: pathlib.Path, epic: str | None, rep: Report) -> None:
     every = load_stories(root, None)
     graph: dict[str, list[str]] = {}
     problems = []
+    external = []
     for sid, p in stories.items():
-        deps = blocking_deps(read(p))
+        text = read(p)
+        if any(misplaced_member(c) for c in blocking_cells(text)):
+            problems.append(f"{sid} 外仓卡请单列跨仓依赖")
+        for ref in external_refs(text):
+            try:
+                split_ref(ref)
+                external.append(sid)
+            except ValueError as exc:
+                problems.append(f"{sid} {exc}")
+        deps = blocking_deps(text)
         graph[sid] = deps
-        e, n = STORY_RE.match(sid).groups()
         for d in deps:
-            de, dn = STORY_RE.match(d).groups()
-            if d == sid:
-                problems.append(f"{sid} 把自己写成了阻塞依赖")
-            elif d not in every:
+            if d not in every:
                 problems.append(f"{sid} 的阻塞依赖 {d} 不存在")
-            elif de == e and int(dn) >= int(n):
-                problems.append(f"{sid} 的阻塞依赖 {d} 序号不小于本卡（上游序号必须更小）")
-            elif de != e and int(de[1:]) > int(e[1:]):
-                problems.append(f"{sid} 依赖了更晚的 Epic 的 {d}")
+            elif error := local_order_error(sid, d):
+                problems.append(error)
     # 环（只在本次检查范围内找）
     state: dict[str, int] = {}
     def dfs(u: str, path: list[str]) -> None:
@@ -171,6 +279,24 @@ def check_topology(root: pathlib.Path, epic: str | None, rep: Report) -> None:
         rep.add("FAIL", f"{name}，{len(stories)} 张卡", "\n  " + "\n  ".join(problems))
     else:
         rep.add("PASS", f"{name}，{len(stories)} 张卡")
+    if external:
+        if workspace:
+            check_chain(root, workspace, external, rep)
+        else:
+            rep.add("WARN", "跨仓依赖未核实", "派发前用 topology --workspace <父目录> 核对")
+
+
+def check_chain(root: pathlib.Path, workspace: pathlib.Path, targets: list[str], rep: Report) -> None:
+    try:
+        states = dependency_chain(root, workspace, targets)
+    except (OSError, ValueError, RuntimeError) as exc:
+        rep.add("FAIL", "跨仓依赖", str(exc))
+        return
+    rep.add("PASS", "依赖链存在且无环", "、".join(f"{k}（{v or '状态未知'}）" for k, v in states.items()))
+    own = {f"{root.relative_to(workspace).as_posix()}#{sid}" for sid in targets}
+    waiting = [k for k, v in states.items() if k not in own and not v.startswith("已完成")]
+    if waiting:
+        rep.add("WARN", "上游未完成或状态未知", "、".join(waiting))
 
 
 # ── coverage ──────────────────────────────────────────
@@ -1059,6 +1185,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="工作流机械检查")
     ap.add_argument("cmd", choices=["all", "links", "topology", "coverage", "handoff", "covered", "changes", "tbd", "writebacks", "stale", "inv", "ledger", "facts"])
     ap.add_argument("--root", help="项目根（默认按脚本位置推算）")
+    ap.add_argument("--workspace", type=pathlib.Path, help="topology：跨仓依赖相对路径的起点，可用 --target 限定本仓卡")
     ap.add_argument("--epic", help="只查这个 Epic，如 E01")
     ap.add_argument("--source", help="coverage：上游文件（如 PRD）；writebacks：来源卡，检查它发往全局工件或已完成卡的条目")
     ap.add_argument("--target", nargs="+", help="coverage：下游文件（如 JSD）；writebacks：目标卡，如 STORY-E01-008")
@@ -1073,7 +1200,8 @@ def main(argv: list[str]) -> int:
     if a.cmd in ("links", "all"):
         check_links(root, rep)
     if a.cmd in ("topology", "all"):
-        check_topology(root, a.epic, rep)
+        check_topology(root, a.epic, rep, a.workspace.resolve() if a.workspace else None,
+                       a.target if a.cmd == "topology" else None)
     if a.cmd == "coverage" and a.source:
         if not a.target:
             ap.error("coverage --source 需要同时给 --target")

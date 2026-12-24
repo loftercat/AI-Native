@@ -540,11 +540,6 @@ def git_tags(repo: pathlib.Path) -> set[str]:
     return {line.strip() for line in out.splitlines() if line.strip()} if out else set()
 
 
-def git_branch(repo: pathlib.Path) -> str:
-    out = _git(repo, "branch", "--show-current")
-    return out.strip() if (out and out.strip()) else "main"
-
-
 def git_has_changes(repo: pathlib.Path) -> bool:
     out = _git(repo, "status", "--porcelain")
     return bool(out and out.strip())
@@ -1181,18 +1176,17 @@ def gate(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Path | None 
     return errs, warns
 
 
-def _format_tag_commands(tags_list: list[str], branch: str) -> str:
-    if not tags_list:
-        return f"git push origin {branch}"
-    tag_cmds = " ; ".join(f"git tag {t}" for t in tags_list)
-    return f"{tag_cmds} ; git push origin {branch} --tags"
+def _delivery_hint(tags_list: list[str]) -> str:
+    tags = f"仅打本次标签 {', '.join(tags_list)} 并" if tags_list else "无需打标签，"
+    return f"按调度第 4 条核对交付仓、远端、分支和提交范围。用户授权后，{tags}推送指定范围。"
 
 
 def dispatch_hints(root: pathlib.Path, todo: list[str]) -> list[str]:
     """只读建议。只从工件推断下一步，不推断是否已派发、已测试或已通过审查。"""
     sys.dont_write_bytecode = True
     from card_ops import card_files
-    from workflow_checks import blocking_cells, blocking_deps, header_state, is_increment, read, story_state
+    from workflow_checks import (blocking_cells, blocking_deps, external_refs, header_state,
+                                 is_increment, misplaced_member, read, story_state)
 
     groups: dict[str, list[str]] = {}
     for sid in todo:
@@ -1207,11 +1201,16 @@ def dispatch_hints(root: pathlib.Path, todo: list[str]) -> list[str]:
         waiting = [d for d in deps if not clean(story_state(root, d)).startswith("已完成")]
         if not clean(header_state(story)).startswith("已确认"):
             step = "待确认需求"
+        elif any(misplaced_member(c) for c in cells):
+            step = "外仓卡请单列跨仓依赖"
         elif not cells or unresolved or (not deps and any(clean(c) not in ("无", "—", "-", "N/A") for c in cells)):
             step = "核对阻塞依赖"
         elif waiting:
             step = "核对上游（未完成或缺卡）"
             sid += " ← " + "、".join(waiting)
+        elif external_refs(text):
+            step = "核对跨仓依赖（topology --workspace <父目录> --target <卡号>）"
+            sid += " ← " + "、".join(external_refs(text))
         elif not is_increment(text) and any(
                 k not in files or not clean(header_state(files[k])).startswith("已确认") for k in ("dd", "ts")):
             step = "详设或测试规格待完成/确认"
@@ -1227,7 +1226,6 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Pat
     epics = load_epics(docs)
     tags = git_tags(repo)
     dirty = git_has_changes(repo)
-    branch = git_branch(repo)
     lines = [f"=== Epic 进度与发布状态（发布模式：{mode}）==="]
     if mode_err:
         lines.append(mode_err.strip())
@@ -1278,10 +1276,9 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Pat
 
     def _append_untagged_hint(e: Epic):
         _, missing_tags, _ = epic_release_status(e, mode, tags)
-        tag_cmd = _format_tag_commands(missing_tags, branch)
         lines.append(f"- {e.file_id} 已完成，但 git tag {', '.join(missing_tags)} 尚未创建" + ("（工作区有未提交改动）" if dirty else "") + "：")
-        lines.append(f"  1) 确认门禁全绿后提交：git add -A ; git commit -m \"feat({e.file_id.lower()}): 完成 {e.get('名称') or e.file_slug}\"")
-        lines.append(f"  2) 打 tag 并推送：{tag_cmd}")
+        lines.append("  1) 确认门禁全绿，只按本次交付路径核对并提交剩余改动。")
+        lines.append(f"  2) {_delivery_hint(missing_tags)}")
         ver_hint = missing_tags[0] if len(missing_tags) == 1 else "对应服务的 {service}/v{x.y.z}"
         lines.append(f"  3) 若涉及前端 OpenAPI 契约且前端已接入工作流，推送后按需重发 api-handoff（VERSION 填 {ver_hint}）；无需再回改本仓文档。")
 
@@ -1302,17 +1299,13 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Pat
                          f"对 Agent 说「用 story-splitting 展开 {e.file_id} 下一波」，不是收尾。")
         else:
             need_tags = expected_tags(e, mode)
-            tag_cmd = _format_tag_commands(need_tags, branch)
             lines.append(f"- {e.file_id} 全部 {len(all_s)} 张 Story 已完成，可以收尾发版（一次提交即可完成）：")
             lines.append(f"  1) 将 {e.path.name} 的「交付状态」改为「已完成」，运行：python AI-Native/backend/scripts/epic_registry.py --write")
             if mode in ("per-service", "milestone-only"):
                 lines.append("  2) 确认未改动根/共享父 pom.xml 或 BOM 版本（误改会触发门禁阻断）；验证受影响服务闭环（改公共库/父 POM 时全仓）且 validate-skills.sh --quiet-tick 全绿")
             else:
                 lines.append("  2) 确认全量构建/测试与 bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick 全绿")
-            if need_tags:
-                lines.append(f"  3) 人工确认后一次提交并打 tag：git commit -m \"feat({e.file_id.lower()}): ...\" ; {tag_cmd}")
-            else:
-                lines.append(f"  3) 人工确认后直接提交推送（无需打 tag）：git commit -m \"feat({e.file_id.lower()}): ...\" ; {tag_cmd}")
+            lines.append(f"  3) 仅提交本次交付改动。{_delivery_hint(need_tags)}")
 
     if mode in ("per-service", "milestone-only") and (untagged or in_prog):
         # 多服务混仓支持并行：先逐条列出所有已完成待打 tag 收尾的 Epic，再逐条列出进行中 Epic

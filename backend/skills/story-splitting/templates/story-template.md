@@ -49,7 +49,7 @@
 
 ## 5. 依赖与追溯
 
-> 阻塞依赖与消费方须区分（见 story-splitting §5.6）。**阻塞依赖的上游 Story 序号必须小于本卡。**
+> 阻塞依赖与消费方须区分（见 story-splitting §5.6）。同一 Epic 的阻塞上游序号必须小于本卡。涉及外仓时按 [执行节奏](../../../AI-Native/backend/rules/execution-cadence.md) 调度第 5 条添加跨仓依赖行。
 
 | 类型 | 引用 |
 |------|------|

@@ -2,6 +2,8 @@
 
 本手册介绍后端项目的接入准备、Epic 执行、审查与续跑。
 
+在父目录开会话或与其他项目联合开发，见 [多项目协作](../README.md#多项目协作)。
+
 **相关文档**：前端线见 [frontend/USAGE.md](../frontend/USAGE.md)；模板结构与目录见 [README.md](../README.md)；接入见 [ONBOARDING.md](../ONBOARDING.md)。
 
 ---

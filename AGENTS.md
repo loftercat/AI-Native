@@ -18,6 +18,8 @@
 
 ## 接入引导（AI 代接入）
 
+用户要求接入工作区或项目父目录时，按 [ONBOARDING.md](ONBOARDING.md)「工作区接入」执行。
+
 用户表达接入意图时，按 [ONBOARDING.md](ONBOARDING.md)「AI 执行步骤」执行。目标路径明确后由 AI 运行脚本，先查适用依据，只集中询问尚需用户决定的事项。
 
 ## Skill 与 Rule 的分工
