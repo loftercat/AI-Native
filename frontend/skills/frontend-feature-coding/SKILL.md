@@ -18,7 +18,7 @@ description: >-
 - **不做**：改 OpenAPI、改 Story 需求正文（仅完成放行时更新当前 `STORY-FE` 表头 `状态` 为「已完成」）、直连后端域、改 Rule
 - **不做**：改**非当前 Story** 的详设
 
-> 执行粒度、共享资源与接管按 [执行节奏](../../rules/execution-cadence.md)「子代理调度规范」执行。
+> 开工前按 [执行节奏](../../rules/execution-cadence.md)「子代理调度规范」第 1、2 条核对执行者、在办任务与可推进范围，沿用有效分工。
 
 ## 2. 输入
 
@@ -77,7 +77,7 @@ api/generated/       OpenAPI client（可选）
 
 ### 步骤 6：分层验证（对齐 `rules/execution-cadence.md`「执行节奏」）
 
-- 执行代理按 [执行节奏](../../rules/execution-cadence.md) 第 2 条做局部快测和必要的共享层烟雾验证，命令按项目画像映射。
+- 执行者按 [执行节奏](../../rules/execution-cadence.md) 第 2 条做局部快测和必要的共享层烟雾验证，命令按项目画像映射。
 - 预览与交互核对（小程序开发者工具预览，或按项目栈执行本地预览），Story 范围内 AC 逐条对照
 
 ### 步骤 7：独立代码审查（联调/提测前）

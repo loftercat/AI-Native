@@ -8,6 +8,8 @@ description: >-
 
 # 详细设计（Story → OpenAPI + schema + Java 骨架 + 时序图 + DD）
 
+> 开工前按 [执行节奏](../../rules/execution-cadence.md)「子代理调度规范」第 1、2 条核对执行者、在办任务与可推进范围，沿用有效分工。
+
 把 Story 中的 AC/BR 转化为可直接指导编码与测试的**技术契约**：OpenAPI、领域模型、schema、
 Java 类/方法骨架、关键时序图，汇总为 `DD-STORY-{Epic编号}-{序号}-{slug}.md`。
 

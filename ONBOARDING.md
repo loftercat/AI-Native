@@ -204,7 +204,7 @@ python3 AI-Native/scripts/onboard.py draft --preset feign-jpa # 换一套（只�
 | 领域词表 | 发现 AI 用词不一致时 | 按业务域重建 `glossary/domain-glossary.md`；缺失时 Skill 降级运行，不阻断 |
 | Golden 重写 | 完成首张真实 Story 之后 | 用真实工件替换各 `_golden/` 样例，见 [golden.md](backend/docs/methodology/golden.md) |
 | Hook | 想在工具层强制 bugfix 约束时 | 按 [hooks/README.md](backend/hooks/README.md) 注册；保护路径默认零配置，例外写进项目根 `.ai-native/protected-paths` |
-| 裁剪 Skill | 确定用不到某条专线时（无 QA 团队、无前端线、无存量用例） | 按 [Skill 清单](backend/Skill清单与栈依赖.md)「裁剪建议」删除后重跑校验器清引用；不得删减 `rules/execution-cadence.md`（主会话薄调度红线与子代理调度规范） |
+| 裁剪 Skill | 确定用不到某条专线时（无 QA 团队、无前端线、无存量用例） | 按 [Skill 清单](backend/Skill清单与栈依赖.md)「裁剪建议」删除后重跑校验器清引用；不得删减 `rules/execution-cadence.md`（执行节奏与子代理调度） |
 | Cursor 的 `.mdc` 规则 | 需要 `globs` / `alwaysApply` 自动挂载规则时 | 从 `rules/*.md` 转换并补 frontmatter；流程逻辑不要写进 `.mdc` |
 | 追加另一条线 | 后端接完、前端要开工时 | 回模板仓再跑一次 `onboard.py --target <项目根> --lines frontend` |
 

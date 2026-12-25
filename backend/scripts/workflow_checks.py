@@ -318,7 +318,7 @@ def check_topology(root: pathlib.Path, epic: str | None, rep: Report,
         if workspace:
             check_chain(root, workspace, external, rep)
         else:
-            rep.add("WARN", "跨仓依赖未核实", "派发前用 topology --workspace <父目录> 核对")
+            rep.add("WARN", "跨仓依赖未核实", "开工前用 topology --workspace <父目录> 核对")
 
 
 def check_chain(root: pathlib.Path, workspace: pathlib.Path, targets: list[str], rep: Report) -> None:

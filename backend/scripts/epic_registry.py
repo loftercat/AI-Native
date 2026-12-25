@@ -1282,7 +1282,7 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Pat
             lines.append(f"- {e.file_id} 进行中，尚未拆 Story：按需跑 JSD → HLD → story-splitting。")
         elif len(passed_s) < len(all_s):
             todo = [s for s in all_s if s not in passed_s]
-            lines.append(f"- {e.file_id} 进行中（{len(passed_s)}/{len(all_s)} 已完成）。派发前核对台账、在办任务和工作区。")
+            lines.append(f"- {e.file_id} 进行中（{len(passed_s)}/{len(all_s)} 已完成）。开工前核对台账、在办任务和工作区。")
             lines.extend(dispatch_hints(docs.parent, todo))
             pending = unexpanded_cards(docs, e.file_id)
             if pending:

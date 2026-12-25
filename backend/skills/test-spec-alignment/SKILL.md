@@ -8,6 +8,8 @@ description: >-
 
 # 测试规格对齐（Story + 详设 → TS）
 
+> 开工前按 [执行节奏](../../rules/execution-cadence.md)「子代理调度规范」第 1、2 条核对执行者、在办任务与可推进范围，沿用有效分工。
+
 以 Story 需求卡 + 详设（§9 测试策略）为输入，**在写任何 Java 测试代码之前**产出用例级测试规格
 `TS-STORY-*.md`，供 `feature-coding` / `integration-test-design` 与 QA 共享同一契约。
 

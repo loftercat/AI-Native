@@ -12,7 +12,7 @@ description: >-
 
 **把 STORY-FE + OpenAPI 转成页面详设：路由、组件树、状态机、AC→operationId 映射、错误展示。不改 Story 卡、不写页面代码。**
 
-> 详设派发与合批按 [执行节奏](../../rules/execution-cadence.md)「子代理调度规范」执行。
+> 开工前按 [执行节奏](../../rules/execution-cadence.md)「子代理调度规范」第 1、2 条核对执行者、在办任务与可推进范围，沿用有效分工。
 
 ## 2. 何时触发
 
