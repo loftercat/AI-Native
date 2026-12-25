@@ -3254,7 +3254,7 @@ def check(ctx: Ctx, validate: bool = True) -> int:
             print(f"  [可用] {x['plain']}（{x['skill']}）" + ("：首次用到时会先问 " + "、".join(x["asks"]) if x["asks"] else ""))
         print(f"技能自检：{len(ready)} 个技能全部可用" + (f"；其中 {len(later)} 个在第一次用到某些能力时会先停下来问你（上面已列出），现在不用处理。" if later else "。"))
         print("\n【AI】自检通过。接入或升级时按 ONBOARDING.md 第 4 步确定独立审查范围，完成必要审查后再收尾。仅查看清单无需派审。")
-        print("【接入收尾时转述以下四项及 WARN】")
+        print("【接入收尾时转述以下四项及 WARN，另列已知兼容性风险（如有）】")
         print(f"  1. 结果：接入自检通过，{len(ready)} 个技能可用。")
         print("  2. 提交：接入结果要提交入库（" + "、".join(commit_paths(ctx)) + "），要我现在提交吗？")
         if "backend" in ctx.lines:
