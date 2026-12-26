@@ -71,6 +71,10 @@ python3 <模板仓>/scripts/onboard.py --target <项目根> --agent <你自己�
 
 在项目根执行。需切换架构时先确定架构，再补充画像与规范。将已有依据的选择集中写入 `confirm`。P-3 按 `ORM: …；主键: …；删除: …` 填写，信息齐全时直接整理格式。
 
+**领域词表**。首次接入或追加工作流线时，查阅项目已有词表、需求引用和相关产品仓的词表入口，无需遍历全部 PRD。有明确依据时，将适用于本线的核心术语和定义写入 `AI-Native/<线>/glossary/domain-glossary.md`，在来源说明或变更记录中注明出处、已核范围和可查的版本或提交。保留已确认内容，清除模板示例和占位。前端仅摘录本端使用的词条，与已有后端契约对齐。
+
+缺少可靠依据时保留骨架，不为补词条或英文名追问。示例不作业务依据。后续随需求增量补充，JSD 核对本次业务语义，HLD 补充跨系统边界、数据归属与关键状态机，拆卡和详设按现有规则处理新增词条。
+
 ```bash
 python3 AI-Native/scripts/onboard.py confirm --accept "架构形态,P-2" --source "架构形态=项目架构 §二" --source "P-2=宿主契约 §三" --set "P-1=单仓多模块，发布模式: unified"
 ```
@@ -94,7 +98,7 @@ python3 AI-Native/scripts/onboard.py confirm --accept "架构形态,P-2" --sourc
 
 **独立审查**默认由主会话派一名只读子代理，也可由独立会话或人工承担。审查人不得参与起草或修复，不转派。主会话一次提供原始要求、用户答复、产物与依据位置、审查范围、自检结果及待定项。直接审当前工作区，无需先提交。
 
-按决策一次核对**架构与职责边界、技术选型与基座适配、契约与场景适用性**。独立核对原文的版本、约束对象、适用范围与例外，再比对用户决定和有效条款在画像、规范、入口与决策记录中有无遗漏、截断或冲突。区分文档声明、源码事实与运行验证。复用资料和自检结果，依据充分且无冲突即停止查找，不提前要求后续阶段的设计或验证。
+按决策一次核对**架构与职责边界、技术选型与基座适配、契约与场景适用性**。独立核对原文的版本、约束对象、适用范围与例外，再比对用户决定和有效条款在画像、规范、入口与决策记录中有无遗漏、截断或冲突。有适用词表依据时，一并核对本次范围内的来源、词义与遗漏。区分文档声明、源码事实与运行验证。复用资料和自检结果，依据充分且无冲突即停止查找，不提前要求后续阶段的设计或验证。
 
 **审完一次反馈**，只在对话中说明所审版本或工作区差异、范围和结论。同一根因合并，列明位置、依据或缺口、实际影响与最小修复范围。
 
@@ -110,7 +114,7 @@ python3 AI-Native/scripts/onboard.py confirm --accept "架构形态,P-2" --sourc
 
 以后想再看一次验收清单，运行 `python3 AI-Native/scripts/onboard.py check`。
 
-不要在接入期主动展开第二档选型、Hook、Golden、词表等「按需补全」事项，除非用户点名要做。
+不要在接入期主动展开第二档选型、Hook、Golden 等「按需补全」事项，除非用户点名要做。
 
 ---
 
@@ -177,6 +181,8 @@ python3 AI-Native/scripts/onboard.py draft --preset feign-jpa # 换一套（只�
 | 检查 | 不通过时 |
 |------|----------|
 | 项目根 `AGENTS.md` 存在并指向 AI-Native | FAIL |
+| 领域词表缺失或未识别到项目词条 | WARN |
+| 项目词条与标有「（示例）」的模板行混用 | FAIL |
 | 最小画像没有 `[待确认]` 残留；P-1 到 P-4 没有 `[TBD]`；P-3 写全「ORM / 主键 / 删除」；发布模式取值合法 | FAIL |
 | `§二` 服务或模块表的表头、Markdown 分隔行、六列结构或标识唯一性有误 | FAIL |
 | `§二` 服务清单、`§3.7` 公共库锚点不是模板占位 | 存量 FAIL，新项目 WARN |
@@ -201,7 +207,6 @@ python3 AI-Native/scripts/onboard.py draft --preset feign-jpa # 换一套（只�
 | 画像其余小节（`§一` 产品全景、`§3.6` 调用关系、`§四` 外部系统、`§4.3.4` 测试账号、`§六` URL 前缀等） | 用到它的 Skill 首次运行时 | 写法见 [画像写法指南](backend/docs/methodology/system-landscape.md) |
 | 公共库 API 细节（响应体构造、异常构造器、分页签名） | 首次 `detail-design` / `feature-coding` | 只登记在画像 `§3.7`，见 [公共库登记指南](backend/docs/methodology/common-foundation-migration.md) |
 | 接管或补充规范 | 采用项目规范或局部条款时 | 按 [规范槽位说明](backend/standards/README.md) 执行 |
-| 领域词表 | 发现 AI 用词不一致时 | 按业务域重建 `glossary/domain-glossary.md`；缺失时 Skill 降级运行，不阻断 |
 | Golden 重写 | 完成首张真实 Story 之后 | 用真实工件替换各 `_golden/` 样例，见 [golden.md](backend/docs/methodology/golden.md) |
 | Hook | 想在工具层强制 bugfix 约束时 | 按 [hooks/README.md](backend/hooks/README.md) 注册；保护路径默认零配置，例外写进项目根 `.ai-native/protected-paths` |
 | 裁剪 Skill | 确定用不到某条专线时（无 QA 团队、无前端线、无存量用例） | 按 [Skill 清单](backend/Skill清单与栈依赖.md)「裁剪建议」删除后重跑校验器清引用；不得删减 `rules/execution-cadence.md`（执行节奏与子代理调度） |

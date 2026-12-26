@@ -161,7 +161,7 @@ description: >-
 1. 加载资产  
 2. 解析 Epic  
 3. 对齐 system-landscape 模块与外部系统  
-4. 缺口评估（阻断 / `[AI推断]` / 提醒）；发现外部词表时按 [glossary-intake.md](../journey-scenario-design/references/glossary-intake.md) 检查（已接入或 JSD 已记只读则跳过）  
+4. 缺口评估（阻断 / `[AI推断]` / 提醒）。发现外部词表时按 [glossary-intake.md](../journey-scenario-design/references/glossary-intake.md) 核对版本和覆盖范围。
 5. 系统/模块边界 + 数据写归属  
 6. 集成矩阵 + 粗 API  
 7. 1～3 条主旅程 Mermaid  

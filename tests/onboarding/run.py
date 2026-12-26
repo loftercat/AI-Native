@@ -137,6 +137,58 @@ def with_template_rows(conv: pathlib.Path, dst: pathlib.Path, answers: dict[str,
 
 
 # ───────────── 场景 ─────────────
+def scene_glossary(r: Runner) -> None:
+    """领域词表：缺资料可接入，只阻断项目词条和模板示例混用。"""
+    s, p = "领域词表", r.root / "glossary"
+    rc, out = r.onboard("--target", str(p), "--lines", "frontend", "--agent", "none")
+    warn = "[WARN] frontend 领域词表"
+    check(s, "新装仅提醒，保留自动确认", rc == 0 and warn in out
+          and "confirmed" in json.loads(rd(p / ".ai-native/onboard.json")), out[-500:])
+    f = p / "AI-Native/frontend/glossary/domain-glossary.md"
+    template = rd(f)
+    terms = ("# 预约系统\n\n## 预约管理（来源 需求 V1 §1）\n\n"
+             "术语 | 英文 | 定义\n---|---|---\n预约单 | | 用户申请，查询 /bookings/{id}，结果 成功\\|失败\n")
+    header = terms.rsplit("预约单", 1)[0]
+    pending = header + "| [待确认] | | |\n| [TBD] | | |\n| — | | |\n| | | |\n"
+    for name, content in (("文件缺失", None), ("空文件", ""), ("只有表头", header),
+                          ("空值与待确认行", pending), ("模板含占位行", template + "\n" + pending),
+                          ("模板仅补充来源", template + "\n| 版本 | 来源 |\n|---|---|\n| V1 | 需求 |\n"),
+                          ("仅说明示例", "<!--\n" + terms + "-->\n~~~\n" + terms + "~~~\n")):
+        if content is None:
+            f.unlink()
+        else:
+            f.write_text(content, encoding="utf8")
+        rc, out = r.project_cmd(p, "check")
+        check(s, name + "仅提醒", rc == 0 and warn in out, out[-500:])
+    f.write_text(template + "\n" + terms, encoding="utf8")
+    rc, out = r.project_cmd(p, "check")
+    check(s, "项目词条混入示例须清理", rc == 1 and "[FAIL] frontend 领域词表" in out, out[-500:])
+    terms += "\n## 状态机\n\n| 状态 | 前置 |\n|---|---|\n| 作废 | [待确认] |\n"
+    f.write_text(terms, encoding="utf8")
+    rc, out = r.project_cmd(p, "confirm")
+    check(s, "来源写在章节、英文未定和待核状态不阻断", rc == 0 and warn not in out, out[-500:])
+    rc, out = r.onboard("--target", str(p), "--lines", "backend", "--agent", "none", "--arch", "monolith",
+                        "--base", str(FIX / "base/demo-platform"), "--conventions", str(FIX / "conv-v1.md"))
+    check(s, "追加后端仅提醒新增线", rc == 0 and "[WARN] backend 领域词表" in out
+          and warn not in out and rd(f) == terms, out[-500:])
+    be = p / "AI-Native/backend"
+    (be / "glossary/domain-glossary.md").unlink()
+    _git_commit_all(p)
+    rc, out = r.onboard("upgrade", "--target", str(p), "--apply")
+    check(s, "升级保留项目词表且不补回已删文件", rc == 0 and rd(f) == terms
+          and not (be / "glossary/domain-glossary.md").exists(), out[-500:])
+    f.unlink()
+    for root in (be, f.parents[1]):
+        (root / "architecture/links.md").write_text(
+            "[相对路径](../glossary/domain-glossary.md) [线根路径](glossary/domain-glossary.md)\n", encoding="utf8")
+    rc, out = r.project_cmd(p, "check")
+    check(s, "升级后两线缺词表及相应链接仅提醒", rc == 0 and "[WARN] backend 领域词表" in out and warn in out, out[-500:])
+    for root in (be, f.parents[1]):
+        (root / "rules/broken.md").write_text("[断链](../glossary/missing.md)\n", encoding="utf8")
+    rc, out = r.project_cmd(p, "check")
+    check(s, "两线其他断链照常阻断", rc == 1 and out.count("missing.md") == 2, out[-500:])
+
+
 def scene_neighbor(r: Runner) -> None:
     """新仓 + 技术约定（第一版格式）+ 相邻老仓继承基座：本次实跑 v2 的组合。"""
     s = "新仓+技术约定+相邻基座"
@@ -2065,7 +2117,7 @@ def scene_decisions(r: Runner) -> None:
               rc == 1 and "基座接入规范与当前基座不一致" in out and "项目补充" in rd(bi), out[-420:])
 
 
-SCENES = [scene_decisions, scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_service_table, scene_template, scene_workspace, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
+SCENES = [scene_glossary, scene_decisions, scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_service_table, scene_template, scene_workspace, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
 
 
 def main() -> int:

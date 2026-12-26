@@ -3052,10 +3052,41 @@ def commit_paths(ctx: Ctx) -> list[str]:
     return paths
 
 
+def check_glossary(ctx: Ctx, line: str, fails: list[str], warns: list[str]) -> None:
+    """仅识别项目词条与示例混用，不校验英文名、出处格式和业务覆盖。"""
+    path = ctx.ai / line / "glossary/domain-glossary.md"
+    label = f"{line} 领域词表 {rel(path, ctx.project)}"
+    if not path.is_file():
+        warns.append(f"{label} 缺失，核对原文件或在有依据时补充")
+        return
+    text = rd(path)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = re.sub(r"(?ms)^ *(```|~~~).*?^ *\1 *$", "", text)
+    in_terms = terms = examples = False
+    for row in text.splitlines():
+        if "|" not in row:
+            in_terms = False
+            continue
+        cells = row.strip().removeprefix("|").split("|")
+        name = _answer(cells[0].strip(" *`"))
+        if name.startswith(("（示例）", "(示例)")):
+            examples = True
+        elif not in_terms:
+            in_terms = any(c.strip(" *`").lower() in ("术语", "定义", "term", "definition") for c in cells)
+        elif name and not re.fullmatch(r":?-+:?", name):
+            terms = True
+    if not terms:
+        warns.append(f"{label} 未识别到项目词条，有可靠依据时按 ONBOARDING.md 第 3 步补充")
+    elif examples:
+        fails.append(f"{label} 混有模板示例，保留项目内容并清除示例行")
+
+
 def check(ctx: Ctx, validate: bool = True) -> int:
     fails, warns, oks = [], [], []
     form = ctx.state.get("form", "existing")
     svc_placeholder = False
+    for line in ctx.lines:
+        check_glossary(ctx, line, fails, warns)
     agents_md = ctx.project / "AGENTS.md"
     if not agents_md.is_file():
         fails.append("项目根缺 AGENTS.md（运行 onboard.py 重新生成）")

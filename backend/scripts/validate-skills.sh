@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 校验工作流资产完整性（模板版，自源项目 scripts/validate-skills.sh 改造）：
 #   1. 每个 SKILL.md 有 YAML frontmatter（name + description）
-#   2. 文中引用的相对路径 / 模板根路径均可解析（链接缺失 = FAIL，须在 CI 拦截）
+#   2. 文中引用的相对路径 / 模板根路径均可解析（已接入项目暂缺领域词表时仅提醒）
 #   3. 未闭合方括号坏链检测（[text(url) 形态，防批量替换丢 ] 回归）
 # 用法：bash scripts/validate-skills.sh [--quiet-tick]   （退出码非 0 = 存在错误）
 #   --quiet-tick：WARN 仅报计数，不逐条列出
@@ -141,7 +141,11 @@ def check_path(raw, src, kind):
         except OSError:
             continue
     hard = bool(re.search(EXT, raw)) and kind == "link"
-    # 设计取舍：markdown 链接 ](path) 是显式引用，缺失即 FAIL；
+    # 已接入项目允许暂缺领域词表。模板仓仍校验词表文件及所有引用。
+    if (hard and (ROOT.parent.parent / ".ai-native/onboard.json").is_file()
+            and any((base / raw).resolve() == ROOT / "glossary/domain-glossary.md" for base in bases)):
+        hard = False
+    # 其余 markdown 链接 ](path) 是显式引用，缺失即 FAIL；
     # 反引号 tick 多为「描述性提及项目文件」（pom.xml、schema.sql 等运行时产物），
     # 模板中不存在属正常，降为 WARN 提示人工确认。
     msg = f"  [{'FAIL' if hard else 'WARN'}] {src.relative_to(ROOT)} -> {raw} ({kind})"
