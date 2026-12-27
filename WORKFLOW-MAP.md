@@ -100,14 +100,14 @@ flowchart TD
   RE -- 仍有阻塞 --> TW2(["26 停止自动循环，交人工处理"])
   RE -- 通过 --> FN
   CHECK -- 无需复审且已闭环 --> FN
-  CR -- 通过 --> FN["27 卡收尾<br/>writebacks --source（拦发往全局工件的未关条目）<br/>tbd · clean verify · validate-skills<br/>card_ops finish"]
+  CR -- 通过 --> FN["27 卡收尾<br/>逐卡分开运行 writebacks --source 和 writebacks --target<br/>tbd · 收尾验证 · validate-skills<br/>card_ops finish"]
   FN --> W{"本 Epic 还有卡没做？"}
   W -- 有，已展开 --> S
   W -- 有，未展开且阻塞上游都编码完 --> EXP["28 story-splitting 展开这张卡<br/>读上游实际产出、回写候选、ADR 修订<br/>判风险、审查后进入 17"]
   EXP --> S
   W -- 没有 --> IT["30 集成缺口复核<br/>integration-test-design · covered --epic<br/>每波可选，全部完成后必须"]
   IT --> EC["31 收尾清账<br/>ledger / writebacks / stale --epic"]
-  EC --> RL(["32 用户确认后发布<br/>epic_registry --status 给命令 · 全量构建 · git tag"])
+  EC --> RL(["32 用户确认后发布<br/>epic_registry --status 给命令 · 核验发布范围 · git tag"])
   FN -. 单卡完成后 .-> QA["33 QA 线<br/>qa-acceptance → api-blackbox → test-data"]
   classDef base fill:#ffe0cc,stroke:#ff4f00,stroke-width:2px,color:#111
   classDef human fill:#dce8ff,stroke:#2f6fdb,stroke-width:2px,color:#111
@@ -204,7 +204,7 @@ flowchart TD
 | 24 | 🟧 编码 | `skills/feature-coding/SKILL.md` 步骤 1–7（含基座、偏差清单）；`USAGE.md` 第 7 步；`rules/execution-cadence.md` 第 5 条 | `mvn -pl <模块>` 定点 `-Dtest` / `-Dit.test` | 「留到编码」的事实先补验证；装配卡打开开关跑一次外部冒烟，结果和日期写进测试规格备注 |
 | 25 | 代码审查 | feature-coding 步骤 8、`rules/code-review.md` §一至六 | 单测、定点 IT | 需求符合性与工程质量分别给结论 |
 | 26 | 连续两轮不通过 | `code-review.md` §五 | — | 主会话分析根因，交人工处理 |
-| 27 | 卡收尾 | feature-coding 步骤 8 第 2、3 项 | `wc writebacks --source STORY-…`；`wc tbd`；`mvn clean verify`；`validate-skills.sh --quiet-tick`；`co finish STORY-…` | 核对需求卡及适用的 DD、TS 已确认、全局回写已关闭、测试方法存在。无效回写条目须先修正。 |
+| 27 | 卡收尾 | feature-coding 步骤 8 第 2、3 项 | `wc writebacks --source STORY-…`；`wc writebacks --target STORY-…`；`wc tbd`；[收尾验证](backend/rules/execution-cadence.md)；`validate-skills.sh --quiet-tick`；`co finish STORY-…` | 核对需求卡及适用的 DD、TS 已确认、双向到期回写已关闭、测试方法存在。无效回写条目须先修正。 |
 | 28 | 展开下一张卡 | story-splitting §6 步 7；`USAGE.md` | 展开后照第 16 步审查 | 一张卡的阻塞上游都编码完就能展开，不必等整个波次；读上游实际产出、回写候选和 ADR 修订再写 |
 | 29 | 改动已确认的卡 | `detail-design/SKILL.md`「改动已确认的卡」 | `co confirm STORY-… --what <已通过的工件> --note "<摘要>"` | 仅退回并复核结论失效的工件。已完成的卡按原状态追加「由 STORY-xxx 变更」记录。 |
 | 30 | 集成缺口复核 | `skills/integration-test-design/SKILL.md` §0；`USAGE.md` 第 9 步 | `wc covered --epic` | 每波可选，Epic 全部编码完成后必须 |

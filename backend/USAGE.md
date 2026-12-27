@@ -35,7 +35,7 @@
 - **新 Epic 编号** = 现有最大编号 + 1；下游 Skill 只从直接输入取编号（见 [rules/card-naming-conventions.md](rules/card-naming-conventions.md)）。
 - **需求变更**：PRD 改了或要给已有 Epic（含已完成的）追加需求时，先按 [rules/change-intake.md](rules/change-intake.md)：脚本比对 PRD 两版 → 分大小 → 影响分析，一次请用户确认。小变更一张增量卡直接编码，大变更回完整流程。怎么跟 AI 说、你审什么见下面[需求变更](#需求变更prd-改了给已有-epic-追加需求)。
 - **卡片杂活**：`python AI-Native/backend/scripts/card_ops.py` 的 `confirm`（审查闭环后翻状态）、`finish`（代码审查闭环后标「已完成」，核对需求卡及适用的详设、测试规格已确认和回写候选已关）、`reserve-bf`（并行详设前预留基座事实编号）、`files`（按卡号归集未提交的改动，默认只打印）。确认与完成用脚本，失效工件回退按 [detail-design](skills/detail-design/SKILL.md)「改动已确认的卡」处理。
-- **机械检查**：`python AI-Native/backend/scripts/workflow_checks.py all` 一次跑完链接、需求卡依赖拓扑、AC 覆盖、handoff 快照、回写候选、ADR 过期、不变量负向用例等检查，并给运行台账输出一行计数；链接、依赖拓扑、AC 覆盖、不变量负向用例不通过会直接报失败；`all` 里回写候选只对已过关口的报失败，没到关口的只提示，严格检查在各关口单独跑（详设开工前、`card_ops.py finish` 前、Epic 收尾）。输出 `[SKIP]` 的项是没找到检查对象，不算检查过。
+- **机械检查**：`python AI-Native/backend/scripts/workflow_checks.py all` 一次跑完链接、需求卡依赖拓扑、AC 覆盖、handoff 快照、回写候选、ADR 过期、不变量负向用例等检查，并给运行台账输出一行计数；链接、依赖拓扑、AC 覆盖、不变量负向用例不通过会直接报失败；`all` 里回写候选只对已过关口的报失败，没到关口的只提示。严格检查在详设开工前、[卡收尾构建前](skills/feature-coding/SKILL.md) 和 Epic 收尾时分别执行。输出 `[SKIP]` 的项是没找到检查对象，不算检查过。
 - **版本总览**：`docs/requirements/epics/README.md`，改完 Epic 卡后运行 `python AI-Native/backend/scripts/epic_registry.py --write` 重新生成（禁止手改）。
 
 ### 环境与凭据
@@ -129,7 +129,7 @@ QA 专员另有一条专线（同源 Story，非上下游）：本卡编码完�
 > **收尾前先清回写候选**：运行 `python AI-Native/backend/scripts/workflow_checks.py writebacks --epic E{nn}` 和 `stale --epic E{nn}`。回写候选有未关的先处理（改目标工件，并在它的变更记录里写上 WB 编号）；目标是已完成卡的走 [change-intake](rules/change-intake.md) 或 bugfix。
 
 1. 将 Epic 卡「交付状态」改为「已完成」（混仓 `per-service` 模式先填实表头「发布服务版本」），运行 `python AI-Native/backend/scripts/epic_registry.py --write` 刷新版本总览。归档摘要 `docs/archive/ARCHIVE-{Epic编号}-summary.md` 可选，需要阶段复盘时再生成。
-2. **按发布模式提交和打 tag**：`epic_registry.py --status` 会按画像 §5.4 P-1 给出本项目对应的命令。全量构建测试和 `bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick` 全绿、你确认后一次性提交、打 tag、推送。各模式能改哪些 POM 版本、tag 怎么打见 [docs/agile/card-naming-conventions.md](docs/agile/card-naming-conventions.md)「版本与发布」；改了不该改的父 POM，`epic_registry.py` 会直接报 `[FAIL]`。
+2. **按发布模式提交和打 tag**：`epic_registry.py --status` 会按画像 §5.4 P-1 给出本项目对应的命令。按 [执行节奏](rules/execution-cadence.md) 完成发布范围的收尾验证和校验，经你确认后一次性提交、打 tag、推送。各模式能改哪些 POM 版本、tag 怎么打见 [docs/agile/card-naming-conventions.md](docs/agile/card-naming-conventions.md)「版本与发布」；改了不该改的父 POM，`epic_registry.py` 会直接报 `[FAIL]`。
 3. **推完即结束**，不用回头改 Epic 卡或二次提交；前端已接入且契约有变更时，再按需重发 `api-handoff`（`VERSION` 填本次实际打的 tag）。
 
 ### 需求变更（PRD 改了、给已有 Epic 追加需求）

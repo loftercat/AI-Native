@@ -1257,10 +1257,17 @@ def scene_card_ops(r: Runner) -> None:
     dd.with_name("DD-STORY-E01-009-z.md").write_text(
         "# DD\n\n| 状态 | 评审中 |\n\n## 10.1 回写候选\n| WB-E01-009-01 | STORY-E01-004 | 详设 | 待审 | AC-01 |\n", encoding="utf-8")
     before = rd(dest)
+    source_rc, _ = workflow("writebacks", "--source", "STORY-E01-004")
+    rc, out = workflow("writebacks", "--target", "STORY-E01-004")
+    check(s, "收尾构建前：本卡发出的回写通过，指向本卡的到期回写仍会拦截",
+          source_rc == 0 and rc == 1 and "WB-E01-003-03" in out and rd(dest) == before, out)
     rc, out = run("finish", "STORY-E01-004", "--note", "尝试提前完成")
     check(s, "finish：拦截指向本卡的到期回写，来源仍在评审的延后，失败不改卡",
           rc == 1 and "WB-E01-003-03" in out and "WB-E01-009-01" not in out and rd(dest) == before, out)
     dest_dd.write_text(rd(dest_dd) + "| 2026 | WB-E01-003-03 补接口约束 |\n", encoding="utf-8")
+    rc, out = workflow("writebacks", "--target", "STORY-E01-004")
+    check(s, "收尾构建前：到期回写已关，来源仍在评审的回写仅提示",
+          rc == 0 and "[WARN]" in out and "WB-E01-009-01" in out and "WB-E01-003-03" not in out, out)
     rc, out = run("finish", "STORY-E01-004", "--note", "回写已关")
     check(s, "finish：补齐目标工件变更记录后可完成", rc == 0 and "| 状态 | 已完成 |" in rd(dest), out)
     # 同一卡分开确认时，未通过的工件不能被一起翻状态或提前交付。

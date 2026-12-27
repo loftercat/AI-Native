@@ -20,7 +20,7 @@
 通用参数：--root 项目根（默认按本脚本位置推算：AI-Native/backend/scripts 往上三级）。
 输出每项一行：[PASS] / [FAIL] / [WARN] / [SKIP]。SKIP 表示没找到检查对象，**不算检查过**；WARN 是提示，不影响退出码；有 FAIL 时退出码为 1。
 all 对已过关口的未关回写报失败（含发往已有详设或已完成卡的条目），未到期的只提示。运行台账只输出一行计数。
-严格检查在关口单独跑：目标卡详设开工前 writebacks --target、来源卡 finish 前 writebacks --source、Epic 收尾 writebacks --epic 和 ledger --epic。
+详设开工前跑 writebacks --target。卡收尾构建前逐卡分开跑 writebacks --source 和 writebacks --target。Epic 收尾跑 writebacks --epic 和 ledger --epic。
 """
 from __future__ import annotations
 

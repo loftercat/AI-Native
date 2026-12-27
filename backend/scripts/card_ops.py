@@ -3,7 +3,7 @@
 
     python AI-Native/backend/scripts/card_ops.py confirm STORY-E01-003 --what dd,ts --note "DD/TS 审查闭环，P0/P1 已清"
     python AI-Native/backend/scripts/card_ops.py confirm docs/requirements/epics/EPIC-E01-x.md docs/requirements/epics/JSD-EPIC-E01-x.md --note "JSD 审查通过，用户确认"
-    python AI-Native/backend/scripts/card_ops.py finish STORY-E01-003 --note "代码审查 L2 闭环，无未关 P0/P1，全仓构建通过"
+    python AI-Native/backend/scripts/card_ops.py finish STORY-E01-003 --note "L2 审查闭环，收尾验证通过"
     python AI-Native/backend/scripts/card_ops.py reserve-bf STORY-E01-003 [STORY-E01-004 ...] [--size 10] [--more]
     python AI-Native/backend/scripts/card_ops.py files STORY-E01-003 [--stage]
 

@@ -319,7 +319,7 @@ fe_summary_lines = []
 for eid in sorted(epic_progress):
     tot, done = epic_progress[eid]
     if tot > 0 and done == tot:
-        fe_summary_lines.append(f"  [INFO] 前端 {eid} 全部 {done}/{tot} 张 STORY-FE 已完成，可进行全量构建回归与收尾提交")
+        fe_summary_lines.append(f"  [INFO] 前端 {eid} 全部 {done}/{tot} 张 STORY-FE 已完成，提交前按 AI-Native/frontend/rules/execution-cadence.md 核验收尾结果")
     elif tot > 0:
         fe_summary_lines.append(f"  [INFO] 前端 {eid} 进度：{done}/{tot} 张 STORY-FE 已完成")
 

@@ -138,12 +138,10 @@
 | 跨模块装配 / 可选依赖 / 全局键改动 | 编码期自检：排查全仓测试清理逻辑 + 对 1 个未引入该 `<optional>true</optional>` 依赖的下游模块跑单测或单 IT 烟雾验证 | 改动共享框架自动装配、可选依赖或全局缓存/锁键前缀时，把跨模块装配冲突与测试清理误伤提前拦截在编码现场，避免收尾全仓 `clean verify` 连续返工 |
 | 送审前（代码审查自动门禁） | 无 IT：`mvn -B -o test -pl <目标模块>`；含 IT：`mvn -B -o verify -pl <目标模块> "-Dit.test=<本卡新增/受影响IT>"`（不传 `-Dtest` 自动覆盖模块全量单测） | **受影响模块全量单测 + 本卡新增及直接受影响的定点 IT 全绿即可**；严禁编码/修复/送审前无过滤跑整个模块全量存量 IT 或整套端到端 E2E；见 [code-review.md](../rules/code-review.md) §一 |
 <!-- arch:microservices -->
-| Story 收尾 | • `unified` 模式或改动父 POM / 共享库 / 跨服务 `*-api`：`mvn -B -o clean verify`（全量）<br>• 多服务混仓（`per-service` / `milestone-only`）仅改局部独立业务服务：`mvn -B -o -pl "<受影响服务模块>" -am -amd clean verify` | 每张 Story 收尾跑 1 次，时机见 [执行节奏](../rules/execution-cadence.md) 第 1、2 条。 |
-| Epic 收尾 / 发布前 | • `unified` 模式或改动父 POM / 共享库 / 跨服务 `*-api`：`mvn -B -o clean verify`（全量）<br>• 多服务混仓（`per-service` / `milestone-only`）仅改局部独立业务服务：`mvn -B -o -pl "<涉及服务模块>" -am -amd clean verify` | 1 次；多服务混仓**严禁随业务 Epic 修改根 `pom.xml` 版本 / `<revision>`**（父 POM 仅固定管 BOM 与插件基线，各服务独立维护版本或固定快照） |
+| Story / Epic 收尾与发布前 | `unified` 模式或改动父 POM、共享库、跨服务 `*-api` 时执行 `mvn -B -o clean verify`（全量）。<br>多服务混仓（`per-service` / `milestone-only`）仅改独立业务服务时执行 `mvn -B -o -pl "<受影响服务模块>" -am -amd clean verify`，列齐本次交付涉及的服务。 | 多服务混仓**严禁随业务 Epic 修改根 `pom.xml` 版本 / `<revision>`**（父 POM 仅固定管 BOM 与插件基线，各服务独立维护版本或固定快照）。 |
 
 <!-- arch:monolith -->
-| Story 收尾 | `mvn -B -o clean verify`（全量） | 每张 Story 收尾跑 1 次，时机见 [执行节奏](../rules/execution-cadence.md) 第 1、2 条。 |
-| Epic 收尾 / 发布前 | `mvn -B -o clean verify`（全量） | 1 次 |
+| Story / Epic 收尾与发布前 | `mvn -B -o clean verify`（全量） | 在本仓根目录执行。 |
 
 <!-- arch:end -->
 <!-- arch:microservices -->
@@ -152,10 +150,10 @@
 - **单模块工程**：上述命令直接去掉 `-pl <目标模块>`。
 <!-- arch:end -->
 - **离线 `-o` 退路**：首次拉仓、本地 `~/.m2` 缓存为空或本次新增/升级 `pom.xml` 依赖/插件时去掉 `-o` 完成拉取，本地缓存就绪后恢复 `-o`。
-- **避免** `-am` 搭配 `test` / `verify` 且不加过滤：会把全部上游模块的单测与容器 IT 重跑一遍。
+- 卡内快测避免 `-am` 搭配 `test` / `verify` 且不加过滤，会把全部上游模块的单测与容器 IT 重跑一遍。
 - 编码与修复期间只跑定点 IT，禁止无过滤运行全量存量 IT 或整套 E2E。
 - **Windows PowerShell 引号防呆**：传递含点号 `.`、逗号 `,` 或通配符 `*` 的参数（如 `-pl "modA,modB"`、`"-Dtest=A,B"`、`"-Dit.test=..."`、`"-Dsurefire.failIfNoSpecifiedTests=false"`）必须加双引号（Linux/macOS bash 与 PowerShell 均合法），避免被 PowerShell 拆分为非法 Maven lifecycle phase 或参数数组。
-- 后台运行构建或等待独立审查时，并行推进不依赖其结论的工作（如差量复审或下一张无依赖卡的 DD / TS），不要空等。
+- 收尾范围、结果复用与补验按 [执行节奏](../rules/execution-cadence.md)「收尾验证」，并行工作按「子代理调度规范」第 4 条。
 
 ## 严禁事项
 

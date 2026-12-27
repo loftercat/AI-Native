@@ -31,7 +31,7 @@
 | 2 | 改动背景 | `STORY-FE-*` 编号（合批送审时列齐本批全部 `STORY-FE-*`）、AC、不能破坏的行为 |
 | 3 | 审查范围 | 给出基线、目标 SHA 及本批提交，按「核心页面与组件 / services 与请求层 / 测试文件」分组列出本次变更文件清单（`git diff --stat` / `git status -uall`，排除无关历史文件） |
 | 4 | 上游工件 | `STORY-FE`、`DD-FE`、`docs/handoff/openapi/*.yaml`、`VERSION`（有则给） |
-| 5 | 测试结果 | 分层局部快测结果（受影响单测/组件测试 + 增量 lint/typecheck，改公共层附全量 typecheck + 下游页面烟雾结果）与预览/关键 AC 核对结果（全量构建测试留待收尾 1 次） |
+| 5 | 测试结果 | 分层局部快测结果（受影响单测/组件测试 + 增量 lint/typecheck，改公共层附全量 typecheck + 下游页面烟雾结果）与预览/关键 AC 核对结果（收尾验证见 [执行节奏](execution-cadence.md)） |
 | 6 | 关注点 | 本次最担心的 3–5 项（operationId、字段契约、请求层、状态机、性能等） |
 
 > 按 [执行节奏](execution-cadence.md)「子代理调度规范」第 4、5 条隔离版本和批量读取。审查人不重复运行校验器、全量构建或 E2E。

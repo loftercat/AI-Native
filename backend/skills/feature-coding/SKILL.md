@@ -36,7 +36,7 @@ description: >-
 - **本卡的定点集成测试随卡写**：测试规格 §2 里层为「集成」的用例（`*IT`），按 [standards/integration-testing.md](../../standards/integration-testing.md) 在本 Skill 里和单测一起写、送审前跑绿，写之前先读该规范「本项目既成做法」一节，照已有做法写；本 Epic 第一张写集成测试的卡收尾时负责填这张表，后续卡改了机制在同一提交里更新；按测试规格 §2.1 反证表逐行做反证（改坏那一处应当变红），把结果填进表的「结果」一栏
 - **不做**：跨卡链路的集成测试和 Epic 收尾的集成测试缺口复核（归 `integration-test-design` Skill）
 <!-- arch:end -->
-- **不做**：独立「需求变更」Skill；不改变 Story 需求含义（只允许按「偏差清单」同步含义不变的表述；表头 `状态` 仅在最终代码审查通过、收尾全仓 `clean verify` 与 `validate-skills.sh --quiet-tick` 全绿后更新为「已完成」）
+- **不做**独立「需求变更」Skill。只允许按「偏差清单」同步含义不变的表述。Story 表头仅在步骤 8 放行后更新为「已完成」。
 - **不做**：改 Rule、`docs/*/_golden/`；改**非当前 Story** 的详设/OpenAPI operation 业务定义
 - **条件允许**：**当前 Story** 详设/OpenAPI 的 URL/路径同步
 
@@ -382,7 +382,13 @@ mvn -B -o verify -pl {target-module} "-Dit.test={本卡新增/受影响IT}"
 **动作**：
 
 1. 主会话按 [代码审查规则](../../rules/code-review.md) §二至六 组织本卡实现、单测和定点 IT 的一次审查及必要的差量复审，提交偏差清单和验证结果。
-2. **回写核对**。主会话在标「已完成」前运行 `python AI-Native/backend/scripts/workflow_checks.py writebacks --source STORY-{Epic编号}-{序号}`，关闭发往全局工件或已完成卡的条目。`card_ops.py finish` 同时检查指向本卡的到期回写。修复影响画像或关联工件时只补查变化部分。
+2. **回写核对**。收尾构建或复用验证结果前，主会话逐卡分两次检查到期回写，先查本卡发出的，再查指向本卡的。任一检查失败，先关闭相关条目，再复查受影响的部分。延后提示不阻塞。
+
+   ```bash
+   python AI-Native/backend/scripts/workflow_checks.py writebacks --source STORY-{Epic编号}-{序号}
+   python AI-Native/backend/scripts/workflow_checks.py writebacks --target STORY-{Epic编号}-{序号}
+   ```
+
 3. **放行与 Story 状态收尾**。主会话按 [执行节奏](../../rules/execution-cadence.md) 第 1、2、6 条组织收尾验证。审查闭环、回写和验证通过后，用 `python AI-Native/backend/scripts/card_ops.py finish STORY-{Epic编号}-{序号} --note "<审查闭环摘要>"` 更新状态。提交前可用 `card_ops.py files STORY-…` 归集本卡改动，共享文件单独核对归属。
 
 ### 步骤 9：实现汇总（仅对话输出）
@@ -417,7 +423,7 @@ mvn -B -o verify -pl {target-module} "-Dit.test={本卡新增/受影响IT}"
 ### 9. 代码审查（对话内闭环，不落盘）
 - 仅在对话中按代码审查规则 §六 汇总审查结论。
 - 未闭环项：{无 / P0-P3 清单 / L0 跳过}
-- Story 状态收尾：{全仓 clean verify + validate-skills 全绿，已更新当前 Story 表头状态为「已完成」}
+- Story 收尾：{验证版本与范围、构建与校验结果、复用或补验依据（如有）、实际状态}
 - 画像更新（有变化时）：{小节、已确定的事实及依据}
 
 ### 10. 建议后续

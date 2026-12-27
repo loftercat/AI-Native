@@ -1296,9 +1296,9 @@ def format_status(docs: pathlib.Path, repo: pathlib.Path, line_root: pathlib.Pat
             lines.append(f"- {e.file_id} 全部 {len(all_s)} 张 Story 已完成，可以收尾发版（一次提交即可完成）：")
             lines.append(f"  1) 将 {e.path.name} 的「交付状态」改为「已完成」，运行：python AI-Native/backend/scripts/epic_registry.py --write")
             if mode in ("per-service", "milestone-only"):
-                lines.append("  2) 确认未改动根/共享父 pom.xml 或 BOM 版本（误改会触发门禁阻断）；验证受影响服务闭环（改公共库/父 POM 时全仓）且 validate-skills.sh --quiet-tick 全绿")
+                lines.append("  2) 确认未改动根/共享父 pom.xml 或 BOM 版本（误改会触发门禁阻断），按 AI-Native/backend/rules/execution-cadence.md 核验发布范围的构建、测试和校验器结果")
             else:
-                lines.append("  2) 确认全量构建/测试与 bash AI-Native/backend/scripts/validate-skills.sh --quiet-tick 全绿")
+                lines.append("  2) 按 AI-Native/backend/rules/execution-cadence.md 核验全量构建、测试和校验器结果")
             lines.append(f"  3) 仅提交本次交付改动。{_delivery_hint(need_tags)}")
 
     if mode in ("per-service", "milestone-only") and (untagged or in_prog):
