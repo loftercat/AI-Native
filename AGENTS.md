@@ -32,7 +32,7 @@
 
 | 对象 | 规则 | 闭环方式 |
 |------|------|----------|
-| 代码：`feature-coding` / `bugfix` / `frontend-feature-coding` / IT / 黑盒 / 造数脚本 | [backend/rules/code-review.md](backend/rules/code-review.md)（前端见 [frontend/rules/code-review.md](frontend/rules/code-review.md)） | 按对应线 §四至六 完成审查、验证与闭环 |
+| 代码：`feature-coding` / `bugfix` / `frontend-feature-coding` / `frontend-bugfix` / IT / 黑盒 / 造数脚本 | [backend/rules/code-review.md](backend/rules/code-review.md)（前端见 [frontend/rules/code-review.md](frontend/rules/code-review.md)） | 按对应线 §四至六 完成审查、验证与闭环 |
 | Story：拆卡后、进详设前 | [backend/rules/story-review.md](backend/rules/story-review.md)（后端必选；前端 `STORY-FE` 默认轻量按需核对，见 [frontend/rules/code-review.md](frontend/rules/code-review.md) §七） | 按对应线规则完成分级核对与确认 |
 | 阶段工件：JSD / HLD / DD / TS | [backend/rules/artifact-review.md](backend/rules/artifact-review.md)（后端必选；前端 `DD-FE` 默认轻量按需核对，见 [frontend/rules/execution-cadence.md](frontend/rules/execution-cadence.md)「执行节奏」第 4 条） | 后端按 §四、§六、§七 送审并分别确认 |
 | 工作流接入 | [ONBOARDING.md](ONBOARDING.md) 第 3、4 步 | 脚本自检后按第 4 步确定独立审查范围并收尾 |

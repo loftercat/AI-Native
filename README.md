@@ -87,9 +87,10 @@ PRD → 旅程与场景 → Epic → 概要设计 → 拆需求卡 → 详细设
 | 编码完成后、提测或发版前验收 | qa-acceptance-case-design（只写部署态增量的验收用例）→ api-blackbox-test（部署后接口测试）→ test-data-design（测试造数） |
 | 前端要开工 | api-handoff（把后端接口文档交给前端） |
 | PRD 改了、给已有 Epic 追加需求 | 先按 `backend/rules/change-intake.md` 分大小：小变更一张增量卡直接编码，大变更回完整流程 |
-| 修缺陷 | bugfix |
+| 修复后端缺陷 | bugfix |
 | 改造存量测试 | legacy-test-migration |
 | 前端页面（微信小程序） | frontend-story-splitting → frontend-detail-design → frontend-feature-coding |
+| 修复已有前端功能的独立缺陷 | [frontend-bugfix](frontend/skills/frontend-bugfix/SKILL.md) |
 
 每个技能的触发时机、输入与产出见 [backend/Skill清单与栈依赖.md](backend/Skill清单与栈依赖.md)，前端见 [frontend/README.md](frontend/README.md)。
 

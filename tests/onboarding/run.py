@@ -607,6 +607,8 @@ assert onboard.main([*sys.argv[3:], "--check"]) == 0
     check(s, "从另一仓运行仍绑定明确项目", rc == 0 and str(a / "AI-Native/backend/skills/detail-design/SKILL.md") in out, out)
     check(s, "前端线独立路由", route("web", "frontend", "frontend-detail-design")[0] == 0
           and route("web", "backend", "detail-design")[0] != 0)
+    check(s, "前端缺陷修复只路由到前端线", route("web", "frontend", "frontend-bugfix")[0] == 0
+          and route("a/app", "backend", "frontend-bugfix")[0] != 0)
     for key in ("app", "../a/app", "a/missing", "a/app/../app"):
         check(s, "目录不能猜测或越界 " + key, route(key, "backend")[0] != 0)
     check(s, "错误分支、缺技能都不回退", route("a/app", "backend", "--branch", "wrong")[0] != 0
@@ -1568,8 +1570,14 @@ def scene_lines(r: Runner) -> None:
     fe, be, both = r.root / "lines-fe", r.root / "lines-be", r.root / "lines-both"
     for d in (fe, be, both):
         d.mkdir()
-    rc, out = r.onboard("--target", str(fe), "--lines", "frontend", "--agent", "none")
+    rc, out = r.onboard("--target", str(fe), "--lines", "frontend", "--agent", "codex")
     no_crash(s, rc, out, "只接前端线")
+    fix = "frontend/skills/frontend-bugfix/SKILL.md"
+    stub = ".agents/skills/frontend-bugfix/SKILL.md"
+    check(s, "无 handoff、无卡时可使用前端缺陷修复，不额外提示索取契约",
+          rc == 0 and "  [可用] 前端缺陷修复（frontend-bugfix）" in out.splitlines()
+          and "frontend-bugfix" in rd(fe / "AGENTS.md") and rd(fe / "AI-Native" / fix) == rd(TPL / fix)
+          and f"AI-Native/{fix}" in rd(fe / stub) and not (fe / ".agents/skills/bugfix").exists(), out[-700:])
     readme = rd(fe / "AI-Native/README.md")
     check(s, "只接前端：不装后端入口模板", not (fe / "AI-Native/templates/AGENTS.template.md").exists())
     check(s, "只接前端：根 README 里指向后端线的链接换成文字说明", "](backend/" not in readme and "接了后端线才有" in readme, readme[:300])
@@ -1596,8 +1604,10 @@ def scene_lines(r: Runner) -> None:
     rc, out = r.run(["bash", "AI-Native/frontend/scripts/validate-skills.sh", "--quiet-tick"], cwd=fe)
     check(s, "前端契约漂移：纯 UI 卡及详设免检，接口卡及详设仍提示真实版本差异",
           rc == 0 and "001-ui.md" not in out and all(f"{p}-FE-E01-002-api.md 契约版本" in out for p in ("STORY", "DD")), out[-800:])
-    rc, out = r.onboard("--target", str(be), "--lines", "backend", "--agent", "none", "--base", "none")
+    rc, out = r.onboard("--target", str(be), "--lines", "backend", "--agent", "codex", "--base", "none")
     no_crash(s, rc, out, "只接后端线")
+    check(s, "只接后端时只分发后端修缺陷技能", (be / ".agents/skills/bugfix/SKILL.md").is_file()
+          and not (be / stub).exists() and "frontend-bugfix" not in rd(be / "AGENTS.md"))
     readme = rd(be / "AI-Native/README.md")
     check(s, "只接后端：项目根入口文档地图里没有前端线", "AI-Native/frontend/" not in rd(be / "AGENTS.md"))
     check(s, "只接后端：根 README 里指向前端线的链接换成文字说明", "](frontend/" not in readme and "接了前端线才有" in readme, readme[:300])
@@ -1607,6 +1617,20 @@ def scene_lines(r: Runner) -> None:
         _git_commit_all(d)
         rc, out = r.onboard("upgrade", "--target", str(d))
         check(s, f"{d.name} 刚接入就预演：没有要换、要新增的文件", rc == 0 and "替换 0 个" in out and "新增 0 个" in out, out[-500:])
+    # 模拟只有三个主流程技能的旧版前端，清单里从未安装过独立缺陷修复技能。
+    manifest = fe / ".ai-native/template-files.json"
+    files = json.loads(rd(manifest))
+    files.pop(fix, None)
+    manifest.write_text(json.dumps(files, ensure_ascii=False), encoding="utf-8")
+    (fe / "AI-Native" / fix).unlink(missing_ok=True)
+    (fe / stub).unlink(missing_ok=True)
+    _git_commit_all(fe)
+    rc, out = r.onboard("upgrade", "--target", str(fe))
+    check(s, "前端升级预演列出新技能且不写入", rc == 0 and fix in out
+          and not (fe / "AI-Native" / fix).exists() and not (fe / stub).exists(), out[-500:])
+    rc, out = r.onboard("upgrade", "--target", str(fe), "--apply")
+    check(s, "前端升级补齐技能并刷新已接入工具的指针", rc == 0 and rd(fe / "AI-Native" / fix) == rd(TPL / fix)
+          and f"AI-Native/{fix}" in rd(fe / stub) and fix in json.loads(rd(manifest)), out[-500:])
     # 旧版接入的只接后端项目：README 还是带前端链接的原文、项目没改过 → 升级换成处理过的版本
     (be / "AI-Native/README.md").write_text(rd(TPL / "README.md"), encoding="utf-8")
     hashes = json.loads(rd(be / ".ai-native/template-files.json"))
@@ -1641,8 +1665,11 @@ def scene_lines(r: Runner) -> None:
     check(s, "只接前端再追加后端：入口换成完整入口、装上入口模板、链接换回",
           "编码约束" in rd(fe2 / "AGENTS.md") and (fe2 / "AI-Native/templates/AGENTS.template.md").is_file()
           and "接了后端线才有" not in rd(fe2 / "AI-Native/README.md"), out[-600:])
-    rc, out = r.onboard("--target", str(both), "--lines", "backend,frontend", "--agent", "none", "--base", "none")
+    rc, out = r.onboard("--target", str(both), "--lines", "backend,frontend", "--agent", "codex", "--base", "none")
     no_crash(s, rc, out, "两条线都接")
+    check(s, "双线缺陷修复指针各自指向对应技能",
+          f"AI-Native/{fix}" in rd(both / stub) and "frontend-bugfix" in rd(both / "AGENTS.md")
+          and "AI-Native/backend/skills/bugfix/SKILL.md" in rd(both / ".agents/skills/bugfix/SKILL.md"))
     check(s, "两条线都接：链接原样，入口有前端线", "](frontend/README.md)" in rd(both / "AI-Native/README.md")
           and "接了前端线才有" not in rd(both / "AI-Native/README.md") and "接了后端线才有" not in rd(both / "AI-Native/README.md") and "AI-Native/frontend/README.md" in rd(both / "AGENTS.md"))
     for project, lines in ((fe, ("frontend",)), (be, ("backend",)), (both, ("backend", "frontend")),

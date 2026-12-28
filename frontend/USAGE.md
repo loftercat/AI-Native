@@ -2,7 +2,7 @@
 
 在父目录开会话或与其他项目联合开发，见 [多项目协作](../README.md#多项目协作)。
 
-> 本手册说明在接入前端工作流模板后，如何用三个 AI Skill 完成 **需求拆解 → 详细设计 → 编码** 全流程，并给出可直接复制的提示词模板。所有项目专属值（契约文件、baseUrl、成功判据、错误码号段）均以 `architecture/system-landscape.md` §四 为准。
+> 新需求按 **需求拆解 → 详细设计 → 编码** 推进。已有功能的独立缺陷见[缺陷修复](#缺陷修复)。契约文件、baseUrl、成功判据、错误码号段以 `architecture/system-landscape.md` §四 为准。
 >
 > 配套：[frontend/README.md](README.md) · [docs/methodology/readme.md](docs/methodology/readme.md) · [architecture/system-landscape.md](architecture/system-landscape.md)
 
@@ -18,6 +18,7 @@
 | 看需求拆解 | [需求拆解](#需求拆解) |
 | 看详细设计 | [详细设计](#详细设计) |
 | 看编码 | [编码](#编码) |
+| 修复已有功能 | [缺陷修复](#缺陷修复) |
 | 看端到端流程示例 | [端到端流程示例](#端到端流程示例) |
 | 查提示词通用模板 | [提示词通用模板](#提示词通用模板) |
 | 看反模式 | [常见反模式](#常见反模式) |
@@ -35,6 +36,7 @@
 | `frontend-story-splitting` | 把需求拆成可验收的前端 Story | `docs/requirements/{Epic编号}/STORY-FE-*.md` | 详设、代码、改 OpenAPI |
 | `frontend-detail-design` | 把 Story 转成页面详设 | `docs/design/{Epic编号}/DD-FE-*.md` | 改 Story、写代码 |
 | `frontend-feature-coding` | TDD 实现页面/组件 | `pages/`/`components/`/`services/` + 测试 | 拆卡、详设、改 OpenAPI |
+| `frontend-bugfix` | 复现并修复独立缺陷 | 修复差异、回归证据和对话结论 | 新增需求、在途任务返修、改 OpenAPI |
 
 **核心原则**：
 
@@ -246,6 +248,16 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 6. 分层验证：编码与修复期只跑受影响单测/组件测试 + 增量 lint/typecheck（改共享请求层/权限/Layout/公共组件须先跑全量 typecheck + 1 个下游页面烟雾测试）；结合预览/关键 AC 核对
 7. 代码审查与收尾按 [代码审查规则](rules/code-review.md) 和 [执行节奏](rules/execution-cadence.md) 执行。
 ```
+
+---
+
+## 缺陷修复
+
+联调、测试或上线后发现已有功能偏离预期时，用 [frontend-bugfix](skills/frontend-bugfix/SKILL.md)。可以直接描述现象或附截图，无需先补卡和详设。
+
+> 用 frontend-bugfix 修复列表翻页后筛选条件丢失的问题。
+
+当前任务自测或审查发现的问题，直接在原任务续修。
 
 ---
 

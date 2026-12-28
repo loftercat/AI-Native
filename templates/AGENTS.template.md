@@ -130,6 +130,7 @@
 <!-- arch:end -->
 | `api-handoff` | OpenAPI 契约 → 前端 handoff 包（快照 + VERSION + 索引；前端开工前、operation 语义变更后） |
 | `legacy-test-migration` / `bugfix` | 按需触发 |
+| `frontend-bugfix` | 已有前端功能的独立缺陷，见 `AI-Native/frontend/skills/frontend-bugfix/SKILL.md` |
 
 > 完整 Skill 清单与栈依赖见 `AI-Native/backend/Skill清单与栈依赖.md`；本表只做入口摘要，不维护完整清单。
 

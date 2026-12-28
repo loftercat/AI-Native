@@ -7,6 +7,7 @@
 | 我想… | 看 |
 |--------|----|
 | 日常使用 | [USAGE.md](USAGE.md) |
+| 修复已有功能的独立缺陷 | [frontend-bugfix](skills/frontend-bugfix/SKILL.md) |
 | 接入新项目 | [ONBOARDING.md](../ONBOARDING.md) |
 | 看目录结构 | [目录职责](#目录职责) |
 | 看与后端关系 | [与 backend 线的关系](#与-backend-线的关系) |
@@ -30,7 +31,7 @@ Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/，超大 YAML 按 opera
 
 | 目录 | 职责 |
 |------|------|
-| `skills/` | 3 个前端 Skill（自包含，纯抽象通用模板） |
+| `skills/` | 拆卡、详设、编码三个主流程技能，另有按需使用的缺陷修复技能 |
 | `rules/` | 前端规则：API Client 约定、错误展示、性能、工程结构、代码审查、执行节奏与子代理调度 |
 | `architecture/system-landscape.md` | 前端画像（含 §四 契约与鉴权、§六 与后端协作机制；接入时脚本写入探测结果，§四 等 handoff 到位后填） |
 | `glossary/domain-glossary.md` | 前端词表（与后端仓对齐的子集） |

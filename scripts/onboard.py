@@ -703,6 +703,7 @@ def render_agents(ctx: Ctx, name: str, tpl: str | None = None) -> str:
     return (f"# {name} — AI 协作者入口（前端线）\n\n"
             "> 项目事实只写在 `AI-Native/frontend/architecture/system-landscape.md`；契约只认 `docs/handoff/`，前端不定义接口。\n"
             "> 日常用法见 `AI-Native/frontend/USAGE.md`；技能正文在 `AI-Native/frontend/skills/<技能名>/SKILL.md`。\n"
+            "> 已有前端功能的独立缺陷用 `frontend-bugfix`。\n"
             "> 主会话怎么派子代理、什么能并行、构建跑多大范围，按 `AI-Native/frontend/rules/execution-cadence.md`。\n"
             "> 前端审查、结论复用和差量复审按 `AI-Native/frontend/rules/code-review.md`。\n"
             "> 画像里标 `[TBD]` / `[待确认]` 的项尚未定稿：命中时停下来问人，不要猜。\n\n"
@@ -3319,7 +3320,12 @@ SKILL_READY = [  # (技能, 大白话名, 可能命中的第二档选型)
     ("bugfix", "修缺陷", ("E-7",)),
     ("legacy-test-migration", "存量测试迁移", ()),
 ]
-FE_READY = [("frontend-story-splitting", "前端拆卡"), ("frontend-detail-design", "前端详设"), ("frontend-feature-coding", "前端编码")]
+FE_READY = [  # 技能、名称、缺少 handoff 时是否提示接口卡前置条件
+    ("frontend-story-splitting", "前端拆卡", True),
+    ("frontend-detail-design", "前端详设", True),
+    ("frontend-feature-coding", "前端编码", False),
+    ("frontend-bugfix", "前端缺陷修复", False),
+]
 
 
 def readiness(ctx: Ctx, form: str, no_modules: bool) -> list[dict]:
@@ -3366,9 +3372,9 @@ def readiness(ctx: Ctx, form: str, no_modules: bool) -> list[dict]:
     if "frontend" in ctx.lines:
         version = ctx.ai / "frontend/docs/handoff/VERSION"
         no_handoff = not version.is_file() or rd(version).strip() in ("", "TBD")
-        for skill, plain in FE_READY:
+        for skill, plain, hint_handoff in FE_READY:
             out.append({"skill": skill, "plain": plain,
-                        "asks": ["后端接口契约（有接口的卡开工前要先拿到）"] if no_handoff and skill != "frontend-feature-coding" else [],
+                        "asks": ["后端接口契约（有接口的卡开工前要先拿到）"] if no_handoff and hint_handoff else [],
                         "missing": not (ctx.ai / "frontend" / "skills" / skill / "SKILL.md").is_file()})
     return out
 
