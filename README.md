@@ -4,6 +4,7 @@
 
 - 新项目、已有代码的项目都能接入。
 - 后端支持单体和微服务两种结构，接入时按你的结构只装对应的一套内容。
+- 前端支持标准 Web 和微信原生小程序，四个技能共用。接入时按目标应用识别技术栈。
 - 接入只需要对 AI 说一句话；AI 只在拿不准的地方问你。
 
 ---
@@ -35,6 +36,8 @@ AI 会从项目、适用架构和基座宿主契约查证，必要选型有明�
 **不用写的**：每个需求的技术方案（模块划分、接口、表结构）。这部分由工作流从 PRD 产出，你只需审核。
 
 ### 第二步：项目接入
+
+新建前端项目时，直接说明 Web 或微信小程序及已定的技术栈。已有多应用仓库可指明这次接入的目录。见 [前端接入](ONBOARDING.md#前端线)。
 
 > 把 AI-Native 工作流接入 `<项目路径>`，模板仓在 `<地址或本地路径>`，技术约定在 `<文档路径>`
 
@@ -89,7 +92,7 @@ PRD → 旅程与场景 → Epic → 概要设计 → 拆需求卡 → 详细设
 | PRD 改了、给已有 Epic 追加需求 | 先按 `backend/rules/change-intake.md` 分大小：小变更一张增量卡直接编码，大变更回完整流程 |
 | 修复后端缺陷 | bugfix |
 | 改造存量测试 | legacy-test-migration |
-| 前端页面（微信小程序） | frontend-story-splitting → frontend-detail-design → frontend-feature-coding |
+| 前端页面（Web / 微信小程序） | frontend-story-splitting → frontend-detail-design → frontend-feature-coding |
 | 修复已有前端功能的独立缺陷 | [frontend-bugfix](frontend/skills/frontend-bugfix/SKILL.md) |
 
 每个技能的触发时机、输入与产出见 [backend/Skill清单与栈依赖.md](backend/Skill清单与栈依赖.md)，前端见 [frontend/README.md](frontend/README.md)。
@@ -147,7 +150,7 @@ work/
 | 方面 | 支持 |
 |------|------|
 | 后端 | Java + Spring，HTTP 接口，关系型数据库；单体或微服务 |
-| 前端 | 微信小程序原生 |
+| 前端 | 标准 Web、微信原生小程序 |
 | 工作方式 | 按需求卡迭代 |
 
 其他语言的项目能装上，但代码探测和默认规范按 Java 写，编码、测试类技能要先换成你们自己的规范。

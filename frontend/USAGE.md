@@ -35,15 +35,15 @@
 |-------|--------|------|----------|
 | `frontend-story-splitting` | 把需求拆成可验收的前端 Story | `docs/requirements/{Epic编号}/STORY-FE-*.md` | 详设、代码、改 OpenAPI |
 | `frontend-detail-design` | 把 Story 转成页面详设 | `docs/design/{Epic编号}/DD-FE-*.md` | 改 Story、写代码 |
-| `frontend-feature-coding` | TDD 实现页面/组件 | `pages/`/`components/`/`services/` + 测试 | 拆卡、详设、改 OpenAPI |
+| `frontend-feature-coding` | TDD 实现页面/组件 | 项目代码与测试 | 拆卡、详设、改 OpenAPI |
 | `frontend-bugfix` | 复现并修复独立缺陷 | 修复差异、回归证据和对话结论 | 新增需求、在途任务返修、改 OpenAPI |
 
 **核心原则**：
 
 1. **接口语义只认 OpenAPI**（`docs/handoff/openapi/{契约标识}.yaml`）；前端不得发明字段/错误码
-2. **每张前端 Story 必须点名本卡 `operationId`**，不能只丢整份 YAML
-3. 接口调用遵循 `rules/miniprogram-project.md`，`baseUrl` 与成功判据见画像 §四。
-4. **性能**：setData 合并低频、`onUnload` 解绑监听/清定时器（见 `rules/miniprogram-performance.md`）
+2. **涉及接口的前端 Story 必须点名本卡 `operationId`**，不能只丢整份 YAML
+3. 目标应用与端形态见画像 §三。按[执行节奏](rules/execution-cadence.md)选择本次适用的规则。
+4. 接口调用遵循[请求层约定](rules/api-client-conventions.md)，服务入口与成功判据见画像 §四。
 5. **设计稿登记**：视觉项在 STORY-FE「设计稿」节登记稿件位置与状态；无稿才标 `UI: TBD`，不允许整卡视觉项全留空
 
 ### 三段输入一览
@@ -52,7 +52,7 @@
 |-------|----------|------|
 | story-splitting | 后端 OpenAPI + 契约版本 + Epic/PRD/原型 + **后端 Story 摘要** | STORY-FE-*.md（含「设计稿」节） |
 | detail-design | 前端 Story + 后端 OpenAPI + 设计稿（按卡登记） + Rule | DD-FE-*.md |
-| feature-coding | 前端 Story + 前端详设 + 后端 OpenAPI + Rule | pages/components/services + 测试 |
+| feature-coding | 前端 Story + 前端详设 + 后端 OpenAPI + Rule | 项目代码与测试 |
 
 > 详设输入 = 上一段产出 + OpenAPI；编码输入 = 上两段产出 + OpenAPI。OpenAPI 贯穿三段，超大 `openapi.yaml` 须先查 `stories-index.md` / grep 定位本卡 `operationId` 行号再局部读取，严禁整文件通读。
 
@@ -93,13 +93,13 @@
 
 | 输入 | 必须？ | 来源 | 说明 |
 |------|--------|------|------|
-| **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{契约标识}.yaml` | 接口字段/错误码/examples 唯一真相；拆卡时检索本页 `operationId` |
-| **契约版本** | ✅ 必须 | `docs/handoff/VERSION` | tag 或 commit SHA；联调对齐 |
+| **后端 OpenAPI** | 涉及接口时 | `docs/handoff/openapi/{契约标识}.yaml` | 接口字段/错误码/examples 唯一真相；拆卡时检索本页 `operationId` |
+| **契约版本** | 涉及接口时 | `docs/handoff/VERSION` | tag 或 commit SHA；联调对齐 |
 | **Epic / PRD / 原型** | ✅ 必须有（至少其一） | `docs/requirements/epics/`、`docs/prototype/` | 用户价值与页面范围 |
 | **后端 Story 摘要** | ⭐ 强烈推荐 | 后端 `STORY-*` 的 §1 用户故事 + §2.3 前端职责 + 相关 AC/BR | 范围、职责边界、业务规则；**默认只读摘要，整卡作链接** |
 | **完整后端详设（DD）** | ◯ 可选 | 后端 `DD-STORY-*` §5 摘录 | OpenAPI 不足时只发 §5；**不必默认发整卡** |
 | **领域词表** | ◯ 降级 | `glossary/domain-glossary.md` | 术语一致 |
-| **Rule** | ✅ 必读 | `rules/miniprogram-project.md`、`rules/api-client-conventions.md` | 目录/命名/请求层约束 |
+| **规则** | 按需 | [按应用选择规则](rules/execution-cadence.md) | 影响拆卡的平台能力 |
 
 ### 产出格式
 
@@ -178,18 +178,18 @@
 | 输入 | 必须？ | 来源 | 说明 |
 |------|--------|------|------|
 | **前端 Story** | ✅ 必须 | `docs/requirements/{Epic编号}/STORY-FE-*.md` | 含本卡 operationId 范围 |
-| **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{契约标识}.yaml` | 读 schema/examples 设计状态机与字段展示 |
-| **契约版本** | ✅ 必须 | `docs/handoff/VERSION` | 与 Story 一致 |
+| **后端 OpenAPI** | 涉及接口时 | `docs/handoff/openapi/{契约标识}.yaml` | 读 schema/examples 设计状态机与字段展示 |
+| **契约版本** | 涉及接口时 | `docs/handoff/VERSION` | 与 Story 一致 |
 | **设计稿** | ◯ 按 Story 卡登记 | `docs/prototype/{稿件}` | 视觉参考；卡上 `UI: TBD` 项不可猜样式 |
 | **系统画像** | ✅ 必读 | `architecture/system-landscape.md` | 路由/分包/集成边界/成功判据 |
 | **领域词表** | ◯ 降级 | `glossary/domain-glossary.md` | 术语一致 |
-| **Rule** | ✅ 必读 | `rules/miniprogram-project.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md`、`rules/miniprogram-performance.md` | 分层/请求/错误/性能约束 |
+| **规则** | 按需 | [按应用选择规则](rules/execution-cadence.md) | 分层/请求/错误/性能约束 |
 
 ### 产出必含
 
-1. 路由与页面（路径、分包、tabBar、跳转关系）
+1. 路由与页面（应用目录、路径、导航、跳转关系）
 2. 组件树与 props（用到的 `components/`）
-3. 页面状态机（加载/空/错/成功 + setData 关系）
+3. 页面状态机（加载/空/错/成功 + 更新时机）
 4. **AC → operationId 映射表**（核心）
 5. 错误展示（失败分支的 Toast/Modal/跳转，对齐画像 §四）
 6. 性能关注（倒计时/长列表/分包）
@@ -207,8 +207,8 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 请出 DD-FE-{Epic编号}-{序号}，含：
 - 页面状态机（loading / empty / error / success）
 - AC→operationId 映射表（{operationIdA}）
-- 错误展示（鉴权失败由 http.js 统一处理；其余业务失败按画像 §四 展示）
-- 性能关注（setData 合并低频；含倒计时/监听时明确 onUnload 清理）
+- 错误展示（鉴权失败由请求层统一处理；其余业务失败按画像 §四 展示）
+- 性能关注（有效渲染、异步状态与资源释放）
 - 组件拆分（跨页复用抽入 components/{comp}/）
 ```
 
@@ -229,10 +229,10 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 |------|--------|------|------|
 | **前端 Story** | ✅ 必须 | `docs/requirements/{Epic编号}/STORY-FE-*.md` | AC + 本卡 operationId 范围 |
 | **前端详设** | ✅ 必须 | `docs/design/{Epic编号}/DD-FE-*.md` | 页面状态机、组件树、AC→operationId 映射 |
-| **后端 OpenAPI** | ✅ 必须 | `docs/handoff/openapi/{契约标识}.yaml` | 字段/错误码/examples；**不发明字段** |
-| **契约版本** | ✅ 必须 | `docs/handoff/VERSION` | 与 Story/详设一致 |
+| **后端 OpenAPI** | 涉及接口时 | `docs/handoff/openapi/{契约标识}.yaml` | 字段/错误码/examples；**不发明字段** |
+| **契约版本** | 涉及接口时 | `docs/handoff/VERSION` | 与 Story/详设一致 |
 | **系统画像** | ✅ 必读 | `architecture/system-landscape.md` | 分层/集成边界/成功判据 |
-| **Rule** | ✅ 必读 | `rules/miniprogram-project.md`、`rules/miniprogram-performance.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md` | 目录/性能/请求/错误 |
+| **规则** | 按需 | [按应用选择规则](rules/execution-cadence.md) | 目录/性能/请求/错误 |
 | **代码审查规则** | ✅ 必读 | `rules/code-review.md` | 步骤 7 的档位/分级/批量读与对话闭环 |
 | **实现范围** | ◯ 可选 | 提示词指定 | 全 Story / 指定页 / 指定层 / 指定 AC |
 | **领域词表** | ◯ 降级 | `glossary/domain-glossary.md` | 术语一致 |
@@ -244,8 +244,8 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 2. 契约对齐：确认本卡 operationId，核对局部 schema/examples
 3. TDD：先写 services/utils 或核心状态逻辑单测，再写页面/组件
 4. 实现：页面只调 services / 统一请求层，不直接发裸请求
-5. 性能与安全自检：遵守项目性能/权限/清理 Rule（如 setData 合并、onUnload 清理或组件卸载清理）
-6. 分层验证：编码与修复期只跑受影响单测/组件测试 + 增量 lint/typecheck（改共享请求层/权限/Layout/公共组件须先跑全量 typecheck + 1 个下游页面烟雾测试）；结合预览/关键 AC 核对
+5. 按目标平台核对性能、权限与资源清理
+6. 按执行节奏第 2 条分层验证，预览并核对关键 AC
 7. 代码审查与收尾按 [代码审查规则](rules/code-review.md) 和 [执行节奏](rules/execution-cadence.md) 执行。
 ```
 
@@ -318,11 +318,10 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 |--------|----------|
 | 只丢整份 openapi.yaml、不点名 operationId | Story/提示词里明确本卡 operationId |
 | 前端 AC 重新定义后端字段名 | 字段只认 OpenAPI schema |
-| 页面直接 `wx.request` | 经 `api/http.js` 或 `services/` |
-| `setInterval` 倒计时 + 每秒 `setData` | `setTimeout` 递归 + 时间差 |
-| `onUnload` 不解绑 `wx.on*`/不清定时器 | onUnload 清理清单 |
+| 页面直接发请求 | 复用项目请求层 |
+| 过期响应覆盖当前状态 | 核对请求顺序与页面生命周期 |
 | 跨段越界（编码时改 Story/OpenAPI） | 先回 story-splitting/detail-design |
-| 401 在页面处理 | 401 统一在 `http.js` |
+| 401 在页面处理 | 统一由请求层处理 |
 | 视觉 AC 一律标 `UI: TBD`、不登记设计稿 | 有稿登记 STORY-FE「设计稿」节；无稿才标 TBD |
 
 ---
@@ -336,11 +335,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 | 后端 OpenAPI 副本 | `docs/handoff/openapi/{契约标识}.yaml` |
 | 契约版本 | `docs/handoff/VERSION` |
 | 设计稿 | `docs/prototype/…`（位置登记在 STORY-FE「设计稿」节） |
-| 页面代码 | `pages/{page}/{page}.{js,wxml,wxss,json}` |
-| 组件代码 | `components/{comp}/{comp}.{js,wxml,wxss,json}` |
-| 业务封装 | `services/{domain}.js` |
-| 请求层 | `api/http.js` |
-| 单测 | `{file}.test.js`（同目录或 `__tests__/`） |
+| 页面、组件、服务与测试 | 以目标应用画像 §三 和工程现有结构为准 |
 
 ---
 
@@ -351,8 +346,7 @@ Story：@docs/requirements/{Epic编号}/STORY-FE-{Epic编号}-{序号}-{slug}.md
 | AI 入口 | [frontend/README.md](README.md) |
 | 方法论总览 | [docs/methodology/readme.md](docs/methodology/readme.md) |
 | 系统画像 | [architecture/system-landscape.md](architecture/system-landscape.md) |
-| 目录与命名 | [rules/miniprogram-project.md](./rules/miniprogram-project.md) |
-| 性能与内存 | [rules/miniprogram-performance.md](./rules/miniprogram-performance.md) |
+| 平台工程与性能 | [按应用选择规则](rules/execution-cadence.md) |
 | 请求层 | [rules/api-client-conventions.md](./rules/api-client-conventions.md) |
 | 错误展示 | [rules/error-display-conventions.md](./rules/error-display-conventions.md) |
 | Skill：拆卡 | [skills/frontend-story-splitting/SKILL.md](./skills/frontend-story-splitting/SKILL.md) |

@@ -1,7 +1,7 @@
 ---
 name: frontend-story-splitting
 description: >-
-  将 Epic/PRD/原型 + 后端 OpenAPI handoff 拆为带 AC 的前端 Story 卡（STORY-FE-*）。
+  将 Epic/PRD/原型及适用的后端接口交接资料拆为带 AC 的前端 Story 卡（STORY-FE-*）。
   用于前端需求拆解、迭代规划、写 docs/requirements 时。不改 OpenAPI、不写后端代码。
 ---
 
@@ -32,14 +32,14 @@ description: >-
 | 6 | Epic/PRD/原型 | Epic 来源路径 | 必须有（至少其一） |
 | 7 | 后端 Story 摘要 | §1 用户故事 + §2.3 前端职责 + 相关 AC/BR | 强烈推荐 |
 | 8 | 词表 | `glossary/domain-glossary.md` | 降级 |
-| 9 | Rule | `rules/miniprogram-project.md`、`rules/api-client-conventions.md` | 必须读 |
+| 9 | 目标应用 | [按应用选择规则](../../rules/execution-cadence.md) | 仅核对影响拆卡的平台边界 |
 
 ## 4. 拆卡步骤
 
 ```text
-1. 读 Epic/PRD/原型 → 划定页面/用户价值 → 候选 STORY-FE
-2. 读 docs/handoff/stories-index.md（**只读**；由后端 `api-handoff` 生成，手工增删会在下次重发时被整文件覆盖）或按关键字检索 openapi.yaml 定位本页 paths 与 operationId 行号（**超大 openapi.yaml 仅按行号局部读取，严禁整文件通读**）
-3. 读每个 operation 的局部 schema / examples → 把分支写成可验收 AC（Given/When/Then）
+1. 读 Epic/PRD/原型 → 确定目标应用 → 划定页面/用户价值 → 候选 STORY-FE
+2. 涉及接口时读 docs/handoff/stories-index.md（**只读**；由后端 `api-handoff` 生成，手工增删会在下次重发时被整文件覆盖）或按关键字检索 openapi.yaml 定位本页 paths 与 operationId 行号（**超大 openapi.yaml 仅按行号局部读取，严禁整文件通读**）
+3. 涉及接口时读每个 operation 的局部 schema / examples → 把分支写成可验收 AC（Given/When/Then）
 4. 视觉项在「设计稿」节登记稿件位置与状态（§6）；无稿的项标 `UI: TBD`；不调 API 的 Story 可不绑 operationId
 5. 产出 STORY-FE-*.md（文首须含表头元信息：`Epic` 与 `状态`，见 §6），每条 API 相关 AC 附追溯（§7 格式）
 6. **确认放行（进入详设前）**：常规简单卡经人工确认、复杂/多卡 Epic 建议派独立只读审查人按批并行核对（`operationId` 归属、权限/状态边界、设计稿登记、不越界，对话内闭环，**严禁落盘 `docs/reviews/` 报告**），确认无误后将表头 `状态` 置为「已确认」再进入 `frontend-detail-design`
@@ -52,6 +52,8 @@ description: >-
 - **前端 Story**：页面路由、交互、状态机、错误展示；**不得**重新定义 API 字段
 
 ## 6. 前端 Story 必含节
+
+纯 UI 卡的契约和 API 范围标「不适用」。
 
 ```markdown
 # STORY-FE-{Epic编号}-{序号}-{slug}

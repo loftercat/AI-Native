@@ -1,5 +1,7 @@
 # frontend：前端 AI 原生工作流模板
 
+Web 与微信原生小程序共用四个技能。按[目标应用](rules/execution-cadence.md)选择规则，日常无需重复指定技术栈。
+
 三段流水线：需求拆解 → 前端详设 → TDD 编码；消费后端 handoff 契约，编码后、联调/提测前做独立代码审查。所有项目专属值统一从 `architecture/system-landscape.md` 与 `docs/handoff/` 读取（工件编号取自后端 `docs/handoff/stories-index.md` 中的 Epic 编号 `E{nn}`，无全局迭代指针），接入时无需全局替换 Skill 正文。
 
 ## 快速导航
@@ -21,7 +23,7 @@
 Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/，超大 YAML 按 operationId 局部读）
   → frontend-story-splitting   → STORY-FE-*.md（AC + 本卡 operationId 范围）→ [按需] 轻量只读审查（对话闭环，不落盘）
   → frontend-detail-design     → DD-FE-*.md（200–350 行：状态机、组件树、AC→operationId 映射）→ [按需] 轻量只读审查（对话闭环，不落盘）
-  → frontend-feature-coding    → pages/components/services + 分层测试（TDD，调度见 `rules/execution-cadence.md`）
+  → frontend-feature-coding    → 页面与组件 + 分层测试（TDD，调度见 `rules/execution-cadence.md`）
   → 独立只读代码审查（rules/code-review.md，对话 / 消息内闭环，不落盘）→ 全量构建回归→ Story 表头置「已完成」
 ```
 
@@ -44,7 +46,7 @@ Epic/PRD/原型 + 后端 OpenAPI handoff（docs/handoff/，超大 YAML 按 opera
 
 ## 接入
 
-- 由 AI 代接入：对 AI 说「把 AI-Native 工作流接入本项目」，它安装并起草画像，你核对一屏后它跑自检。AI 的执行步骤见 [ONBOARDING.md](../ONBOARDING.md)（含 handoff 缺失时怎么办）。
+- 由 AI 代接入：对 AI 说「把 AI-Native 工作流接入本项目」，有明确依据时自动起草画像并自检，仅核实未决项。AI 的执行步骤见 [ONBOARDING.md](../ONBOARDING.md)（含 handoff 缺失时怎么办）。
 - **分工**：脚本做机械步骤与探测，人只核对确认屏。
 
 ---

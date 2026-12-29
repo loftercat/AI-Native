@@ -1,15 +1,14 @@
 ---
 name: frontend-feature-coding
 description: >-
-  将 STORY-FE + 详设 + OpenAPI 落地为可运行微信小程序代码：按 TDD 编写页面/组件/services
-  与测试，支持全新实现、增量补全、需求变更后同步。用于前端功能编码、Story 实现、
-  按详设编码、按 AC 写测试与实现等场景。不改 OpenAPI、不直连后端域。
+  将前端 Story 和详设按项目技术栈实现为页面、组件和测试。用于新功能、增量补全和需求变更。
+  采用 TDD，涉及接口时核对 OpenAPI。独立缺陷用 frontend-bugfix。
 ---
 
-# 前端功能编码（Story + 详设 → 小程序 + 测试）
+# 前端功能编码（Story + 详设 → 实现 + 测试）
 
-以 STORY-FE + 详设 + OpenAPI 为输入，在 Story 范围内**一体化 TDD**（先写/补测试，再写/修页面/组件），
-产出 `pages/`/`components/`/`services/`/`api/` 代码与测试，Story 范围内测试全绿后交付。
+以 STORY-FE、详设和适用的契约为输入，在 Story 范围内**一体化 TDD**（先写/补测试，再写/修页面/组件），
+按项目目录产出代码与测试，Story 范围内测试全绿后交付。
 
 ## 1. 定位与边界
 
@@ -41,44 +40,31 @@ description: >-
 
 - STORY-FE、DD-FE、系统画像，涉及接口时加载 OpenAPI
 - 按 STORY-FE「设计稿」节加载稿件对照；标 `UI: TBD` 的项不猜样式，向用户要稿或确认
-- Rule：`rules/miniprogram-project.md`、`rules/miniprogram-performance.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md`
+- 按[执行节奏「按应用选择规则」](../../rules/execution-cadence.md)加载本卡适用规范。
 
 ### 步骤 2：契约对齐（涉及接口时）
 
 - 确认本卡 `operationId` 范围（来自 Story §本卡 API 范围）
 - 超大 `openapi.yaml` 须先定位本卡 `operationId` 行号再按行号局部读取 对应 schema / examples（**严禁整文件通读**），确认字段名、错误码
-- **不**发明字段；与 `api/generated/` 或 `api/http.js` 对齐
+- **不**发明字段；与项目生成的客户端或统一请求层对齐
 
 ### 步骤 3：TDD（先测试）
 
-- `services/`、`utils/`、纯逻辑：jest 单测（优先）
-- 页面/组件：开发者工具预览 + 关键交互手测；复杂状态可用组件测试
-- 测试命名：`{file}.test.js`，与被测同目录或 `__tests__/`
+- 用项目现有工具先写能捕获目标行为的逻辑或组件测试，沿用项目测试命名与目录。
+- 页面交互按 AC 明确初始状态、操作和预期结果，按平台选用自动化或可复验的预览步骤。
 
 ### 步骤 4：实现
 
-按详设分层：
+按详设和目标应用结构实现页面、组件与状态逻辑，涉及接口时复用业务封装和统一请求层。
 
-```text
-pages/{page}/        页面四同名文件（js/wxml/wxss/json）
-  └─ 调 services/ 或 api/，不直接 wx.request
-components/{comp}/   自定义组件
-services/{domain}/   业务封装（调 api/generated 或 api/http.js）
-api/http.js          统一请求层（code/401/baseUrl）
-api/generated/       OpenAPI client（可选）
-```
+### 步骤 5：性能自检
 
-### 步骤 5：性能自检（`rules/miniprogram-performance.md`）
-
-- setData 合并、低频、单次 < 256KB
-- `onUnload` 解绑 `wx.on*`、清定时器、清全局引用
-- 长列表分页/虚拟列表
-- 倒计时不用 `setInterval` + 高频 setData
+按适用的平台规则核对渲染频率、资源清理、长列表和异步响应。仅检查本卡涉及的场景。
 
 ### 步骤 6：分层验证（对齐 `rules/execution-cadence.md`「执行节奏」）
 
 - 执行者按 [执行节奏](../../rules/execution-cadence.md) 第 2 条做局部快测和必要的共享层烟雾验证，命令按项目画像映射。
-- 预览与交互核对（小程序开发者工具预览，或按项目栈执行本地预览），Story 范围内 AC 逐条对照
+- 在目标运行环境预览并核对关键交互，Story 范围内 AC 逐条对照
 
 ### 步骤 7：独立代码审查（联调/提测前）
 
@@ -90,7 +76,7 @@ api/generated/       OpenAPI client（可选）
 - Story 范围 AC 全绿
 - 未引入非本卡 `operationId`
 - 未发明 API 字段
-- `onUnload` 清理完整
+- 退出或卸载时资源清理完整
 - 只改本卡或本批相关文件，画像变更可追溯到本次差异。
 - 独立只读代码审查已在对话内闭环且结论通过（L0 除外，需说明跳过原因；严禁落盘 `docs/reviews/` 报告），且当前 `STORY-FE` 表头 `状态` 已更新为「已完成」
 
@@ -102,9 +88,8 @@ api/generated/       OpenAPI client（可选）
 
 ## 6. 反模式
 
-- 页面直接 `wx.request`
+- 页面绕过统一请求层
 - 自行定义后端字段名
-- `onUnload` 不解绑监听/不清定时器（内存泄漏）
-- `setInterval` 倒计时 + 每秒 `setData`
+- 未清理监听与定时器，或过期响应覆盖当前页面状态
 - 引入非本卡 `operationId`
 - 改 OpenAPI / Story 卡 / Rule

@@ -35,6 +35,8 @@ python3 scripts/onboard.py workspace --target <父目录> --agent codex --check
 python3 <模板仓>/scripts/onboard.py --target <项目根> --agent <你自己：claude|cursor|codex|copilot>
 ```
 
+用户只要求前端时传 `--lines frontend`，明确的平台和范围按[前端线](#前端线)处理。前后端同时接入且指定了前端参数时传 `--lines backend,frontend`。
+
 脚本安装工作流，起草最小画像，生成入口与技能指针。先读【给 AI】中的依据和候选，再用自己的话转述与用户有关的结论。没有待决项时脚本自动自检。仍须核对发现的规范和基座信息，补充后按第 4 步复验。
 
 `--agent` 请填你自己（团队还用别的 Agent 就逗号列全）。不填时脚本靠环境变量识别，识别不出就不分发，并提示你补一条 `distribute --agent`。其他参数只在探测明显不对时才用：
@@ -42,6 +44,8 @@ python3 <模板仓>/scripts/onboard.py --target <项目根> --agent <你自己�
 | 参数 | 什么时候加 |
 |------|------------|
 | `--conventions <技术约定路径>` | 用户给了技术约定，且是按 [项目技术约定模板](templates/项目技术约定模板.md) 写的（标题与问题能对上）。脚本会把写到的选型填进画像、写到的规范接管对应槽位、写到的中间件登记进画像 §3.10，【给用户看】里标「来自你的技术约定」，不再追问这些项。文档不在项目里时脚本会复制到 `docs/技术约定.md` |
+| `--frontend-root <目录>` | 指明相对项目根的应用目录，可重复。用户已限定范围时直接传入 |
+| `--frontend-platform web` 或 `--frontend-platform miniprogram` | 端形态已明确但工程证据不足时使用。新建前端项目可直接指定 |
 | `--lines backend,frontend` | 探测出的线不对，或用户点名只接某条线（后端先、前端后） |
 | `--base <基座仓路径>` / `--base none` | 用户指明基座位置、不依赖基座或需纠正探测结果 |
 | `--base-artifact <zip 或仓库目录>` | 本机没有 mvn 或连不上私服（离线），手上有基座文档包时；也接受 `file://` 仓库地址。只记在 `local.json` |
@@ -98,7 +102,7 @@ python3 AI-Native/scripts/onboard.py confirm --accept "架构形态,P-2" --sourc
 
 **独立审查**默认由主会话派一名只读子代理，也可由独立会话或人工承担。审查人不得参与起草或修复，不转派。主会话一次提供原始要求、用户答复、产物与依据位置、审查范围、自检结果及待定项。直接审当前工作区，无需先提交。
 
-按决策一次核对**架构与职责边界、技术选型与基座适配、契约与场景适用性**。独立核对原文的版本、约束对象、适用范围与例外，再比对用户决定和有效条款在画像、规范、入口与决策记录中有无遗漏、截断或冲突。有适用词表依据时，一并核对本次范围内的来源、词义与遗漏。区分文档声明、源码事实与运行验证。复用资料和自检结果，依据充分且无冲突即停止查找，不提前要求后续阶段的设计或验证。
+前端在同一次审查中核对应用目录、端形态与技术栈的依据，以及实际加载的规则是否匹配。按决策一次核对**架构与职责边界、技术选型与基座适配、契约与场景适用性**。独立核对原文的版本、约束对象、适用范围与例外，再比对用户决定和有效条款在画像、规范、入口与决策记录中有无遗漏、截断或冲突。有适用词表依据时，一并核对本次范围内的来源、词义与遗漏。区分文档声明、源码事实与运行验证。复用资料和自检结果，依据充分且无冲突即停止查找，不提前要求后续阶段的设计或验证。
 
 **审完一次反馈**，只在对话中说明所审版本或工作区差异、范围和结论。同一根因合并，列明位置、依据或缺口、实际影响与最小修复范围。
 
@@ -165,14 +169,16 @@ python3 AI-Native/scripts/onboard.py draft --preset feign-jpa # 换一套（只�
 
 ### 前端线
 
-脚本从 `app.json`、`package.json` 探测页面与分包、请求封装文件、依赖和测试框架，写进 `AI-Native/frontend/architecture/system-landscape.md` 顶部的「接入探测结果」表。
+先确定应用范围。脚本按入口、平台配置和直接依赖起草 `AI-Native/frontend/architecture/system-landscape.md` §三。多个应用分开记录。若用户点名应用，或整个仓库都在范围内，按实际目录传入一个或多个 `--frontend-root`。脚本选线不明时核对项目后指定 `--lines`，不要将工具包、示例或单个依赖当成应用。
+
+已有工程核对正在使用的入口和脚本。新项目直接采用用户要求和适用的技术约定。将已确定的框架、目录与命令等按需补到对应应用下，注明相对路径或选型依据。仅应用范围、端形态不明或实质冲突时集中询问。可选项留到使用时补齐。前端参数也可用于 `draft`，例如在项目根运行 `python3 AI-Native/scripts/onboard.py draft --frontend-root apps/admin --frontend-root apps/mobile`。有待决项时先重新起草，`confirm` 不代选平台。
 
 前端不定义契约，画像 `§四`（契约文件、baseUrl、鉴权、成功判据）依赖后端发来的 handoff 包（由后端 `api-handoff` Skill 打包，放进 `AI-Native/frontend/docs/handoff/`）：
 
 - **handoff 已到位**：把 `§四` 填好再确认。
 - **handoff 还没有**：不挡接入，脚本把 `VERSION` 写成 `TBD`。之后纯 UI 卡照常做，有接口的卡在 `frontend-story-splitting` 会阻断提醒去拿契约。不要猜契约内容。
 
-前端线目前只覆盖微信小程序原生。Vue / React / uni-app 需要先重写 `frontend/rules/` 与 Skill 里和栈相关的步骤，遇到时如实告诉用户。
+Web 和微信原生小程序共用技能，按 `frontend/rules/execution-cadence.md` 的「按应用选择规则」执行。其他运行端先核实能力边界，不套用不兼容的工程规范。
 
 ---
 
@@ -183,6 +189,7 @@ python3 AI-Native/scripts/onboard.py draft --preset feign-jpa # 换一套（只�
 | 项目根 `AGENTS.md` 存在并指向 AI-Native | FAIL |
 | 领域词表缺失或未识别到项目词条 | WARN |
 | 项目词条与标有「（示例）」的模板行混用 | FAIL |
+| 前端目标目录、平台和适用规则缺失，或与工程依据冲突 | FAIL |
 | 最小画像没有 `[待确认]` 残留；P-1 到 P-4 没有 `[TBD]`；P-3 写全「ORM / 主键 / 删除」；发布模式取值合法 | FAIL |
 | `§二` 服务或模块表的表头、Markdown 分隔行、六列结构或标识唯一性有误 | FAIL |
 | `§二` 服务清单、`§3.7` 公共库锚点不是模板占位 | 存量 FAIL，新项目 WARN |

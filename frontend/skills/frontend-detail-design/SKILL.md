@@ -1,7 +1,7 @@
 ---
 name: frontend-detail-design
 description: >-
-  将前端 Story（STORY-FE-*）+ OpenAPI 落地为页面详设：页面状态机、组件树、
+  将前端 Story（STORY-FE-*）及适用的接口契约 落地为页面详设：页面状态机、组件树、
   AC→operationId 映射、路由、错误展示。产出 DD-FE-*.md，供 feature-coding 直接消费。
   不改 OpenAPI、不写页面代码。
 ---
@@ -29,7 +29,7 @@ description: >-
 | 2 | OpenAPI（涉及接口时） | `docs/handoff/openapi/{后端服务标识}.yaml` + `VERSION`，按 [执行节奏](../../rules/execution-cadence.md) 调度规范第 1 条核对依赖。超大 YAML 仅按本卡 `operationId` 行号局部读取 |
 | 3 | 系统画像 | `architecture/system-landscape.md` |
 | 4 | 设计稿 | 按 STORY-FE「设计稿」节登记的位置（`docs/prototype/`）或 handoff |
-| 5 | Rule | `rules/miniprogram-project.md`、`rules/api-client-conventions.md`、`rules/error-display-conventions.md`、`rules/miniprogram-performance.md` |
+| 5 | 工程规则 | 按[执行节奏「按应用选择规则」](../../rules/execution-cadence.md)查本卡适用章节 |
 
 ## 4. 详设必含
 
@@ -48,14 +48,13 @@ description: >-
 
 ### 4.1 路由与页面
 
-- 页面路径（`pages/xxx`）
-- 是否分包、分包路径
-- tabBar 归属
+- 目标应用、入口和页面路径
+- 按需标明导航归属、访问限制、分包或按需加载方式
 - 页面间跳转关系
 
 ### 4.2 组件树与 props
 
-- 页面用到的自定义组件（`components/`）
+- 页面用到的组件及其位置
 - 组件 props / 触发事件
 - 跨页复用标注
 
@@ -63,9 +62,9 @@ description: >-
 
 - 加载 / 空 / 错 / 成功
 - 各状态触发条件与展示
-- 与 `setData` 的关系（合并、低频）
+- 状态更新与渲染时机
 
-### 4.4 AC → operationId 映射表
+### 4.4 AC → operationId 映射表（涉及接口时）
 
 | AC | operationId | Method | Path | 成功展示 | 失败展示 |
 |----|-------------|--------|------|----------|----------|
@@ -76,14 +75,14 @@ description: >-
 ### 4.5 错误展示
 
 - 按画像 §四 约定的成功判据处理失败分支（Toast / Modal / 跳转）
-- 401 统一由 `http.js` 处理（页面不感知）
+- 鉴权失效按项目统一机制处理
 - 领域业务码按 Story AC 展示 `message`（对齐后端画像 §3.7）
 
 ### 4.6 性能关注
 
-- 倒计时/动画实现方式（避免高频 setData）
+- 倒计时/动画实现方式（避免无效渲染，明确退出时清理方式）
 - 长列表（虚拟列表 / 分页）
-- 分包加载点
+- 按需加载点
 
 ### 4.7 设计稿追溯
 
@@ -104,6 +103,6 @@ description: >-
 ## 7. 反模式
 
 - 详设里重新定义 API 字段（应认 OpenAPI）
-- 无 AC→operationId 映射表
-- 未考虑 setData 性能
+- 接口 AC 缺少 operationId 映射
+- 未考虑目标平台的渲染与清理要求
 - 把后端域逻辑写进前端详设

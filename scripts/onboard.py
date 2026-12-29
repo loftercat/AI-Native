@@ -107,7 +107,7 @@ def rel(p: pathlib.Path, root: pathlib.Path) -> str:
         return str(p)
 
 
-def walk_files(root: pathlib.Path, names=None, suffixes=None, max_depth: int = 8):
+def walk_files(root: pathlib.Path, names=None, suffixes=None, max_depth: int = 8, frontend: bool = False):
     """遍历项目文件，跳过构建产物与 AI-Native 自身。"""
     def rec(d: pathlib.Path, depth: int):
         if depth > max_depth:
@@ -117,6 +117,10 @@ def walk_files(root: pathlib.Path, names=None, suffixes=None, max_depth: int = 8
         except OSError:
             return
         for c in children:
+            if frontend and (c.is_symlink() or c.name.lower() in {"example", "examples", "docs", "test", "tests",
+                                                                   "fixtures", "__fixtures__", "coverage", "storybook-static"}
+                             or (c.is_dir() and (c / ".git").exists())):
+                continue
             if c.is_dir():
                 if c.name in SCAN_IGNORE or (c.name.startswith(".") and c.name != ".ai-native") \
                         or (d.name == ".ai-native" and c.name == CACHE_DIR[0]):     # 拉下来的基座文档包不算项目文件
@@ -203,6 +207,7 @@ class Ctx:
 
     def __init__(self, project: pathlib.Path, ai: pathlib.Path):
         self.project, self.ai = project, ai
+        self.fe_roots, self.fe_platform, self.frontends = [], None, None
         self.state_path = project / ".ai-native" / "onboard.json"
         self.local_path = project / ".ai-native" / "local.json"
         self.reload()
@@ -279,24 +284,125 @@ def detect_form(project: pathlib.Path) -> tuple[str, list[str]]:
     return "new", []
 
 
-def find_miniprogram_root(project: pathlib.Path) -> pathlib.Path | None:
-    for p in walk_files(project, names={"app.json"}, max_depth=4):
-        try:
-            if "pages" in json.loads(rd(p)):
-                return p.parent
-        except (ValueError, OSError):
+FRONTENDS = {"web": "Web", "miniprogram": "微信小程序"}
+
+
+def frontend_json(path: pathlib.Path) -> dict:
+    try:
+        data = json.loads(rd(path).lstrip("\ufeff"))
+        return data if isinstance(data, dict) else {}
+    except (ValueError, OSError):
+        return {}
+
+
+def frontend_scan(project: pathlib.Path, roots: list[str] | None = None) -> dict:
+    """每个应用独立取证。仅查看入口、配置和直接依赖，不执行项目脚本。"""
+    selected = {project / d for d in roots or []}
+    if selected:
+        # 分包源码根的 project.config.json 常放在上级。只采纳指向已选应用的配置。
+        dirs = selected | {p for d in selected for p in d.parents
+                           if p.is_relative_to(project) and (p / "project.config.json").is_file()}
+    else:
+        dirs = {p.parent for p in walk_files(project, names={"app.json", "package.json", "index.html",
+                                                             "project.config.json"}, max_depth=5, frontend=True)}
+    apps = {}
+    for root in sorted(dirs):
+        pkg = frontend_json(root / "package.json")
+        deps = {key for section in ("dependencies", "devDependencies")
+                for key in (pkg.get(section) if isinstance(pkg.get(section), dict) else {})}
+        if {"@dcloudio/uni-app", "@tarojs/taro"} & deps:
+            continue  # 跨端编译产物不能证明源码使用原生框架
+        config = frontend_json(root / "project.config.json")
+        mini = config.get("miniprogramRoot")
+        target = (root / mini).resolve() if isinstance(mini, str) and mini else root
+        in_scope = not selected or root in selected or target in selected
+        if (in_scope and target.is_relative_to(root) and not SCAN_IGNORE.intersection(target.relative_to(project).parts)
+                and (target / "app.json").is_file()):
+            app = frontend_json(target / "app.json")
+            pages = app.get("pages")
+            configured = config.get("compileType") == "miniprogram" or bool(isinstance(mini, str) and mini)
+            if isinstance(pages, list) and pages and all(isinstance(p, str) and p for p in pages):
+                native = any((target / f"app.{ext}").is_file() for ext in ("js", "ts")) and any(
+                    (target / (p + ".wxml")).is_file() for p in pages[:5]
+                    if (target / p).resolve().is_relative_to(target))
+                if configured or native:
+                    proof = rel(root / "project.config.json", project) if configured else "应用入口及页面"
+                    apps.setdefault(rel(target, project), {
+                        "端形态": ("微信小程序", "app.json、" + proof),
+                        "框架": ("微信小程序原生", "app.json"),
+                        "页面": (f"主包 {len(pages)} 页" + ("，含分包" if app.get("subpackages") or app.get("subPackages") else "")
+                               + ("，有 tabBar" if app.get("tabBar") else ""), "app.json")})
+
+        if selected and root not in selected:
             continue
-    return None
+        scripts = pkg.get("scripts")
+        scripts = scripts if isinstance(scripts, dict) else {}
+        commands = " ".join(v for k, v in scripts.items() if k in ("dev", "start", "build") and isinstance(v, str))
+        html = root / "index.html"
+        entry = next((f for d in ("src", ".") for name in ("main", "index", "app")
+                      for ext in ("tsx", "jsx", "ts", "js", "mjs") if (f := root / d / f"{name}.{ext}").is_file()), None)
+        code = rd(entry)[:32768] if entry else ""
+        framework = proof = ""
+        if ("vue" in deps and re.search(r"['\"]vue['\"]", code)
+                and re.search(r"\b(?:createApp|createSSRApp|new\s+Vue)\s*\(", code)
+                and re.search(r"\.\s*\$?mount\s*\(|\bel\s*:", code)):
+            framework, proof = "Vue", rel(entry, root)
+        elif "react-dom" in deps and "react-dom" in code and re.search(r"\b(?:createRoot|hydrateRoot|render)\s*\(", code):
+            framework, proof = "React", rel(entry, root)
+        elif "next" in deps and re.search(r"\bnext\s+(dev|build|start)\b", commands) and any(
+                (root / d).is_dir() for d in ("app", "pages", "src/app", "src/pages")):
+            framework, proof = "Next.js", "package.json、路由目录"
+        elif "nuxt" in deps and re.search(r"\bnuxt\s+(dev|build|start)\b", commands) and any(root.glob("nuxt.config.*")):
+            framework, proof = "Nuxt", "package.json、nuxt.config"
+        elif html.is_file() and re.search(
+                r"""<script\b(?![^>]*\btype\s*=\s*['"]?(?:application/(?:ld\+)?json|importmap|text/template)\b)"""
+                r"""(?:[^>]*\bsrc\s*=\s*['"]?[^'"\s>]+|[^>]*>\s*[^<\s])""", rd(html)[:32768], re.I):
+            proof = "index.html"
+        if not proof:
+            continue
+        facts = {"端形态": ("Web", proof)}
+        if framework:
+            facts["框架"] = (framework, "package.json、" + proof if entry and proof == rel(entry, root) else proof)
+        if entry and proof == rel(entry, root) and entry.suffix in (".ts", ".tsx"):
+            facts["入口语言"] = ("TypeScript", rel(entry, root))
+        if "vite" in deps and re.search(r"\bvite\b", commands):
+            facts["构建"] = ("Vite", "package.json scripts")
+        key = rel(root, project)
+        if key in apps:
+            facts = {"端形态": ("", "同目录存在多个运行端，需核实目标")}
+        apps[key] = facts
+
+    for key, facts in apps.items():
+        pkg = frontend_json(project / key / "package.json")
+        scripts = pkg.get("scripts")
+        if isinstance(scripts, dict):
+            for label, choices in (("开发", ("dev", "start")), ("构建", ("build",)), ("测试", ("test", "test:unit"))):
+                script = next((k for k in choices if isinstance(scripts.get(k), str) and scripts[k].strip()
+                               and "no test specified" not in scripts[k]), None)
+                if script:
+                    facts[label + "脚本"] = (script, "package.json scripts")
+                    if label == "测试":
+                        runner = re.search(r"\b(vitest|jest|node --test)\b", scripts[script])
+                        if runner:
+                            facts["测试"] = (runner[1], "package.json scripts." + script)
+        if facts["端形态"][0] == "微信小程序":
+            files = walk_files(project / key, suffixes={".js", ".ts"}, max_depth=5, frontend=True)
+            callers = [rel(f, project / key) for f in files if "wx.request(" in rd(f)][:4]
+            if callers:
+                facts["请求调用"] = ("、".join(callers), "wx.request")
+    return apps
 
 
-def detect_lines(project: pathlib.Path, form: str) -> list[str]:
-    if form == "new":
-        return ["backend"]
+def detect_lines(project: pathlib.Path, form: str, apps: dict | None = None) -> list[str]:
     lines = []
-    if any(walk_files(project, names={"pom.xml", "build.gradle", "build.gradle.kts"}, max_depth=3)):
+    if form != "new" and any(walk_files(project, names={"pom.xml", "build.gradle", "build.gradle.kts"}, max_depth=3, frontend=True)):
         lines.append("backend")
-    if find_miniprogram_root(project):
+    if apps is None:
+        apps = frontend_scan(project)
+    if apps:
         lines.append("frontend")
+    if not lines and any(walk_files(project, names={"package.json", "app.json", "index.html", "project.config.json"}, max_depth=5)):
+        return []
     return lines or ["backend"]
 
 
@@ -481,7 +587,8 @@ def install(ctx: Ctx, lines: list[str], form: str = "existing", pack: str = "mic
         ctx.state.get("standards", {}).pop(sid, None)
         ctx.state.get("supplements", {}).pop(sid, None)
     ctx.state.update({"pack": pack, "template": str(AI)})
-    print(f"[安装] 复制 {copied} 个文件到 {ctx.ai}（已存在跳过 {skipped} 个，不带 .git；随架构形态变化的内容按「{'微服务' if pack == 'microservices' else '单体'}」安装）")
+    arch_note = f"；随架构形态变化的内容按「{'微服务' if pack == 'microservices' else '单体'}」安装" if "backend" in lines else ""
+    print(f"[安装] 复制 {copied} 个文件到 {ctx.ai}（已存在跳过 {skipped} 个，不带 .git{arch_note}）")
     if swapped:
         print(f"[安装] 已换成对应结构或恢复默认的文件 {swapped} 个")
     if added:
@@ -640,6 +747,12 @@ def upgrade(ctx: Ctx, apply: bool = False) -> int:
     if moved and not apply:
         print(f"{head} 基座版本 {old_c[2]} → {coord[2]}：--apply 时按新坐标重新找基座（本机仓库或 {coord[2]} 版文档包），"
               f"并把基座事实表里不是 {coord[2]} 的行标「待复核」")
+    if "frontend" in lines:
+        issue = frontend_issue(ctx, rd(ctx.landscape("frontend")))
+        if issue:
+            print(f"{head} 前端画像需核对：{issue}。升级后运行 draft，保留项目补充。")
+            if apply:
+                ctx.state.pop("confirmed", None)
     if not apply:
         print(f"{head} 以上只是预演，没有改任何文件。确认后加 --apply 再跑一次（项目工作区要先提交干净）。")
         return 0
@@ -1977,68 +2090,187 @@ def load_preset(ctx: Ctx, name: str, pack: str | None = None) -> dict:
 
 
 # ───────────────────────── 2b. 前端：起草 ─────────────────────────
+FE_ROW = re.compile(r"^\| 端形态 \| ([^|]+?) \| `([^`]+)`([^|]*)\|$", re.M)
+FE_TABLE = re.compile(r"^### 3\.1 [^\n]*\n\n((?:\|[^\n]*\n)+)", re.M)
+
+
+def frontend_roots(project: pathlib.Path, roots: list[str]) -> list[str]:
+    paths = []
+    for d in roots:
+        path = (project / d).resolve()
+        if (not path.is_relative_to(project) or not path.is_dir() or re.search(r"[`|\r\n]", d)
+                or SCAN_IGNORE.intersection(path.relative_to(project).parts)):
+            raise ValueError(f"前端工程目录无效或超出项目范围：{d}")
+        paths.append(rel(path, project))
+    return list(dict.fromkeys(paths))
+
+
+def frontend_apps(ctx: Ctx) -> dict:
+    if ctx.frontends is None:
+        scope = ctx.fe_roots
+        path = ctx.landscape("frontend")
+        if not scope and path.is_file():
+            table = FE_TABLE.search(rd(path))
+            saved = [d for plat, d, _ in FE_ROW.findall(table[1]) if plat in FRONTENDS.values()] if table else []
+            try:
+                scope = frontend_roots(ctx.project, saved)
+            except ValueError:
+                return {}  # 由画像校验报告无效目录
+        ctx.frontends = frontend_scan(ctx.project, scope)
+        # 选中的是工程根时，按项目配置定位其小程序源码根。
+        for i, d in enumerate(ctx.fe_roots):
+            config = frontend_json(ctx.project / d / "project.config.json")
+            mini = config.get("miniprogramRoot")
+            if d not in ctx.frontends and isinstance(mini, str):
+                child = rel((ctx.project / d / mini).resolve(), ctx.project)
+                if child in ctx.frontends:
+                    ctx.fe_roots[i] = child
+    return ctx.frontends
+
+
+def frontend_declarations(ctx: Ctx, rows: list) -> dict:
+    saved = ctx.state.get("frontend_declared")
+    if isinstance(saved, dict):
+        return saved
+    # 旧接入仅在画像的来源栏记录指定选型，允许附加说明。
+    return {d: plat for plat, d, source in rows if plat in FRONTENDS.values()
+            and re.match(r"\s*·\s*指定(?=[（(\s]|$)", source)}
+
+
+def frontend_issue(ctx: Ctx, text: str, declarations: dict | None = None) -> str:
+    """自检、确认和升级共用。技术细节可延后，当前作用范围和端形态必须可判定。"""
+    if ctx.state.get("frontend_pending"):
+        return ctx.state["frontend_pending"]
+    head = text.partition("\n")[0]
+    table = FE_TABLE.search(text)
+    body = table[1] if table else ""
+    rows = FE_ROW.findall(body)
+    if not rows or len(rows) != len(re.findall(r"^\|\s*端形态\s*\|", body, re.M)):
+        return "请核对前端画像 §3.1 的端形态和工程目录，旧版画像运行 draft 补齐"
+    title = rows[0][0] if len(rows) == 1 else "多应用"
+    roots = [d for _, d, _ in rows]
+    if not head.endswith(f"（{title}）") or len(set(roots)) != len(roots):
+        return "前端画像标题与 §3.1 不一致或工程目录重复"
+    try:
+        if frontend_roots(ctx.project, roots) != roots:
+            return "§3.1 的应用目录须使用规范的项目相对路径"
+    except ValueError as exc:
+        return str(exc)
+    apps = frontend_apps(ctx)
+    sections = re.split(r"(?m)^\| 端形态 \|", body)[1:]
+    if declarations is None:
+        declarations = frontend_declarations(ctx, rows)
+    for (platform, d, _), section in zip(rows, sections):
+        if platform not in FRONTENDS.values():
+            return f"{d} 的端形态待核实"
+        rules = ("web-project.md",) if platform == "Web" else ("miniprogram-project.md", "miniprogram-performance.md")
+        for rule in rules:
+            if not (ctx.ai / "frontend/rules" / rule).is_file():
+                return f"缺少 {platform} 工程规则 {rule}"
+        found = apps.get(d, {})
+        actual, evidence = found.get("端形态", ("", ""))
+        declared = declarations.get(d)
+        if declared and platform != declared:
+            return f"{d} 的端形态 {platform} 与指定的 {declared} 冲突"
+        if not actual and not declared:
+            return f"{d} 缺少原端形态依据，请核对工程目录或指定平台"
+        if actual and platform != actual:
+            return f"{d} 的端形态 {platform} 与 {evidence} 显示的 {actual} 冲突"
+        old = re.search(r"^\| 框架 \| ([^|]+)", section, re.M)
+        if old:
+            framework, why = found.get("框架", ("", ""))
+            known = old[1].lower()
+            if ((platform == "Web" and "微信小程序" in known) or
+                    (platform == "微信小程序" and re.search("react|vue|next\\.js|nuxt", known)) or
+                    (framework in ("Vue", "Nuxt") and "react" in known) or
+                    (framework in ("React", "Next.js") and "vue" in known)):
+                return f"{d} 的框架与 {why or '端形态'} 显示的 {framework or platform} 冲突"
+    return ""
+
+
 def apply_frontend(ctx: Ctx, name: str) -> tuple[list, list]:
     path = ctx.landscape("frontend")
     text = rd(path)
-    text = re.sub(r"^# 系统画像：\{项目名\} 前端（\{端形态\}）", f"# 系统画像：{name} 前端（微信小程序）", text, count=1, flags=re.M)
-    drafted, unknown, facts = [], [], []
-    root = find_miniprogram_root(ctx.project)
-    if root:
-        app = json.loads(rd(root / "app.json"))
-        subs = app.get("subpackages") or app.get("subPackages") or []
-        facts.append(("工程根", f"`{rel(root, ctx.project) or '.'}/`"))
-        facts.append(("页面", f"主包 {len(app.get('pages', []))} 页；分包 {len(subs)} 个"
-                              + (f"（{'、'.join(s.get('root', '?') for s in subs[:6])}）" if subs else "")
-                              + ("；有 tabBar" if app.get("tabBar") else "")))
-        reqs = [rel(f, ctx.project) for f in walk_files(root, suffixes={".js", ".ts"}, max_depth=5)
-                if "wx.request(" in rd(f)][:4]
-        facts.append(("请求封装", "、".join(f"`{r}`" for r in reqs) if reqs else "未发现 `wx.request(` 调用"))
-        pkg = root / "package.json"
-        depnames = []
-        if pkg.is_file():
-            try:
-                pj = json.loads(rd(pkg))
-                depnames = sorted({**pj.get("dependencies", {}), **pj.get("devDependencies", {})})
-            except ValueError:
-                pass
-        if depnames:
-            facts.append(("依赖", "、".join(f"`{d}`" for d in depnames[:10])))
-        if "{" in (re.search(r"^\| 框架 \|.*$", text, re.M) or [""])[0]:
-            text = re.sub(r"^\| 框架 \|.*$", f"| 框架 | {PEND_CELL}微信小程序原生 | 依据：`{rel(root / 'app.json', ctx.project)}` |", text, count=1, flags=re.M)
-            drafted.append(("§3.1", "框架: 微信小程序原生", f"{rel(root / 'app.json', ctx.project)} 含 pages"))
-        test_row = (re.search(r"^\| 测试 \|.*$", text, re.M) or [""])[0]
-        if "jest" in depnames and "{" in test_row:
-            text = re.sub(r"^\| 测试 \|.*$", f"| 测试 | {PEND_CELL}Jest（services/utils 单测） | 依据：package.json |", text, count=1, flags=re.M)
-            drafted.append(("§3.1", "测试: Jest", "package.json 依赖"))
-        elif "jest" not in depnames:
-            unknown.append("§3.1 测试：package.json 里没有 jest，页面/逻辑层测试方案需人定")
-    elif ctx.state.get("form") == "new":
-        text = re.sub(r"^\| 框架 \| `\{.*$", f"| 框架 | {PEND_CELL}微信小程序原生 | 本线当前唯一覆盖的栈 |", text, count=1, flags=re.M)
-        drafted.append(("§3.1", "框架: 微信小程序原生", "前端线当前只覆盖这一种栈"))
-        unknown.append("§3.2 / §3.3 目录结构与分包：新项目按 `rules/miniprogram-project.md` 的默认约定起步即可，有例外再写")
+    apps = frontend_apps(ctx)
+    table = FE_TABLE.search(text)
+    header = text.partition("\n")[0]
+    platform = ctx.fe_platform
+    drafted, unknown = [], []
+    ctx.state.pop("frontend_pending", None)
+
+    def pending(reason):
+        ctx.state["frontend_pending"] = reason
+        return [], []
+
+    if not table:
+        return pending("前端画像 §3.1 表格缺失，请核对后重新运行 draft")
+    old = table[1]
+    entries = FE_ROW.findall(old)
+    previous = {d: plat for plat, d, _ in entries if plat in FRONTENDS.values()}
+    saved = frontend_declarations(ctx, entries)
+    declarations = {}
+    selected = ctx.fe_roots or list(previous) or list(apps) or ["."]
+    if not ctx.fe_roots and not previous and len(apps) > 1:
+        return pending("发现多个应用，请用 draft --frontend-root 指明范围（可重复）：" +
+                       "、".join(f"{d}（{a['端形态'][0] or '多端'}）" for d, a in apps.items()))
+    try:
+        selected = frontend_roots(ctx.project, selected)
+    except ValueError as exc:
+        return pending(str(exc))
+    fresh = "{端形态}" in header and "{端形态}" in old
+    managed = ctx.state.get("frontend_generated") == sha((header + "\n" + old).encode())
+    legacy = not fresh and not previous
+    rows = []
+    for d in selected:
+        facts = apps.get(d, {})
+        actual, why = facts.get("端形态", ("", ""))
+        prior = previous.get(d)
+        # 已指定的端形态不能因一次重探而静默切换。
+        declared = platform or saved.get(d)
+        if declared:
+            declarations[d] = declared
+        if declared and actual and declared != actual:
+            return pending(f"{d} 指定的 {declared} 与 {why} 显示的 {actual} 冲突，请核对工程范围")
+        chosen = declared or actual or prior
+        if chosen not in FRONTENDS.values():
+            return pending(f"{d} 前端端形态未确定，请核实后运行 draft --frontend-platform web 或 miniprogram")
+        if not (actual or declared):
+            return pending(f"{d} 缺少原端形态依据，请核对工程目录或指定平台")
+        source = "指定" if declared else why
+        rows.append(f"| 端形态 | {chosen} | `{d}` · {source} |\n")
+        drafted.append(("端形态", f"{d} → {chosen}", source))
+        for label, (value, evidence) in facts.items():
+            if label != "端形态":
+                rows.append(f"| {label} | {cell(value)} | {cell(evidence)} |\n")
+    title = chosen if len(selected) == 1 else "多应用"
+    new_head = f"# 系统画像：{name} 前端（{title}）"
+    if fresh or managed:
+        body = "| 分类 | 技术 | 工程范围与依据 |\n|---|---|---|\n" + "".join(rows)
+        if fresh and load_hashes(ctx).get(rel(path, ctx.ai)) != fhash(path.read_bytes()):
+            return pending("画像已有补充，请核对并填写标题及 §3.1 的端形态行，保留已有依据")
+        text = new_head + text[len(header):table.start(1)] + body + text[table.end(1):]
+    elif legacy:
+        if not header.endswith(f"（{title}）") or len(selected) != 1 or "本线当前唯一覆盖的栈" in old:
+            return pending("旧画像的端形态或框架未经证实，请保留项目内容，按实际工程核对标题和 §3.1 后运行 draft")
+        lines = old.splitlines(keepends=True)
+        text = text[:table.start(1)] + "".join(lines[:2] + rows[:1] + lines[2:]) + text[table.end(1):]
+    elif list(previous) != selected or any(platform and p != platform for p in previous.values()):
+        return pending("前端画像有项目补充，请先按所选范围核对标题和 §3.1，再运行 draft")
+    issue = frontend_issue(ctx, text, declarations)
+    if issue:
+        return pending(issue)
+    ctx.state["frontend_declared"] = declarations
+    if fresh or managed:
+        ctx.state["frontend_generated"] = sha((new_head + "\n" + body).encode())
+    if text != rd(path):
+        wr(path, text)
+    version = ctx.ai / "frontend/docs/handoff/VERSION"
+    if not version.is_file():
+        wr(version, "TBD\n")
+    if rd(version).strip() in ("", "TBD"):
+        unknown.append("§四 等 handoff 包到位后再填，纯 UI 不受影响")
     else:
-        unknown.append("没找到含 pages 的 app.json：前端线目前只覆盖微信小程序原生；Vue / React / uni-app 需先重写 `frontend/rules/` 与 Skill 的栈相关步骤")
-    handoff = ctx.ai / "frontend" / "docs" / "handoff"
-    yamls = sorted((handoff / "openapi").glob("*.y*ml")) if (handoff / "openapi").is_dir() else []
-    version = handoff / "VERSION"
-    if yamls and version.is_file() and rd(version).strip() not in ("", "TBD"):
-        facts.append(("handoff", f"契约 {len(yamls)} 份（{'、'.join(y.name for y in yamls[:3])}）；VERSION = `{rd(version).strip().splitlines()[0][:60]}`"))
-    else:
-        if not version.is_file():
-            wr(version, "TBD\n")
-        facts.append(("handoff", "待补（`VERSION = TBD`）：向后端要 OpenAPI 快照 + 版本号；纯 UI 卡不受影响"))
-        unknown.append("§四 契约 / baseUrl / 鉴权 / 成功判据：等 handoff 包到位后再填（`frontend-story-splitting` 遇到有接口的卡会阻断提醒）")
-    if facts:
-        block = (f"{DRAFT_BEGIN}\n\n## 接入探测结果\n\n> 由 `onboard.py draft` 生成，供填写下面各节时取用；带 `[待确认]` 的行核对后运行 `onboard.py confirm`。\n\n"
-                 "| 探测项 | 结果 |\n|--------|------|\n"
-                 + "".join(f"| {k} | {PEND_CELL}{cell(v)} |\n" for k, v in facts) + f"\n{DRAFT_END}\n")
-        if DRAFT_BEGIN in text:
-            if PENDING in re.search(re.escape(DRAFT_BEGIN) + r".*?" + re.escape(DRAFT_END), text, re.S).group(0):
-                text = re.sub(re.escape(DRAFT_BEGIN) + r".*?" + re.escape(DRAFT_END) + r"\n", lambda m: block, text, flags=re.S)
-        else:
-            text = text.replace("\n---\n", "\n---\n\n" + block + "\n---\n", 1)
-        drafted.append(("探测", f"{len(facts)} 项工程事实", "app.json / package.json / handoff 目录"))
-    wr(path, text)
+        drafted.append(("handoff", rd(version).strip().splitlines()[0][:60], "docs/handoff/VERSION"))
     return drafted, unknown
 
 
@@ -2963,13 +3195,14 @@ def confirm(ctx: Ctx, sets: list[str] | None = None, accepts: list[str] | None =
                 print("架构已切换，只核对变动后仍缺依据的选型。")
             show_choices(pending)
             return 2
-    if "frontend" in ctx.lines:
-        path = ctx.landscape("frontend")
-        wr(path, "\n".join(l.replace(PEND_CELL, "").replace(PENDING, "") if l.startswith("|") else l
-                            for l in rd(path).split("\n")))
+    if "frontend" in ctx.lines and ctx.state.get("frontend_pending"):
+        print("[未确认] " + ctx.state["frontend_pending"])
+        return 2
     rc = check(ctx)
     if not rc:
         ctx.state["confirmed"] = datetime.date.today().isoformat()
+        ctx.save()
+    elif "frontend" in ctx.lines and ctx.state.pop("confirmed", None):
         ctx.save()
     return rc
 
@@ -3127,7 +3360,7 @@ def check(ctx: Ctx, validate: bool = True) -> int:
         pend = pending_rows(text)
         if pend:
             fails.append(f"后端画像还有 {len(pend)} 行 [待确认]（{'、'.join(row_id(l).replace(PENDING, '') for l in pend[:6])}"
-                         f"{' 等' if len(pend) > 6 else ''}）：核对后运行 onboard.py confirm")
+                         f"{' 等' if len(pend) > 6 else ''}）：核实并更新对应行后运行 onboard.py confirm")
         for pid in ("P-1", "P-2", "P-3"):
             v = get_row(text, f"| **{pid}** |")
             if v is None:
@@ -3218,9 +3451,12 @@ def check(ctx: Ctx, validate: bool = True) -> int:
         oks.append("后端最小画像（§二 / §3.7 / P-1~P-4）")
     if "frontend" in ctx.lines:
         text = rd(ctx.landscape("frontend"))
+        issue = frontend_issue(ctx, text)
+        if issue:
+            fails.append(issue)
         pend = pending_rows(text)
         if pend:
-            fails.append(f"前端画像还有 {len(pend)} 行 [待确认]（{'、'.join(row_id(l) for l in pend[:6])}）：核对后运行 onboard.py confirm")
+            fails.append(f"前端画像还有 {len(pend)} 行 [待确认]（{'、'.join(row_id(l) for l in pend[:6])}）：核实并更新对应行后运行 onboard.py confirm")
         if "{项目名}" in text.split("\n", 1)[0]:
             fails.append("前端画像标题仍是 {项目名}")
         version = ctx.ai / "frontend/docs/handoff/VERSION"
@@ -3400,6 +3636,8 @@ def src_tier(ctx: Ctx, pid: str, why: str) -> tuple[str, str]:
         s = ctx.state.get("arch_src") or ("代码" if ctx.state.get("form") == "existing" else "默认")
         return {"技术约定": ("来自你的技术约定", "user"), "指定": ("你指定的", "user"), "当前画像": ("当前画像", "fact"),
                 "预设": ("来自预设", "guess"), "默认": ("暂定", "guess")}.get(s, ("从代码推断", "guess"))
+    if pid == "端形态" and why == "指定":
+        return "按指定范围", "user"
     if why.startswith("技术约定"):
         return "来自你的技术约定", "user"
     if "预设" in why:
@@ -3445,6 +3683,8 @@ def stop_reasons(ctx: Ctx, report: dict, notes: list[str]) -> dict:
         ctx.state["pending"] = pending_choices(ctx, text)
         if ctx.state["pending"] or ctx.standard_errors:
             ctx.state.pop("confirmed", None)
+    if ctx.state.get("frontend_pending"):
+        ctx.state.pop("confirmed", None)
     ctx.state["standard_errors"] = ["规范来源或对照表无效，请按 draft 提示修正后重新起草"] if ctx.standard_errors else []
     return {"rows": rows,
             "guess": guesses,
@@ -3471,7 +3711,7 @@ def screen(ctx: Ctx, st: dict, report: dict, notes: list[str]) -> bool:
     unknown_all = [u for _, un in report.values() for u in un]
     asks, guess, conflicts = st["asks"], st["guess"], st["conflicts"]
     pending = ctx.state.get("pending", {})
-    stop = bool(pending or ctx.standard_errors)
+    stop = bool(pending or ctx.standard_errors or ctx.state.get("frontend_pending"))
     std = ctx.std or {}
     q = "AI-Native/scripts/onboard.py"
 
@@ -3513,6 +3753,8 @@ def screen(ctx: Ctx, st: dict, report: dict, notes: list[str]) -> bool:
             print(f"  {i}. {ASKS[k][0]}")
     if ctx.standard_errors:
         print("规范来源需要修复：" + "；".join(ctx.standard_errors))
+    if ctx.state.get("frontend_pending"):
+        print("前端待核实：" + ctx.state["frontend_pending"])
     if not stop:
         print("\n没有待决事项，接下来自动自检。")
     print("\n" + "=" * 60)
@@ -3657,6 +3899,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("command", nargs="?", default="all",
                     choices=("all", "draft", "confirm", "check", "distribute", "presets", "adopt", "template", "upgrade", "pack-base", "workspace"))
     ap.add_argument("--target", help="目标项目根（在模板仓内运行时必填）")
+    ap.add_argument("--frontend-root", action="append", default=[], help="前端应用根目录，相对项目根，多应用可重复指定")
+    ap.add_argument("--frontend-platform", choices=FRONTENDS, help="明确指定前端运行平台")
     ap.add_argument("--lines", help="接入哪条线：backend / frontend / backend,frontend（默认按代码探测）")
     ap.add_argument("--agent", default="auto", help="auto（默认：识别正在执行本命令的 Agent）/ cursor / claude / codex / copilot / none，可逗号分隔")
     ap.add_argument("--preset", help="新项目的选型预设（onboard.py presets 查看），默认 feign-mybatis")
@@ -3722,6 +3966,15 @@ def main(argv: list[str] | None = None) -> int:
             sys.exit("[ERROR] 当前在模板仓内运行：请加 --target <基座仓根>。")
         return pack_base(root, pathlib.Path(args.out).expanduser().resolve() if args.out else None)
     ctx = resolve_ctx(args)
+    if args.frontend_root or args.frontend_platform:
+        if (args.command not in ("all", "draft") or (args.lines and "frontend" not in args.lines)
+                or (args.command == "draft" and "frontend" not in ctx.lines)):
+            ap.error("前端范围参数用于前端接入或 draft")
+        try:
+            ctx.fe_roots = frontend_roots(ctx.project, args.frontend_root)
+        except ValueError as exc:
+            ap.error(str(exc))
+        ctx.fe_platform = FRONTENDS.get(args.frontend_platform)
     if args.command in ("all", "draft") and ctx.state.get("standards"):
         reset = args.reset_standards if args.command == "all" else []
         for slot in template_slots():
@@ -3751,8 +4004,22 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "all":
         form, why = detect_form(ctx.project) if ctx.project.is_dir() else ("new", [])
+        lines = [l.strip() for l in args.lines.split(",")] if args.lines else []
+        if not lines:
+            if ctx.fe_roots or ctx.fe_platform:
+                lines = ["frontend"]
+            elif ctx.lines:
+                lines = ctx.lines
+            else:
+                apps = frontend_apps(ctx)
+                lines = detect_lines(ctx.project, form, apps)
+                if not lines:
+                    sys.exit("[待确认] 未找到明确的应用入口，请核对目标范围后用 --lines 指明工作流线")
+        if "frontend" in lines and frontend_apps(ctx):
+            form = "existing"
+            if not why:
+                why = [f"{d} · {facts['端形态'][1]}" for d, facts in ctx.frontends.items()][:5]
         form = args.form or ctx.state.get("form") or form
-        lines = [l.strip() for l in args.lines.split(",")] if args.lines else (ctx.lines if not TEMPLATE_MODE and ctx.lines else detect_lines(ctx.project, form))
         bad = [l for l in lines if l not in LINES]
         if bad:
             sys.exit(f"[ERROR] --lines 只能是 backend / frontend，收到：{bad}")

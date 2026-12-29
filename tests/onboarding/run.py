@@ -140,7 +140,7 @@ def with_template_rows(conv: pathlib.Path, dst: pathlib.Path, answers: dict[str,
 def scene_glossary(r: Runner) -> None:
     """领域词表：缺资料可接入，只阻断项目词条和模板示例混用。"""
     s, p = "领域词表", r.root / "glossary"
-    rc, out = r.onboard("--target", str(p), "--lines", "frontend", "--agent", "none")
+    rc, out = r.onboard("--target", str(p), "--lines", "frontend", "--frontend-platform", "web", "--agent", "none")
     warn = "[WARN] frontend 领域词表"
     check(s, "新装仅提醒，保留自动确认", rc == 0 and warn in out
           and "confirmed" in json.loads(rd(p / ".ai-native/onboard.json")), out[-500:])
@@ -538,6 +538,7 @@ def scene_workspace(r: Runner) -> None:
         p.mkdir(parents=True)
         line = "frontend" if p == web else "backend"
         rc, out = r.onboard("--target", str(p), "--agent", "codex", "--lines", line,
+                            *(["--frontend-platform", "web"] if p == web else []),
                             "--arch", "monolith", "--base", "none")
         if p != web:
             rc, out = r.project_cmd(p, "confirm", "--set", "P-1=单仓多模块；发布模式: unified",
@@ -1564,13 +1565,193 @@ def scene_upgrade_base(r: Runner) -> None:
     check(s, "早期项目：项目根 AGENTS.md 列进对照清单", "AGENTS.md（项目根入口" in out, out[-900:])
 
 
+def scene_frontend(r: Runner) -> None:
+    """前端应用识别、范围、确认、分发与升级。"""
+    s = "前端平台"
+    profile = "AI-Native/frontend/architecture/system-landscape.md"
+    state = ".ai-native/onboard.json"
+
+    def setup(name, files, *args):
+        p = r.root / name
+        p.mkdir()
+        for f, body in files.items():
+            (p / f).parent.mkdir(parents=True, exist_ok=True)
+            (p / f).write_text(body, encoding="utf8")
+        rc, out = r.onboard("--target", str(p), "--agent", "codex", *args)
+        no_crash(s, rc, out, name)
+        return p, out
+
+    def has(p, *tokens):
+        text = rd(p / profile)
+        return all(t in text for t in tokens) and bool(json.loads(rd(p / state)).get("confirmed"))
+
+    vue = {"package.json": '{"dependencies":{"vue":"3"},"devDependencies":{"vite":"6","vitest":"3"},'
+                           '"scripts":{"dev":"vite","build":"vite build","test":"vitest run"}}',
+           "src/main.ts": "import { createApp } from 'vue'; createApp(App).mount('#app')",
+           "index.html": '<script type="module" src="/src/main.ts"></script>'}
+    mini = {"app.json": '{"pages":["pages/index"]}', "pages/index.wxml": "<view/>", "app.js": "App({})"}
+    p, out = setup("vue", {**vue, "public/app.json": '{"pages":{"landing":"/"}}',
+                           **{"examples/old/" + k: v for k, v in mini.items()}})
+    stub = rd(p / ".agents/skills/frontend-feature-coding/SKILL.md")
+    check(s, "Vue 应用按自身入口取证，忽略普通 pages 字段与示例",
+          has(p, "前端（Web）", "Vue", "TypeScript", "Vite", "vitest", "测试脚本", "src/main.ts")
+          and not (p / "AI-Native/backend").exists() and "小程序" not in rd(p / profile)
+          and "小程序" not in stub and "frontend-feature-coding" in stub, out[-500:])
+    react = {"package.json": '{"dependencies":{"react-dom":"19"}}',
+             "src/main.jsx": "import {createRoot} from 'react-dom/client';createRoot(el).render(<App/>)"}
+    react_dir, _ = setup("react", react)
+    check(s, "React DOM 入口", has(react_dir, "前端（Web）", "| React |"))
+    app_profile = react_dir / profile
+    additions = rd(app_profile).replace("| React | package.json、src/main.jsx |",
+                                          "| React | package.json、src/main.jsx |\n| 状态 | 页面内 | 手填 |")
+    app_profile.write_text(additions, encoding="utf8")
+    (react_dir / "src/main.jsx").unlink()
+    check(s, "手填其他行后仍能发现入口失效", "手填" in additions and r.project_cmd(react_dir, "check")[0] == 1
+          and r.project_cmd(react_dir, "draft")[0] == 0 and not has(react_dir) and rd(app_profile) == additions)
+    rc, _ = r.project_cmd(react_dir, "draft", "--frontend-platform", "web")
+    check(s, "补充选型可恢复确认，重探与自检保留手填行", rc == 0 and has(react_dir)
+          and r.project_cmd(react_dir, "draft")[0] == 0 and has(react_dir)
+          and r.project_cmd(react_dir, "check")[0] == 0 and rd(app_profile) == additions)
+    ssr, _ = setup("ssr", {"package.json": '{"dependencies":{"next":"15"},"scripts":{"build":"next build"}}',
+                           "app/page.tsx": "export default function Home() {return null}"})
+    check(s, "无 index.html 的 Web 框架", has(ssr, "前端（Web）", "Next.js"))
+    plain, _ = setup("vanilla", {"index.html": '<script src="app.js"></script>', "app.js": "document.title='Demo'"})
+    check(s, "无包管理器的原生 Web 是存量工程，不猜框架",
+          has(plain, "前端（Web）") and "| 框架 |" not in rd(plain / profile)
+          and json.loads(rd(plain / state))["form"] == "existing")
+    mp, _ = setup("mini", {"project.config.json": '{"miniprogramRoot":"src/"}',
+                           **{d + k: v for d in ("src/", "examples/old/") for k, v in mini.items()}})
+    check(s, "微信工程实际根与页面", has(mp, "前端（微信小程序）", "`src`", "主包 1 页"))
+    rc, _ = r.project_cmd(mp, "draft", "--frontend-root", ".")
+    check(s, "选工程根时遵循小程序源码配置", rc == 0 and has(mp, "`src`"))
+    check(s, "两端复用技能，入口不强制读取另一端工程规则",
+          all("miniprogram-" not in rd(skill) and "web-project.md" not in rd(skill)
+              for skill in (mp / "AI-Native/frontend/skills").glob("*/SKILL.md"))
+          and rd(mp / ".agents/skills/frontend-feature-coding/SKILL.md") == stub)
+    for name, files in (("tool", {"package.json": '{"scripts":{"lint":"eslint ."}}'}),
+                        ("lib", {"package.json": '{"dependencies":{"react":"19","vue":"3"}}', "src/index.ts": "export {}"}),
+                        ("config-only", {"project.config.json": '{"miniprogramRoot":"src/"}'}),
+                        ("static", {"index.html": "<link rel=stylesheet href=style.css>"}),
+                        ("compiled", {"package.json": '{"dependencies":{"@tarojs/taro":"4"}}',
+                                      "project.config.json": '{"miniprogramRoot":"dist/"}',
+                                      **{"dist/" + k: v for k, v in mini.items()}}),
+                        ("data", {"index.html": '<script type="application/json">{"data":[]}</script>'}),
+                        ("pages", {"app.json": '{"pages":["a"]}'})):
+        unknown = r.root / name
+        unknown.mkdir()
+        for f, body in files.items():
+            (unknown / f).parent.mkdir(parents=True, exist_ok=True)
+            (unknown / f).write_text(body, encoding="utf8")
+        rc, out = r.onboard("--target", str(unknown))
+        check(s, name + " 证据不足时不安装错误的工作流", "--lines" in out and not (unknown / "AI-Native").exists(), out[-300:])
+    nested, _ = setup("nested", {"sub/.git": "gitdir: stub", "sub/index.html": "<script>document.title='ok'</script>"},
+                      "--frontend-root", "sub")
+    check(s, "显式选择嵌套应用，复验与重探沿用目录", has(nested, "`sub`")
+          and r.project_cmd(nested, "check")[0] == 0 and r.project_cmd(nested, "draft")[0] == 0 and has(nested))
+    child, out = setup("source", {"project.config.json": '{"miniprogramRoot":"src/"}',
+                                  "src/app.json": '{"pages":["main"]}'},
+                       "--frontend-root", "src", "--frontend-platform", "web")
+    check(s, "选中源码目录仍核对父级平台配置", not has(child) and "冲突" in out)
+    rc, _ = r.project_cmd(child, "draft", "--frontend-root", "src")
+    check(s, "父级配置与复验结论一致", rc == 0 and has(child, "微信小程序") and r.project_cmd(child, "check")[0] == 0)
+    mixed, _ = setup("both-auto", {"pom.xml": "<project/>", **{"ui/" + k: v for k, v in vue.items()}}, "--base", "none")
+    check(s, "前后端独立识别", (mixed / "AI-Native/backend").is_dir() and "`ui`" in rd(mixed / profile))
+    empty, out = setup("blank", {}, "--lines", "frontend")
+    rc, _ = r.project_cmd(empty, "confirm")
+    check(s, "空白前端不默认指定平台，confirm 不代选", rc == 2 and not has(empty) and "--frontend-platform" in out)
+    rc, _ = r.project_cmd(empty, "draft", "--frontend-platform", "web")
+    check(s, "明确 Web 后自动确认，重复起草不追问", rc == 0 and has(empty, "前端（Web）")
+          and r.project_cmd(empty, "draft")[0] == 0 and has(empty))
+    annotated, _ = setup("annotated", {}, "--frontend-platform", "web")
+    note = rd(annotated / profile).replace("· 指定 |", "· 指定（项目技术约定 §一） |")
+    (annotated / profile).write_text(note, encoding="utf8")
+    rc, _ = r.project_cmd(annotated, "draft", "--frontend-platform", "web")
+    check(s, "行内补充来源不影响指定平台和无参重跑", rc == 0 and has(annotated, "项目技术约定 §一")
+          and r.project_cmd(annotated, "draft")[0] == 0 and has(annotated)
+          and r.project_cmd(annotated, "check")[0] == 0 and rd(annotated / profile) == note)
+    old_state = json.loads(rd(annotated / state))
+    old_state.pop("frontend_declared", None)
+    (annotated / state).write_text(json.dumps(old_state), encoding="utf8")
+    check(s, "兼容仅在画像中记录指定来源的旧接入", r.project_cmd(annotated, "check")[0] == 0
+          and r.project_cmd(annotated, "draft")[0] == 0 and has(annotated) and rd(annotated / profile) == note)
+    changed = note.replace("前端（Web）", "前端（微信小程序）").replace("| Web |", "| 微信小程序 |")
+    (annotated / profile).write_text(changed, encoding="utf8")
+    check(s, "手改平台不能静默替换已确认的选型", r.project_cmd(annotated, "check")[0] == 1
+          and "冲突" in r.project_cmd(annotated, "draft")[1] and not has(annotated) and rd(annotated / profile) == changed)
+    (annotated / profile).write_text(note, encoding="utf8")
+    check(s, "恢复原平台后无参重跑通过", r.project_cmd(annotated, "draft")[0] == 0 and has(annotated))
+    for target in (empty, annotated):
+        for f, content in mini.items():
+            (target / f).parent.mkdir(parents=True, exist_ok=True)
+            (target / f).write_text(content, encoding="utf8")
+    check(s, "已有来源备注仍核对反向工程证据", r.project_cmd(annotated, "check")[0] == 1
+          and "冲突" in r.project_cmd(annotated, "draft")[1] and not has(annotated) and rd(annotated / profile) == note)
+    rc, out = r.project_cmd(empty, "draft")
+    check(s, "重探与明确选型冲突时不静默换端", not has(empty) and "冲突" in out and "前端（Web）" in rd(empty / profile))
+    rc, out = r.project_cmd(empty, "draft", "--frontend-platform", "miniprogram")
+    check(s, "明确调整选型后按新平台起草", rc == 0 and has(empty, "前端（微信小程序）"))
+    rc, _ = r.project_cmd(p, "draft", "--frontend-platform", "miniprogram")
+    check(s, "指定平台与实际冲突时保留原文并阻断", not has(p) and "前端（Web）" in rd(p / profile)
+          and r.project_cmd(p, "confirm")[0] == 2)
+    r.project_cmd(p, "draft")
+    check(s, "重新核对后恢复", has(p, "前端（Web）"))
+    multi, out = setup("apps", {**{"admin/" + k: v for k, v in vue.items()}, **{"mobile/" + k: v for k, v in mini.items()}})
+    check(s, "多应用候选不抢选", "--frontend-root" in out and not has(multi))
+    partial = multi / profile
+    saved = rd(partial)
+    custom = saved.replace("{项目名}", "手工项目").replace("`.` · {依据}", "`admin` · 人工选择")
+    partial.write_text(custom, encoding="utf8")
+    r.project_cmd(multi, "draft", "--frontend-root", "admin")
+    check(s, "未填完的手工画像也不覆盖", not has(multi) and rd(partial) == custom)
+    partial.write_text(saved, encoding="utf8")
+    rc, _ = r.project_cmd(multi, "draft", "--frontend-root", "admin")
+    check(s, "按范围确认，重跑不引入兄弟应用", rc == 0 and r.project_cmd(multi, "draft")[0] == 0
+          and has(multi, "`admin`") and "mobile" not in rd(multi / profile))
+    rc, _ = r.project_cmd(multi, "draft", "--frontend-root", "admin", "--frontend-root", "mobile")
+    check(s, "多应用分别记录，重复核验", rc == 0 and has(multi, "前端（多应用）", "| Web | `admin`", "| 微信小程序 | `mobile`")
+          and r.project_cmd(multi, "check")[0] == 0)
+    rc, _ = r.project_cmd(multi, "draft", "--frontend-root", "..")
+    check(s, "目录不能越界", rc != 0 and has(multi))
+    r.project_cmd(multi, "draft", "--frontend-root", "admin", "--frontend-platform", "web")
+    r.project_cmd(multi, "draft", "--frontend-root", "admin", "--frontend-root", "mobile")
+    (multi / "admin/src/main.ts").unlink()
+    (multi / "admin/index.html").unlink()
+    check(s, "多个应用仅复用本目录的明确选型", r.project_cmd(multi, "draft")[0] == 0
+          and has(multi, "| Web | `admin`", "| 微信小程序 | `mobile`") and r.project_cmd(multi, "check")[0] == 0)
+    (multi / "mobile/app.json").unlink()
+    check(s, "未指定的兄弟应用失去依据仍阻断", r.project_cmd(multi, "check")[0] == 1
+          and "mobile 缺少原端形态依据" in r.project_cmd(multi, "draft")[1] and not has(multi))
+    f = p / profile
+    manual = rd(f).replace("| Vue |", "| React |") + "\n项目补充\n"
+    f.write_text(manual, encoding="utf8")
+    check(s, "手改框架与工程冲突时只提示", r.project_cmd(p, "check")[0] == 1
+          and r.project_cmd(p, "draft")[0] == 0 and not has(p) and rd(f) == manual)
+    f.write_text(manual.replace("| React |", "| Vue |"), encoding="utf8")
+    r.project_cmd(p, "draft")
+    check(s, "保留人工内容", has(p, "项目补充"))
+    legacy = re.sub(r"^\| 端形态 .+\n", "", rd(f), flags=re.M).replace("前端（Web）", "前端（微信小程序）")
+    f.write_text(legacy, encoding="utf8")
+    _git_commit_all(p)
+    rc, out = r.onboard("upgrade", "--target", str(p), "--apply")
+    check(s, "旧错误画像升级提醒，保留内容且不得误放行", rc == 0 and "前端画像" in out
+          and rd(f) == legacy and not has(p) and r.project_cmd(p, "check")[0] != 0, out[-500:])
+    f.write_text(legacy.replace("前端（微信小程序）", "前端（Web）"), encoding="utf8")
+    rc, out = r.project_cmd(p, "draft")
+    check(s, "旧画像修正端形态后增补范围", rc == 0 and has(p, "| 端形态 | Web |", "项目补充"), out[-500:])
+    _git_commit_all(p)
+    rc, out = r.onboard("upgrade", "--target", str(p), "--apply")
+    check(s, "重复升级不污染画像", rc == 0 and has(p) and not r.run(["git", "diff", "--", profile], cwd=p)[1])
+    f.write_text(rd(f).replace("| Vue |", "| `[待确认]` Vue |"), encoding="utf8")
+    check(s, "无参数确认不清除手工待确认标记", r.project_cmd(p, "confirm")[0] != 0 and "[待确认]" in rd(f))
+
+
 def scene_lines(r: Runner) -> None:
     """只接一条线：指向另一条线的链接换成文字说明、不装用不到的后端入口模板、完成提示按装的线说；两条线都接时原样。"""
     s = "只接一条线"
     fe, be, both = r.root / "lines-fe", r.root / "lines-be", r.root / "lines-both"
     for d in (fe, be, both):
         d.mkdir()
-    rc, out = r.onboard("--target", str(fe), "--lines", "frontend", "--agent", "codex")
+    rc, out = r.onboard("--target", str(fe), "--lines", "frontend", "--frontend-platform", "web", "--agent", "codex")
     no_crash(s, rc, out, "只接前端线")
     fix = "frontend/skills/frontend-bugfix/SKILL.md"
     stub = ".agents/skills/frontend-bugfix/SKILL.md"
@@ -1656,16 +1837,16 @@ def scene_lines(r: Runner) -> None:
     be2.mkdir()
     fe2.mkdir()
     r.onboard("--target", str(be2), "--lines", "backend", "--agent", "none", "--base", "none")
-    rc, out = r.onboard("--target", str(be2), "--lines", "frontend", "--agent", "none")
+    rc, out = r.onboard("--target", str(be2), "--lines", "frontend", "--frontend-platform", "web", "--agent", "none")
     check(s, "只接后端再追加前端：README、后端 USAGE 的「接了前端线才有」换回链接",
           "接了前端线才有" not in rd(be2 / "AI-Native/README.md") and "](../frontend/USAGE.md)" in rd(be2 / "AI-Native/backend/USAGE.md"), out[-600:])
     check(s, "只接后端再追加前端：项目根入口补回前端线一行", "AI-Native/frontend/README.md" in rd(be2 / "AGENTS.md"), out[-600:])
-    r.onboard("--target", str(fe2), "--lines", "frontend", "--agent", "none")
+    r.onboard("--target", str(fe2), "--lines", "frontend", "--frontend-platform", "web", "--agent", "none")
     rc, out = r.onboard("--target", str(fe2), "--lines", "backend", "--agent", "none", "--base", "none")
     check(s, "只接前端再追加后端：入口换成完整入口、装上入口模板、链接换回",
           "编码约束" in rd(fe2 / "AGENTS.md") and (fe2 / "AI-Native/templates/AGENTS.template.md").is_file()
           and "接了后端线才有" not in rd(fe2 / "AI-Native/README.md"), out[-600:])
-    rc, out = r.onboard("--target", str(both), "--lines", "backend,frontend", "--agent", "codex", "--base", "none")
+    rc, out = r.onboard("--target", str(both), "--lines", "backend,frontend", "--frontend-platform", "web", "--agent", "codex", "--base", "none")
     no_crash(s, rc, out, "两条线都接")
     check(s, "双线缺陷修复指针各自指向对应技能",
           f"AI-Native/{fix}" in rd(both / stub) and "frontend-bugfix" in rd(both / "AGENTS.md")
@@ -2151,7 +2332,7 @@ def scene_decisions(r: Runner) -> None:
               rc == 1 and "基座接入规范与当前基座不一致" in out and "项目补充" in rd(bi), out[-420:])
 
 
-SCENES = [scene_glossary, scene_decisions, scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_service_table, scene_template, scene_workspace, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
+SCENES = [scene_frontend, scene_glossary, scene_decisions, scene_neighbor, scene_alone, scene_no_base, scene_legacy_state, scene_existing, scene_empty, scene_arch_kept, scene_service_table, scene_template, scene_workspace, scene_workflow_checks, scene_workflow_checks_trial4, scene_card_ops, scene_upgrade, scene_upgrade_base, scene_base_pack, scene_lines, scene_openapi_merge]
 
 
 def main() -> int:
